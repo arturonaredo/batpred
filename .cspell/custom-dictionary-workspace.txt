@@ -146,6 +146,7 @@ deadbanding
 deadbeefdeadbeef
 dedup
 dedupe
+deepcopied
 dend
 denorm
 derate
@@ -295,6 +296,7 @@ hainterface
 halfhourly
 hanchu
 hanchuess
+handback
 hanres
 HAOS
 harvi
@@ -463,6 +465,8 @@ NODETAIL
 nodischarge
 nohup
 nonboolean
+nonfeasible
+nonfinal
 nonfinite
 noopener
 nord
@@ -591,6 +595,7 @@ replayer
 resetmidnight
 resultid
 resultmid
+retrievalstatus
 retryable
 reweight
 reweighted
@@ -745,6 +750,7 @@ unhashable
 unindexed
 unnormalised
 unparseable
+unpassed
 unpickled
 unpickles
 unpushed
