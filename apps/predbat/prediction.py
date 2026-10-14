@@ -648,7 +648,6 @@ class Prediction(PredictionBatch):
         predict_pv_power = {}
         predict_state = {}
         predict_grid_power = {}
-<<<<<<< HEAD
         import_diagnostics = None
         if save and self.import_limit > 0:
             import_diagnostics = {
@@ -1471,7 +1470,6 @@ class Prediction(PredictionBatch):
                 # The car in a dispatch that has gone away is met by the grid (or PV surplus), never the battery
                 diff += car_gone_kwh
 
-<<<<<<< HEAD
             # Observe the raw whole-site AC balance, before presentation rounding. Do not clamp
             # grid demand, invent battery discharge, or change a candidate's cost. This covers the
             # full displayed forecast, including steps after the optimiser's end_record boundary.
