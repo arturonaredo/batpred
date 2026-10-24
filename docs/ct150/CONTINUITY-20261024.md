@@ -1,244 +1,273 @@
-# Continuidad Predbat — CT150 (paseo-serve)
+# Predbat continuity notes - CT150 (paseo-serve)
 
-Fecha de la sesión: 2026-10-24 (hora local española)
-Objetivo de esta sesión: **preparar un workspace reproducible, recuperar contexto y verificar que se puede continuar desde CT150**.
-NO se migró Home Assistant a CT150. NO se desplegó ninguna versión nueva sobre la instalación existente.
+Session date: 2026-10-24 (Spanish local time)
+Aim of this session: **prepare a reproducible workspace, recover the context and confirm the work can
+continue from CT150**.
+Home Assistant was **not** migrated to CT150. No new version was deployed over the existing install.
 
 ---
 
-## 1. Inventario del entorno (verificado, no supuesto)
+## 1. Environment inventory (verified, not assumed)
 
-| Elemento | Valor real | Cómo se verificó |
+| Item | Actual value | How it was verified |
 |---|---|---|
-| Host | `paseo-serve` — Debian GNU/Linux 13 (trixie), kernel 7.0.14-20-pve, x86_64 | `uname -a`, `/etc/os-release` |
-| Proxmox | CT **150** = `paseo-serve`, en el nodo `pvegmk` (192.168.31.102) | `pct list` vía SSH a `pvegmk` |
-| Usuario | `root` (uid 0) | `id` |
-| Workspace persistente | `/root/Documents/Repositories/batpred` | clonado aquí |
-| Paseo | v0.12.0, daemon local en `~/.paseo`, home `/root/.paseo` | `paseo --version`, `paseo project ls` |
-| Herdr | 0.9.5, servidor local en `/root/.config/herdr/herdr.sock`, sesión `w3` | `herdr status` |
-| Git | 2.47.3; GitHub CLI autenticado como `arturonaredo` (scopes repo/read:org/workflow) | `git --version`, `gh auth status` |
-| Python | 3.13.5 del sistema; `coverage/venv` creado con `python3 -m venv` + `requirements.txt` | `python3 --version` |
-| CPU / RAM / disco | 4 vCPU / 8 GiB RAM / 99 GB disco (64 GB libres) | `nproc`, `free -h`, `df -h` |
+| Host | `paseo-serve` - Debian GNU/Linux 13 (trixie), kernel 7.0.14-20-pve, x86_64 | `uname -a`, `/etc/os-release` |
+| Proxmox | LXC **150** = `paseo-serve`, on node `pvegmk` (192.168.31.102) | `pct list` over SSH to `pvegmk` |
+| User | `root` (uid 0) | `id` |
+| Persistent workspace | `/root/Documents/Repositories/batpred` | cloned here |
+| Tests | `/root/Documents/Repositories/batpred/coverage/` (run from here, as `AGENTS.md` requires) | repository layout |
+| Test logs | `/root/Documents/Repositories/batpred/coverage/logs/` | created by this session |
+| Safety bundle | `/root/Documents/Repositories/batpred-fork-branches-20261024.bundle` | created by this session |
+| Paseo | v0.12.0, local daemon in `~/.paseo`, home `/root/.paseo` | `paseo --version`, `paseo project ls` |
+| Herdr | 0.9.5, local server on `/root/.config/herdr/herdr.sock`, session `w3` | `herdr status` |
+| Git | 2.47.3; GitHub CLI authenticated as `arturonaredo` (repo, read:org, workflow scopes) | `git --version`, `gh auth status` |
+| Python | system 3.13.5; `coverage/venv` built with `python3 -m venv` plus `requirements.txt` | `python3 --version` |
+| CPU / RAM / disk | 4 vCPU / 8 GiB RAM / 99 GB disk (64 GB free) | `nproc`, `free -h`, `df -h` |
 
-Rutas relevantes en CT150:
-- Código: `/root/Documents/Repositories/batpred`
-- Tests: `/root/Documents/Repositories/batpred/coverage/` (se ejecutan desde aquí, como exige `AGENTS.md`)
-- Logs de test: `/root/Documents/Repositories/batpred/coverage/logs/`
-- Bundle de respaldo: `/root/Documents/Repositories/batpred-fork-branches-20261024.bundle`
-- Proyecto Paseo: `prj_108305c88d41b361` (`batpred`)
-- Workspace Paseo: `wks_17c74c3afbde3049` — "Predbat CT150 — combined joint+Deye+diagnostics"
-
-Home Assistant (host externo, **no migrado**): `192.168.31.54`, puerto 22222, add-on `6adb4f0d_predbat`,
-contenedor `app_6adb4f0d_predbat`, config persistente `/addon_configs/6adb4f0d_predbat`, `/config` dentro del contenedor.
+Home Assistant (external host, **not migrated**): `192.168.31.54`, port 22222, add-on `6adb4f0d_predbat`,
+container `app_6adb4f0d_predbat`, persistent config `/addon_configs/6adb4f0d_predbat`, `/config` inside
+the container.
 
 ---
 
-## 2. Procedencia del código y estado Git
+## 2. Code provenance and Git state
 
-### 2.1 Contribuciones (estado real en GitHub, comprobado hoy)
+### 2.1 Contributions (GitHub state as checked today)
 
-Las tres contribuciones son **PRs del upstream** `springfall2008/batpred` con las ramas en el fork `arturonaredo/batpred`.
+The three contributions are **upstream pull requests** on `springfall2008/batpred`, with the branches
+held in the fork `arturonaredo/batpred`.
 
-| # | Título upstream | Rama (fork) | Tip confirmado hoy | Estado PR |
+| # | Upstream title | Branch (fork) | Tip confirmed today | PR state |
 |---|---|---|---|---|
 | 5498 | feat: experimental native joint EV and home battery planning | `feat/joint-site-shadow` | `85ef1088cc6d78ec85da365b548655babff9d674` | open, `mergeable_state: dirty` |
 | 5505 | Add shared Deye/Solarman template with observed service sequences | `feat/deye-solarman-template` | `e8ca5b616372d1256eed7a7461961dab2ce4fdd9` | open |
 | 5486 | Add configurable whole-site import diagnostics (no enforcement) | `feat/workstream-6a0000-grid-import-limit` | `60a7b3a3ca41121cc09f4f63c3b9146afd010a0d` | open |
 
-Los tres checkpoints coinciden **exactamente** con los indicados. Las ramas no han avanzado.
-Las tres parten del mismo ancestro `9bbe3f75` (v9.4.0), por lo que son separables y se mantienen separadas.
+All three checkpoints match the ones given **exactly**. None of the branches has moved on.
+The three share the same ancestor `9bbe3f75` (v9.4.0), so they stay separate and auditable.
 
-Ramas locales en este workspace:
-- `pr-5498-joint` → `85ef1088`
-- `pr-5505-deye` → `e8ca5b61` (`e8ca5b61` = `e8ca5b616372d1256eed7a7461961dab2ce4fdd9`)
-- `pr-5486-diag` → `60a7b3a3`
-- `combined-rebuild-946` → rama de trabajo combinada (base `v9.4.6`)
+Local branches in this workspace:
 
-### 2.2 Versión base
+- `pr-5498-joint` -> `85ef1088`
+- `pr-5505-deye` -> `e8ca5b61` (full sha `e8ca5b616372d1256eed7a7461961dab2ce4fdd9`)
+- `pr-5486-diag` -> `60a7b3a3`
+- `combined-rebuild-946` -> the combined working branch, based on `v9.4.6`
 
-- Upstream tag `v9.4.6` = `cca8967f7ce0fe0e03422ac7213a9996463d0deb` — **coincide exactamente con la versión Predbat desplegada declarada**.
-- `upstream/main` estaba en ese mismo commit al verificar.
+### 2.2 Base version
 
-### 2.3 Qué está RECONSTRUIDO (no recuperado exactamente)
+- Upstream tag `v9.4.6` = `cca8967f7ce0fe0e03422ac7213a9996463d0deb` - **exactly** the declared deployed
+  Predbat version.
+- `upstream/main` was on that same commit when checked.
 
-El workspace del Mac `batpred-946-combined-20261024` **no es recuperable desde aquí**: no hay acceso SSH al Mac
-(192.168.31.20 responde en :22 pero rechaza todas las claves disponibles: `id_ed25519`, `id_ed25519_lxc`, `id_ed25519_proxmox`).
-No hay bundle local del Mac ni parche binario de los cambios staged.
+### 2.3 What is RECONSTRUCTED (not recovered exactly)
 
-Lo que sí se ha hecho es **reconstruir** la combinación desde cero en CT150:
+The Mac workspace `batpred-946-combined-20261024` **cannot be recovered from here**: there is no SSH
+access to the Mac (192.168.31.20 answers on port 22 but rejects every key available:
+`id_ed25519`, `id_ed25519_lxc`, `id_ed25519_proxmox`). No bundle from the Mac and no binary patch of
+the staged changes exist here.
+
+What was done instead is **reconstruct** the combination from scratch on CT150:
 
 - base `v9.4.6` (`cca8967f`)
-- cherry-pick de los 3 PRs, cada uno conservado como bloque de commits separado:
-  1. `cdc62833` + `ccc770e5`…`9b70788d` → diagnósticos de importación (PR #5486), 1 commit efectivo
-  2. `ccc770e5`…`9b70788d` → Deye/Solarman (PR #5505), 20 commits
-  3. `81f2a4d8`…`cf0150b2` → joint planning (PR #5498), 12 commits
-- resultado: 31 commits sobre v9.4.6, `HEAD = cf0150b21eee065ac363a2b725c520ff2ca477a1`,
-  árbol `4898d5568ebf338432f5d89d333cb7d9b7e41d5c`
+- the three pull requests cherry-picked, each kept as a separate block of commits:
+  1. `cdc62833` -> import diagnostics (PR #5486), one effective commit
+  2. `ccc770e5` .. `9b70788d` -> Deye/Solarman (PR #5505), 20 commits
+  3. `81f2a4d8` .. `cf0150b2` -> joint planning (PR #5498), 12 commits
+- result: 32 commits on top of v9.4.6, `HEAD = 3adfcbeb85d40798be9d6680821f5c7cc86b8a00`,
+  tree `832016bc4e56b01ed457b6591dd8b6ba50ee9893`
 
-> El marcador del build desplegado `main-cca8967f-tree-b6795e715393` **NO se ha reproducido** y no se afirma haberlo reproducido.
-> El árbol local `4898d556…` difiere del árbol desplegado `b6795e71…` porque los ajustes de integración local
-> que se describen abajo **no estaban publicados en ninguna rama**.
+> The deployed build marker `main-cca8967f-tree-b6795e715393` was **not** regenerated, and no claim is
+> made that it was. The local tree differs from the deployed tree `b6795e71...` because the local
+> integration adjustments described below **were never published on any branch**.
 
-### 2.4 Ajustes de integración NO publicados (aplicados aquí)
+### 2.4 Integration adjustments that were never published
 
-El workspace del Mac tenía, sobre la combinación rebaseada, ajustes adicionales que nunca se subieron a la PR joint.
-Se han **reconstruido** aquí, deducidos de la diferencia entre v9.4.6 y las ramas (que parten de v9.4.0) y del
-comportamiento descrito:
+The Mac workspace carried, on top of the rebased combination, extra adjustments that were never pushed
+to the joint pull request. They have been **reconstructed** here, deduced from the difference between
+v9.4.6 and the branches (which fork from v9.4.0) and from the described behaviour:
 
-1. **`fetch.py` — conservar `car_manual_soc_kwh()` de v9.4.6** junto con la lectura de SoC condicionada a la
-   disponibilidad de joint. La rama joint leía `get_arg("car_charging_manual_soc_kwh…")` en crudo; se usa el helper
-   de v9.4.6 que acota (clamp) al tamaño de batería y redondea a 3 decimales.
-2. **`fetch.py` — `car_manual_soc_mirror()` no publica el provisional del coche 0 como SoC real** cuando lo gestiona
-   la sesión recurrente de joint. Se añadió el parámetro `joint_managed_cars`; el llamador pasa `{0}` si
-   `recurring_enabled(...)`. Sin esto, el provisional 0 del joint se escribía sobre el valor manual real del usuario.
-3. **`fetch.py` — actualización de tamaño de batería desde Octopus**: la rama manual se ejecuta **sólo** si
-   `car_charging_manual_soc[car_n]` es realmente verdadero. Antes, el `elif` caía también para el caso joint.
-4. **Verificación de que el fetch no lee el SoC prematuramente ni convierte el provisional en SoC manual**:
-   `car_manual_soc_track()` sólo toca coches con `car_charging_manual_soc[car_n]` verdadero;
-   `joint_site_recurring.py` lee su propio SoC de la entidad configurada;
-   `joint_site_native.py:271` lee `car_charging_soc[0]` **sólo** si `car_charging_manual_soc[0]` es verdadero.
+1. **`fetch.py` - keep `car_manual_soc_kwh()` from v9.4.6** together with the SoC read that is
+   conditional on joint availability. The joint branch read `get_arg("car_charging_manual_soc_kwh...")`
+   raw; the v9.4.6 helper is used instead, which clamps to the car's battery size and rounds to three
+   decimals.
+2. **`fetch.py` - `car_manual_soc_mirror()` must not publish the joint session's provisional value for
+   car 0 as the real manual SoC.** A `joint_managed_cars` parameter was added; the caller passes `{0}`
+   when `recurring_enabled(...)` is true. Without this, the joint provisional 0 was written over the
+   user's real manual value.
+3. **`fetch.py` - battery size update from Octopus**: the manual branch now runs **only** when
+   `car_charging_manual_soc[car_n]` is genuinely true. Previously the `elif` also caught the joint case.
+4. **Check that the fetch neither reads the SoC prematurely nor turns the provisional into the manual
+   SoC**: `car_manual_soc_track()` only touches cars whose `car_charging_manual_soc[car_n]` is true;
+   `joint_site_recurring.py` reads its own SoC from the configured entity;
+   `joint_site_native.py:271` reads `car_charging_soc[0]` **only** when `car_charging_manual_soc[0]` is
+   true.
 
-Estos 4 ajustes son **reconstrucciones razonadas**, no una copia byte a byte del Mac. Ver *Bloqueos*.
+These four adjustments are **reasoned reconstructions**, not a byte-for-byte copy of the Mac. See
+*Blockers*.
 
 ---
 
-## 3. Validaciones realizadas y pendientes
+## 3. Validation done and still pending
 
-### Realizadas
-- Entorno: usuario, rutas, versiones, Git, Python, Herdr, Paseo, Proxmox — verificado en vivo.
-- GitHub: los 3 checkpoints coinciden exactamente; los 3 PRs siguen abiertos y con las mismas cabeceras.
-- Upstream: `v9.4.6` = `cca8967f…` = versión desplegada declarada.
-- Reconstrucción: 3 bloques de commits cherry-picked sobre v9.4.6; conflictos resueltos **conservando ambos lados**
-  (los registros de tests y el código de joint/diagnósticos son aditivos, no excluyentes).
-- `python3 -m py_compile` sobre todos los módulos de `apps/predbat/`: sin errores.
-- Import real con el venv: `fetch`, `prediction`, `joint_site_recurring`, `joint_site_native` importan OK.
-- Bundle de seguridad: `batpred-fork-branches-20261024.bundle` (34 MB) con las 3 ramas + v9.4.6 + la combinada.
-- Home Assistant: verificado **sólo en lectura** vía MCP. La instalación sigue intacta:
-  - add-on `6adb4f0d_predbat` → `installed_version 1.7.1`, `auto_update: false`, `in_progress: false`
-  - `select.predbat_joint_battery_min_window_minutes` = **5** con opciones `["5","15","30","60"]` (coincide con la selección guardada)
-  - `predbat.status` = `Demand`, `binary_sensor.predbat_demand` = `on`, `predbat.control_conflicts` = 0, `predbat.control_failures` = 0
-  - entidades Deye/Solarman presentes (`sensor.predbat_deyesolarman_0_charge_limit` = 10)
+### Done
 
-- Suite completa `./run_all` con `PREDBAT_JOINT_TEMPLATE_REQUIRED=1`: **395/395 grupos PASSED, 0 FAILED**
-  (log: `coverage/logs/run_all_final.log`). Coincide con los 394 grupos del estado del Mac más el grupo nuevo
-  `car_manual_soc_joint`.
-- Suite aleatoria (`--random-run` sobre `cases/random_scenarios.yaml`): **20/20 escenarios `[ok]`**
+- Environment: user, paths, versions, Git, Python, Herdr, Paseo, Proxmox - all checked live.
+- GitHub: the three checkpoints match exactly; the three pull requests are still open with the same
+  heads.
+- Upstream: `v9.4.6` = `cca8967f...` = the declared deployed version.
+- Reconstruction: three blocks of commits cherry-picked onto v9.4.6; conflicts resolved by **keeping
+  both sides** (the test registries and the joint/diagnostics code are additive, not exclusive).
+- `python3 -m py_compile` over every module in `apps/predbat/`: no errors.
+- Real import with the venv: `fetch`, `prediction`, `joint_site_recurring`, `joint_site_native` import
+  cleanly.
+- Full suite `./run_all` with `PREDBAT_JOINT_TEMPLATE_REQUIRED=1`: **395/395 groups PASSED, 0 FAILED**
+  (log: `coverage/logs/run_all_final.log`). That is the 394 groups of the declared Mac state plus the
+  new `car_manual_soc_joint` group.
+- Random suite (`--random-run` over `cases/random_scenarios.yaml`): **20/20 scenarios `[ok]`**
   (log: `coverage/logs/run_random.log`).
-- `./run_pre_commit` (ruff, black, cspell, markdownlint, interrogate, hooks de yaml/json/json5): **todo Passed**
-  (log: `coverage/logs/pre_commit_final.log`).
-- Prueba de regresión propia `apps/predbat/tests/test_car_manual_soc_joint.py` (grupo `car_manual_soc_joint`):
-  cubre los 3 ajustes de `fetch.py`. Se ha verificado que **detecta los bugs**: revirtiendo el guard del mirror
-  falla J4; revirtiendo la rama del tamaño de batería falla J8. Verificado también que pasa con los ajustes puestos.
-- `python3 -m py_compile` sobre todos los módulos de `apps/predbat/`: sin errores.
-- Import real con el venv: `fetch`, `prediction`, `joint_site_recurring`, `joint_site_native` importan OK.
+- `./run_pre_commit` (ruff, black, cspell, markdownlint, interrogate, yaml/json/json5 hooks): **all
+  Passed** (log: `coverage/logs/pre_commit_final.log`).
+- Own regression test `apps/predbat/tests/test_car_manual_soc_joint.py` (group `car_manual_soc_joint`)
+  covers the three `fetch.py` adjustments. It was checked that it **detects the bugs**: reverting the
+  mirror guard fails J4, reverting the battery size branch fails J8. It was also checked that it passes
+  with the adjustments in place.
+- Safety bundle refreshed: `batpred-fork-branches-20261024.bundle` (34 MB) with the three branches,
+  `v9.4.6` and the combined branch. `git bundle verify` reports a complete history.
+- Home Assistant verified **read-only** through MCP. The install is intact:
+    - add-on `6adb4f0d_predbat` -> `installed_version 1.7.1`, `auto_update: false`, `in_progress: false`
+    - the install publishes itself as `v9.4.6 (main-cca8967f-tree-b6795e715393)`
+    - `select.predbat_joint_battery_min_window_minutes` = **5**, options `["5","15","30","60"]`, which
+    matches the saved selection
+    - `predbat.control_conflicts` = 0 and `predbat.control_failures` = 0
+    - Deye/Solarman entities present (`sensor.predbat_deyesolarman_0_charge_limit` = 10)
 
-### Hallazgo: error preexistente en la instalación desplegada (NO causado por esta sesión)
+### Pending
 
-Al verificar el estado en vivo de Home Assistant por MCP, `predbat.status` aparece a veces como
-`Error: Exception raised 'float' object cannot be interpreted as an integer`, con esta traza:
+- **Reproduce the deployed build exactly**: needs the Git objects and the binary patch of the staged
+  changes from the Mac, or a complete verified archive of the code and the tests.
+- Confirm `days_previous: [15]` / `days_previous_auto: true` and the history window on the install.
+  The read API used through MCP does not expose those configuration fields.
+- Contrast the four reconstructed integration adjustments against the original Mac workspace, once
+  access exists.
 
-```
+---
+
+## 4. Finding: pre-existing error on the deployed install (NOT caused by this session)
+
+While checking the live Home Assistant state through MCP, `predbat.status` sometimes reads
+`Error: Exception raised 'float' object cannot be interpreted as an integer`, with this traceback:
+
+```text
 File "/config/output.py", line 3365, in yesterday_reconstruct_car_slots
     for minute in range(start_minutes, end_minutes, PREDICT_STEP):
 TypeError: 'float' object cannot be interpreted as an integer
 ```
 
-Datos verificados:
+Verified facts:
 
-- La función implicada (`output.py::yesterday_reconstruct_car_slots`) es **byte-idéntica** entre el
-  upstream `v9.4.6` y la rama combinada de este workspace (sha256 de la función:
-  `7815c8fbf43a5187f7cf019262e589351aa00086f854794a456671e85e677a7c` en ambos). El `range()` con
-  `start_minutes`/`end_minutes` en float está presente en el **v9.4.6 tal cual**, sin tocar.
-- **Es anterior a esta sesión**: el primer error en el historial es `2026-10-23T23:40:04Z`; el workspace
-  de CT150 se creó a las `2026-10-24T00:17Z` (37 minutos después). Esta sesión no ha desplegado nada
-  (de hecho no hay acceso SSH al host de HA desde CT150).
-- La propia instalación lo publica como `v9.4.6 (main-cca8967f-tree-b6795e715393)`, lo que **confirma
-  el marcador del build desplegado** declarado en el enunciado.
-- Es **intermitente y se recupera solo**: el estado alterna Demand / Charging / Joint waiting / Hold
-  charging y vuelve a Demand ~35 s después del error. `control_conflicts` = 0 y `control_failures` = 0,
-  luego los permisos de carga y las guardas siguen intactos.
+- The function involved (`output.py::yesterday_reconstruct_car_slots`) is **byte-identical** between
+  upstream `v9.4.6` and the combined branch in this workspace (sha256 of the function:
+  `7815c8fbf43a5187f7cf019262e589351aa00086f854794a456671e85e677a7c` in both). The `range()` over the
+  float `start_minutes`/`end_minutes` is present in **v9.4.6 as it stands**, untouched.
+- **It predates this session**: the first error in the history is `2026-10-23T23:40:04Z`, while the
+  CT150 workspace was created at `2026-10-24T00:17Z`, 37 minutes later. This session deployed nothing;
+  in fact there is no SSH access to the Home Assistant host from CT150 at all.
+- The install publishes itself as `v9.4.6 (main-cca8967f-tree-b6795e715393)`, which **confirms the
+  declared deployed build marker**.
+- It is **intermittent and self-recovering**: the state moves between Demand / Charging / Joint waiting
+  / Hold charging and returns to Demand about 35 seconds after the error. `control_conflicts` = 0 and
+  `control_failures` = 0, so the charging permissions and the guards are still intact.
 
-**No se ha corregido**: corregirlo exigiría tocar `output.py` y potencialmente desplegar, lo que queda
-fuera del alcance de esta inicialización ("la instalación de Home Assistant debe permanecer intacta").
-Queda como **pendiente** y **reproducible en local**: la rama `combined-rebuild-946` contiene el mismo
-código, así que puede reproducirse y arreglarse aquí antes de cualquier despliegue futuro.
-
-### Pendiente
-- **Reproducir el build desplegado exactamente**: requiere los objetos Git y el parche binario de los cambios
-  staged del Mac, o un archivo completo verificado de código y tests.
-- Confirmar `days_previous: [15]` / `days_previous_auto: true` y la ventana de histórico en la instalación de HA
-  (la API de lectura por MCP no expone esos campos de configuración).
-- Contrastar los 4 ajustes de integración reconstruidos contra el workspace original del Mac, cuando haya acceso.
+**Not fixed**: a fix would mean changing `output.py` and possibly deploying, which is outside the scope
+of this initialisation ("the Home Assistant installation must remain intact"). It stays **pending** and
+is **reproducible locally**: the `combined-rebuild-946` branch carries the same code, so it can be
+reproduced and fixed here before any future deployment.
 
 ---
 
-## 4. Contexto de continuidad (sin secretos)
+## 5. Continuity context (no secrets)
 
-- **Instalación de HA: no tocar.** Es un despliegue vivo y en producción con permisos de carga, guardas de
-  disponibilidad y frescura de SoC intactos. No cambiar esos ajustes sin instrucción explícita.
-- `household_fallback` puede ser una respuesta segura y legítima: **no forzarlo a `applied`**.
-- Las copias de configuración del host de HA (`/share/predbat-946-20261024-01/`,
-  `/share/predbat-history15-20261024-03/`) son **privadas**: no publicarlas ni volcar su contenido en logs.
-- SCP al host de HA requiere `-O` (SFTP no disponible).
-- La separación de las 3 contribuciones debe conservarse: cada PR sigue siendo rebaseable y auditable por separado.
-- La PR joint se auditó y publicó limpia mediante un commit normal, sin mezclar las otras contribuciones ni
-  reescribir historial. **No rehacer esa limpieza.**
+- **Do not touch the Home Assistant install.** It is a live production deployment with the charging
+  permissions, the availability guards and the SoC freshness left intact. Do not change those without
+  an explicit instruction.
+- `household_fallback` can be a safe and legitimate answer: **do not force it to `applied`**.
+- The configuration copies on the Home Assistant host (`/share/predbat-946-20261024-01/`,
+  `/share/predbat-history15-20261024-03/`) are **private**: do not publish them or dump their content
+  into logs.
+- SCP to the Home Assistant host needs `-O`, because SFTP is not available there.
+- Keep the three contributions separate: each pull request must stay rebasable and auditable on its own.
+- The joint pull request was audited and published clean through an ordinary commit, without mixing in
+  the other contributions and without rewriting history. **Do not redo that clean-up.**
 
-Credenciales: no hay ninguna en este workspace que se pueda reutilizar para el Mac o para el host de HA.
-GitHub CLI sí está autenticado (`arturonaredo`). El resto de accesos son bloqueos reales, no de política.
+Credentials: no credential in this workspace can be reused for the Mac or for the Home Assistant host.
+The GitHub CLI is authenticated (`arturonaredo`). The remaining accesses are real blockers, not policy.
 
 ---
 
-## 5. Bloqueos concretos y artefactos que faltan
+## 6. Concrete blockers and artefacts still missing
 
-### Bloqueo 1 — acceso al Mac (crítico para "recuperado exactamente")
-- `ssh` a `192.168.31.20` (puerto 22 abierto) rechaza las 3 claves disponibles.
-- No existe Tailscale en CT150 ni canal alterno configurado.
-- **Falta**: autorización de la clave pública de CT150 en el Mac, o un canal alternativo (Paseo pairing hacia el Mac).
-- **Efecto**: no se pueden extraer los commits locales rebaseados ni el parche binario de los cambios staged.
-- **Acción requerida (usuario)**: en el Mac, añadir la pubkey de CT150 a `~/.ssh/authorized_keys`, o exportar a mano
-  desde el workspace `batpred-946-combined-20261024`:
+### Blocker 1 - access to the Mac (critical for "recovered exactly")
+
+- `ssh` to `192.168.31.20` (port 22 open) rejects all three available keys.
+- There is no Tailscale on CT150 and no alternative channel configured.
+- **Missing**: authorisation of the CT150 public key on the Mac, or an alternative channel (Paseo
+  pairing towards the Mac).
+- **Effect**: the locally rebased commits and the binary patch of the staged changes cannot be
+  extracted.
+- **Action needed (owner)**: on the Mac, add the CT150 public key to `~/.ssh/authorized_keys`, or
+  export by hand from the `batpred-946-combined-20261024` workspace:
+
   ```bash
-  # en el Mac
-  cd ~/.../batpred-946-combined-20261024
+  # on the Mac
+  cd <path>/batpred-946-combined-20261024
   git bundle create mac-local-commits.bundle --all
   git diff --cached --binary > mac-staged.patch
   git diff --binary > mac-unstaged.patch
   ```
-  El bundle **no** incluye los cambios staged: hacen falta los parches.
 
-### Bloqueo 2 — acceso SSH al host de Home Assistant
-- `ssh -p 22222 root@192.168.31.54` → `Permission denied (publickey)` con las 3 claves disponibles.
-- Consecuencia: no se pueden leer `/share/predbat-946-20261024-01/`, ni `release.json`, ni el recibo de despliegue,
-  ni el `apps.yaml` previo al cambio a 15 días. El estado de la instalación se ha verificado sólo por MCP (lectura).
-- **Falta**: autorización de pubkey de CT150 en el host de HA, o copia de `release.json` + recibo de despliegue.
-- **Nota**: los paquetes runtime existentes **no sustituyen** al repositorio completo con tests.
+  The bundle does **not** include the staged changes, so the patches are needed too.
 
-### Bloqueo 3 — bug preexistente de `output.py` (no bloqueante para esta sesión)
-- `output.py::yesterday_reconstruct_car_slots` usa `range()` con extremos float. Heredado de v9.4.6.
-- Reproducible y corregible en este workspace; **no corregido** porque no se despliega nada en esta fase.
-- Riesgo: un ciclo de planificación puede fallar y dejar el plan desactualizado durante ~35 s.
+### Blocker 2 - SSH access to the Home Assistant host
 
-### Artefactos que aún faltan
-1. Objetos Git + parche binario de los cambios staged de `batpred-946-combined-20261024` (Mac).
-2. `release.json` y recibo de despliegue de `/share/predbat-946-20261024-01/` (host de HA).
-3. Copia del `apps.yaml` previo al cambio a 15 días (`/share/predbat-history15-20261024-03/`).
-4. `days_previous` / `days_previous_auto` confirmados desde la configuración de la instalación (no expuestos por la
-   API de lectura por MCP).
+- `ssh -p 22222 root@192.168.31.54` returns `Permission denied (publickey)` with all three available
+  keys.
+- Consequence: `/share/predbat-946-20261024-01/`, `release.json`, the deployment receipt and the
+  `apps.yaml` from before the switch to 15 days cannot be read. The state of the install was verified
+  through MCP (read-only) instead.
+- **Missing**: authorisation of the CT150 public key on the Home Assistant host, or a copy of
+  `release.json` plus the deployment receipt.
+- **Note**: the existing runtime packages **do not** replace the full repository with its tests.
+
+### Blocker 3 - pre-existing `output.py` float range bug (not blocking this session)
+
+- `output.py::yesterday_reconstruct_car_slots` calls `range()` with float bounds. Inherited from
+  v9.4.6.
+- Reproducible and fixable in this workspace; **not fixed** because nothing is deployed in this phase.
+- Risk: one planning cycle can fail and leave the plan stale for about 35 seconds.
+
+### Artefacts still missing
+
+1. Git objects plus the binary patch of the staged changes from `batpred-946-combined-20261024`
+   (Mac).
+2. `release.json` and the deployment receipt from `/share/predbat-946-20261024-01/` (Home Assistant
+   host).
+3. The `apps.yaml` copy from before the switch to 15 days (`/share/predbat-history15-20261024-03/`).
+4. `days_previous` / `days_previous_auto` confirmed from the configuration of the install, which the
+   read API used through MCP does not expose.
 
 ---
 
-## 6. Clasificación explícita
+## 7. Explicit classification
 
-| Elemento | Estado |
+| Item | Status |
 |---|---|
-| Los 3 checkpoints de las ramas en GitHub | **Recuperado exactamente** (verificados byte a byte contra la API) |
-| `v9.4.6` = `cca8967f…` = versión desplegada declarada | **Recuperado exactamente** (verificado contra el tag upstream) |
-| Selección de ventana de batería = 5 min, opciones 5/15/30/60 | **Recuperado exactamente** (verificado en vivo vía MCP) |
-| Add-on `6adb4f0d_predbat` v1.7.1 intacto | **Recuperado exactamente** (verificado en vivo vía MCP) |
-| Combinación de las 3 contribuciones sobre v9.4.6 | **Reconstruido** (cherry-pick con conflictos resueltos, no copia del Mac) |
-| Los 4 ajustes de integración en `fetch.py` | **Reconstruido** (deducido; no verificado contra el original del Mac) |
-| Árbol desplegado `b6795e715393…` | **Pendiente** (no reproducido; no se afirma reproducción) |
-| Marcador `main-cca8967f-tree-b6795e715393` | **Recuperado exactamente** (leído de la instalación en vivo vía MCP: `v9.4.6 (main-cca8967f-tree-b6795e715393)`) |
-| Suite de tests completa (395 grupos) + pre-commit + aleatoria | **Recuperado exactamente** (verificado en CT150) |
-| `test_car_manual_soc_joint` (prueba de regresión de los ajustes) | **Reconstruido** (nueva, valida los 3 ajustes) |
+| The three branch checkpoints on GitHub | **Recovered exactly** (checked byte for byte against the API) |
+| `v9.4.6` = `cca8967f...` = the declared deployed version | **Recovered exactly** (checked against the upstream tag) |
+| Deployed build marker `main-cca8967f-tree-b6795e715393` | **Recovered exactly** (read from the live install through MCP) |
+| Battery window selection = 5 minutes, options 5/15/30/60 | **Recovered exactly** (checked live through MCP) |
+| Add-on `6adb4f0d_predbat` v1.7.1 intact | **Recovered exactly** (checked live through MCP) |
+| Combination of the three contributions onto v9.4.6 | **Reconstructed** (cherry-pick with conflicts resolved, not a copy of the Mac) |
+| The four integration adjustments in `fetch.py` | **Reconstructed** (deduced; not checked against the original on the Mac) |
+| Deployed tree `b6795e715393...` | **Pending** (not reproduced, and no claim of reproduction) |
+| Full test suite (395 groups) plus pre-commit plus random suite | **Recovered exactly** (verified on CT150) |
+| `test_car_manual_soc_joint` (regression test for the adjustments) | **Reconstructed** (new; it validates the three adjustments) |

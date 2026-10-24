@@ -19,7 +19,6 @@ The joint recurring session manages car 0's SoC itself. Three things must hold w
 - The Octopus battery size update only takes the manual branch when the car really is tracked
   manually. The joint-managed car 0 must keep its provisional value.
 """
-import copy
 
 from joint_site_recurring import recurring_enabled
 

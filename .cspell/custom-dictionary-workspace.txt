@@ -34,6 +34,7 @@ appsyaml
 argname
 armhf
 armv
+arturonaredo
 ASHP
 asn
 astimezone
@@ -160,6 +161,7 @@ devcontainers
 dexport
 deye
 deyecloud
+deyesolarman
 digestmod
 dimport
 dischargeenergytotal
@@ -310,6 +312,7 @@ heatingactive
 heatingtemp
 heatpump
 heatsink
+herdr
 holdout
 homeassistant
 houseb
@@ -554,7 +557,9 @@ pseudonymises
 psum
 pthread
 puback
+publickey
 pvbat
+pvegmk
 pvenergytotal
 pvlib
 pvlimit
@@ -580,6 +585,7 @@ reactivepower
 readback
 readbacks
 reasoncodes
+rebasable
 recp
 redownload
 Referer
@@ -785,6 +791,7 @@ WEXITSTATUS
 WIFEXITED
 WNOHANG
 workmode
+workstream
 worktree
 writeonly
 wrongsha
