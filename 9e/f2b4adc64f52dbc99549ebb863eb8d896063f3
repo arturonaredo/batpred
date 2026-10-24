@@ -1,0 +1,19 @@
+docs/ct150/VERIFICATION-20261024.md
+  s_c9f8f0846fafc1::t_27b5b665948cd5 1-88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9ef2b4adc64f52dbc99549ebb863eb8d896063f3",
+  "prompts": {},
+  "sessions": {
+    "s_c9f8f0846fafc1": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e94bea918ffeP1wZ7xIqTAKQFO",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
