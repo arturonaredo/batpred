@@ -1,0 +1,32 @@
+docs/ct150/CONTINUITY-20261024.md
+  s_c9f8f0846fafc1::t_e2ce5c252f101b 1-196
+  s_c9f8f0846fafc1::t_a1dfd0cf588863 197-199
+apps/predbat/tests/test_car_manual_soc_joint.py
+  s_c9f8f0846fafc1::t_cbd494d02025d8 1-184
+apps/predbat/fetch.py
+  s_0b2ece5375daf6::t_4b1a3c2e25dbb7 2195,2205-2208,2210-2211,2213-2214,2353,2356-2357,2467-2470
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3adfcbeb85d40798be9d6680821f5c7cc86b8a00",
+  "prompts": {},
+  "sessions": {
+    "s_0b2ece5375daf6": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e94afb65bffeZUakxqzppriOOS",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    },
+    "s_c9f8f0846fafc1": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e94bea918ffeP1wZ7xIqTAKQFO",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
