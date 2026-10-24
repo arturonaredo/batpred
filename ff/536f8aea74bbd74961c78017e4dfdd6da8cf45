@@ -1,0 +1,14 @@
+docs/ct150/CONTINUITY-20261024.md
+  h_620865dbc1d87a 135-165,217-220,242
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ff536f8aea74bbd74961c78017e4dfdd6da8cf45",
+  "prompts": {},
+  "humans": {
+    "h_620865dbc1d87a": {
+      "author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
