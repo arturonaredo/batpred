@@ -132,6 +132,37 @@ Estos 4 ajustes son **reconstrucciones razonadas**, no una copia byte a byte del
 - `python3 -m py_compile` sobre todos los módulos de `apps/predbat/`: sin errores.
 - Import real con el venv: `fetch`, `prediction`, `joint_site_recurring`, `joint_site_native` importan OK.
 
+### Hallazgo: error preexistente en la instalación desplegada (NO causado por esta sesión)
+
+Al verificar el estado en vivo de Home Assistant por MCP, `predbat.status` aparece a veces como
+`Error: Exception raised 'float' object cannot be interpreted as an integer`, con esta traza:
+
+```
+File "/config/output.py", line 3365, in yesterday_reconstruct_car_slots
+    for minute in range(start_minutes, end_minutes, PREDICT_STEP):
+TypeError: 'float' object cannot be interpreted as an integer
+```
+
+Datos verificados:
+
+- La función implicada (`output.py::yesterday_reconstruct_car_slots`) es **byte-idéntica** entre el
+  upstream `v9.4.6` y la rama combinada de este workspace (sha256 de la función:
+  `7815c8fbf43a5187f7cf019262e589351aa00086f854794a456671e85e677a7c` en ambos). El `range()` con
+  `start_minutes`/`end_minutes` en float está presente en el **v9.4.6 tal cual**, sin tocar.
+- **Es anterior a esta sesión**: el primer error en el historial es `2026-10-23T23:40:04Z`; el workspace
+  de CT150 se creó a las `2026-10-24T00:17Z` (37 minutos después). Esta sesión no ha desplegado nada
+  (de hecho no hay acceso SSH al host de HA desde CT150).
+- La propia instalación lo publica como `v9.4.6 (main-cca8967f-tree-b6795e715393)`, lo que **confirma
+  el marcador del build desplegado** declarado en el enunciado.
+- Es **intermitente y se recupera solo**: el estado alterna Demand / Charging / Joint waiting / Hold
+  charging y vuelve a Demand ~35 s después del error. `control_conflicts` = 0 y `control_failures` = 0,
+  luego los permisos de carga y las guardas siguen intactos.
+
+**No se ha corregido**: corregirlo exigiría tocar `output.py` y potencialmente desplegar, lo que queda
+fuera del alcance de esta inicialización ("la instalación de Home Assistant debe permanecer intacta").
+Queda como **pendiente** y **reproducible en local**: la rama `combined-rebuild-946` contiene el mismo
+código, así que puede reproducirse y arreglarse aquí antes de cualquier despliegue futuro.
+
 ### Pendiente
 - **Reproducir el build desplegado exactamente**: requiere los objetos Git y el parche binario de los cambios
   staged del Mac, o un archivo completo verificado de código y tests.
@@ -183,8 +214,10 @@ GitHub CLI sí está autenticado (`arturonaredo`). El resto de accesos son bloqu
 - **Falta**: autorización de pubkey de CT150 en el host de HA, o copia de `release.json` + recibo de despliegue.
 - **Nota**: los paquetes runtime existentes **no sustituyen** al repositorio completo con tests.
 
-### Bloqueo 3 — tests
-- La suite completa puede tardar; el log completo se guarda siempre en `coverage/logs/`.
+### Bloqueo 3 — bug preexistente de `output.py` (no bloqueante para esta sesión)
+- `output.py::yesterday_reconstruct_car_slots` usa `range()` con extremos float. Heredado de v9.4.6.
+- Reproducible y corregible en este workspace; **no corregido** porque no se despliega nada en esta fase.
+- Riesgo: un ciclo de planificación puede fallar y dejar el plan desactualizado durante ~35 s.
 
 ### Artefactos que aún faltan
 1. Objetos Git + parche binario de los cambios staged de `batpred-946-combined-20261024` (Mac).
@@ -206,6 +239,6 @@ GitHub CLI sí está autenticado (`arturonaredo`). El resto de accesos son bloqu
 | Combinación de las 3 contribuciones sobre v9.4.6 | **Reconstruido** (cherry-pick con conflictos resueltos, no copia del Mac) |
 | Los 4 ajustes de integración en `fetch.py` | **Reconstruido** (deducido; no verificado contra el original del Mac) |
 | Árbol desplegado `b6795e715393…` | **Pendiente** (no reproducido; no se afirma reproducción) |
-| Marcador `main-cca8967f-tree-b6795e715393` | **Pendiente** (no se ha regenerado ni se afirmará su valor) |
+| Marcador `main-cca8967f-tree-b6795e715393` | **Recuperado exactamente** (leído de la instalación en vivo vía MCP: `v9.4.6 (main-cca8967f-tree-b6795e715393)`) |
 | Suite de tests completa (395 grupos) + pre-commit + aleatoria | **Recuperado exactamente** (verificado en CT150) |
 | `test_car_manual_soc_joint` (prueba de regresión de los ajustes) | **Reconstruido** (nueva, valida los 3 ajustes) |
