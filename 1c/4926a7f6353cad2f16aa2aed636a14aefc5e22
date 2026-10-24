@@ -1,0 +1,29 @@
+docs/ct150/CONTINUITY-20261024.md
+  s_c9f8f0846fafc1::t_f6eaa47f775188 1,3-6,10,12,14-29,33,35,37-38,40,46-47,49,51-54,56,58-60,62,64-69,72-106,110-126,128-153,155,157-158,160,166-184,188,190-200,202-203,207-218,221-222,227-256,260,262,264-273
+.cspell/custom-dictionary-workspace.txt
+  s_da2f2bb3eb30fe::t_f07bda4c7f210a 34,159,306,546,548,573,778
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1c4926a7f6353cad2f16aa2aed636a14aefc5e22",
+  "prompts": {},
+  "sessions": {
+    "s_c9f8f0846fafc1": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e94bea918ffeP1wZ7xIqTAKQFO",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    },
+    "s_da2f2bb3eb30fe": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e94b785a2ffeqmpmAE2KWgiLEp",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
