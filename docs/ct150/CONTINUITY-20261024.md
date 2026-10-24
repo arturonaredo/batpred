@@ -122,7 +122,8 @@ These four adjustments are **reasoned reconstructions**, not a byte-for-byte cop
   cleanly.
 - Full suite `./run_all` with `PREDBAT_JOINT_TEMPLATE_REQUIRED=1`: **395/395 groups PASSED, 0 FAILED**
   (log: `coverage/logs/run_all_final.log`). That is the 394 groups of the declared Mac state plus the
-  new `car_manual_soc_joint` group.
+  new `car_manual_soc_joint` group. The full evidence, including the per-log breakdown, is in
+  `docs/ct150/VERIFICATION-20261024.md`.
 - Random suite (`--random-run` over `cases/random_scenarios.yaml`): **20/20 scenarios `[ok]`**
   (log: `coverage/logs/run_random.log`).
 - `./run_pre_commit` (ruff, black, cspell, markdownlint, interrogate, yaml/json/json5 hooks): **all
