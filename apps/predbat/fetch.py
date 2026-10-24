@@ -2192,7 +2192,7 @@ class Fetch:
             "active": active if isinstance(active, str) and active else None,
         }
 
-    def car_manual_soc_mirror(self):
+    def car_manual_soc_mirror(self, joint_managed_cars=None):
         """
         Show a car's sensor SoC in its manual SoC kWh entity when the car is not tracked manually.
 
@@ -2202,8 +2202,16 @@ class Fetch:
         A car with no SoC sensor is left alone: there is no level to show, and writing the 0 it is planned from
         over a car that has only stopped being tracked for now - its switch turned off, or a regular expression
         that did not match at startup - would lose the tracked value for when it is tracked again.
+
+        A car whose SoC is managed by the joint recurring session is also left alone: the level held in
+        car_charging_soc is then the session's provisional figure, not an observed state of charge, and
+        publishing it as the manual SoC would overwrite the user's real value with a placeholder.
         """
+        if joint_managed_cars is None:
+            joint_managed_cars = set()
         for car_n in range(min(self.num_cars, len(self.car_charging_soc))):
+            if car_n in joint_managed_cars:
+                continue
             if car_n < len(self.car_charging_manual_soc) and self.car_charging_manual_soc[car_n]:
                 continue
             if not self.car_arg_configured("car_charging_soc", car_n):
@@ -2342,11 +2350,11 @@ class Fetch:
                 if size:
                     self.car_charging_battery_size[car_n] = size
                     # Recalculate car SoC now that battery size has been updated from Octopus data
-                    if car_n < len(self.car_charging_manual_soc) and not self.car_charging_manual_soc[car_n] and not (joint_soc and car_n == 0):
-                        self.car_charging_soc[car_n] = (self.get_arg("car_charging_soc", 0.0, index=car_n) * self.car_charging_battery_size[car_n]) / 100.0
-                    elif car_n < len(self.car_charging_manual_soc):
+                    if car_n < len(self.car_charging_manual_soc) and self.car_charging_manual_soc[car_n]:
                         # Clamped again to Octopus's battery size, which can be larger than the configured one
                         self.car_charging_soc[car_n] = self.car_manual_soc_kwh(car_n)
+                    elif not (joint_soc and car_n == 0):
+                        self.car_charging_soc[car_n] = (self.get_arg("car_charging_soc", 0.0, index=car_n) * self.car_charging_battery_size[car_n]) / 100.0
                 if rate:
                     # Octopus's figure only ever raises the configured rate, never lowers it. Where Octopus's catalogue
                     # gives the charger more than one power, the component passes on the lowest (catalogue_value(), #5438)
@@ -2456,7 +2464,10 @@ class Fetch:
 
         # Live plan only, as for car_manual_soc_track() - a compare.py re-run must not publish anything
         if save:
-            self.car_manual_soc_mirror()
+            # A car managed by the joint recurring session holds a provisional SoC, not an observed
+            # one, so it is not mirrored into the manual SoC entity.
+            joint_managed_cars = {0} if joint_soc else set()
+            self.car_manual_soc_mirror(joint_managed_cars=joint_managed_cars)
 
     def fetch_pv_forecast(self):
         """
