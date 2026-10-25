@@ -15,6 +15,7 @@ nav:
     - discovery-catalogue.md
     - load-ml.md
     - car-charging.md
+    - 'EV and battery planning': car-battery-planning.md
     - grid-import-limit.md
     - configuration-guide.md
     - customisation.md
@@ -30,7 +31,6 @@ nav:
     - compare.md
   - 'What If Annual Prediction': annual-prediction.md
   - 'Predbat development':
-    - 'Personal fork: joint site planning': joint-site-planning.md
     - todo-list.md
     - developing.md
     - random-scenarios.md

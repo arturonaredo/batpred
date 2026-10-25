@@ -4,7 +4,7 @@ from copy import copy
 from unittest.mock import patch
 
 from prediction import Prediction
-from tests.test_joint_site_native import _fixture
+from tests.test_car_planning_native import _fixture
 
 
 def _prediction(base, load=6.52, pv=0, soc=5, support=6000, charge=3, discharge=8.192, inverter=16, loss=0.96, battery_loss=0.97, hybrid=True, kernel=False, minutes=5):
@@ -23,7 +23,7 @@ def _prediction(base, load=6.52, pv=0, soc=5, support=6000, charge=3, discharge=
     model.battery_charge_power_curve = model.battery_discharge_power_curve = {}
     model.prediction_kernel_enable = kernel
     if support is not None:
-        model.joint_grid_charge_support_w = support
+        model.plan_grid_charge_support_w = support
     pred = Prediction(model, forecasts.pv_forecast_minute_step, forecasts.pv_forecast_minute10_step, forecasts.load_minutes_step, forecasts.load_minutes_step10)
     return pred, model
 
@@ -37,7 +37,7 @@ def _run(pred, target=8, window=True, scenario=0):
 
 def _assert_step(pred, grid_kw, soc):
     """Check precise energy/cost and signed SOC, not merely an import upper bound."""
-    assert abs(pred.joint_grid_support_import[0][0] - grid_kw * 1000) < 1e-6
+    assert abs(pred.plan_grid_support_import[0][0] - grid_kw * 1000) < 1e-6
     assert abs(pred.final_soc - soc) <= 0.000051
     assert abs(pred.final_metric - grid_kw / 12 * 10) <= 0.000051
 
@@ -48,7 +48,7 @@ def test_grid_support_defaults_and_kernel(base):
     disabled, _ = _prediction(base, support=0)
     assert _run(default) == _run(disabled)
     assert default.predict_soc == disabled.predict_soc and default.predict_grid_power == disabled.predict_grid_power
-    assert default.joint_grid_support_import is None and disabled.joint_grid_support_import is None
+    assert default.plan_grid_support_import is None and disabled.plan_grid_support_import is None
     assert max(default.predict_grid_power.values()) > 9
     for value in (True, False, "6000", float("nan"), float("inf"), -1):
         try:
@@ -63,7 +63,7 @@ def test_grid_support_defaults_and_kernel(base):
         build.assert_not_called()
     with patch("prediction.run_prediction_kernel", side_effect=AssertionError("Flagged kernel entered")):
         _run(pred)
-    assert not getattr(base, "joint_grid_charge_support_w", 0)
+    assert not getattr(base, "plan_grid_charge_support_w", 0)
 
 
 def test_grid_support_signed_flow_and_loss(base):
@@ -74,7 +74,7 @@ def test_grid_support_signed_flow_and_loss(base):
     pred, _ = _prediction(base)
     _run(pred)
     _assert_step(pred, 6, 5 - 0.52 / 12 / 0.96 / 0.97)
-    assert pred.joint_grid_support_import[0][1] <= 6000 + 1e-6
+    assert pred.plan_grid_support_import[0][1] <= 6000 + 1e-6
     pred, _ = _prediction(base, charge=0)
     _run(pred)
     _assert_step(pred, 6, 5 - 0.52 / 12 / 0.96 / 0.97)
@@ -108,14 +108,14 @@ def test_grid_support_soc_boundaries_and_reuse(base):
     pred, _ = _prediction(base, load=6.5, soc=1.1, support=5000)
     _run(pred)
     _assert_step(pred, 6.5 - 0.1 * 12 * 0.97 * 0.96, 1)
-    assert pred.joint_grid_support_import[0][0] < 6000 < pred.joint_grid_support_import[0][1]
+    assert pred.plan_grid_support_import[0][0] < 6000 < pred.plan_grid_support_import[0][1]
     pred, _ = _prediction(base, load=7.5, soc=1)
     _run(pred)
     _assert_step(pred, 7.5, 1)
     pred, _ = _prediction(base, load=4.5, soc=7.99)
     _run(pred)
     _assert_step(pred, 4.5 + 0.01 * 12 / 0.97 / 0.96, 8)
-    assert abs(pred.joint_grid_support_import[0][1] - 6000) < 1e-6
+    assert abs(pred.plan_grid_support_import[0][1] - 6000) < 1e-6
     for soc, window in ((8, True), (5, False)):
         pred, _ = _prediction(base, soc=soc)
         other, _ = _prediction(base, soc=soc, support=0)
@@ -123,9 +123,9 @@ def test_grid_support_soc_boundaries_and_reuse(base):
         assert pred.predict_grid_power == other.predict_grid_power
     pred, _ = _prediction(base)
     _run(pred)
-    before = dict(pred.joint_grid_support_import)
+    before = dict(pred.plan_grid_support_import)
     _run(pred, window=False)
-    assert len(pred.joint_grid_support_import) == 1 and pred.joint_grid_support_import != before
+    assert len(pred.plan_grid_support_import) == 1 and pred.plan_grid_support_import != before
 
 
 def run_prediction_grid_support_tests(base):

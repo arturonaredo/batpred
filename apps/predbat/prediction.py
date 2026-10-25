@@ -70,15 +70,15 @@ def get_total_inverted(battery_draw, pv_dc, pv_ac, inverter_loss, inverter_hybri
     return total_inverted
 
 
-def _read_joint_grid_charge_support_w(base):
+def _read_car_planning_grid_charge_support_w(base):
     """Validate the internal, default-off shadow flag before constructing any kernel context."""
-    raw = getattr(base, "joint_grid_charge_support_w", 0.0)
+    raw = getattr(base, "plan_grid_charge_support_w", 0.0)
     if isinstance(raw, bool) or not isinstance(raw, (int, float)) or not math.isfinite(raw) or raw < 0:
-        raise ValueError("Invalid joint grid-charge support setpoint")
+        raise ValueError("Invalid combined grid-charge support setpoint")
     return float(raw)
 
 
-def compute_joint_grid_charge_support(
+def compute_car_planning_grid_charge_support(
     support_w,
     load_kwh,
     pv_now_kwh,
@@ -159,8 +159,8 @@ class Prediction(PredictionBatch):
         car_charging_slots, when given, replaces base.car_charging_slots - the live plan passes
         car_charging_slots_model() so a car charging now outside its plan is modelled too.
         """
-        self.joint_grid_charge_support_w = _read_joint_grid_charge_support_w(base)
-        self.joint_grid_support_import = None
+        self.plan_grid_charge_support_w = _read_car_planning_grid_charge_support_w(base)
+        self.plan_grid_support_import = None
         if base:
             self.minutes_now = base.minutes_now
             self.log = base.log
@@ -282,7 +282,7 @@ class Prediction(PredictionBatch):
             self.charge_scaling10 = base.charge_scaling10
 
             # C++ prediction kernel context (0 = kernel unavailable, Python engine is used)
-            self.prediction_kernel_enable = getattr(base, "prediction_kernel_enable", False) and not self.joint_grid_charge_support_w
+            self.prediction_kernel_enable = getattr(base, "prediction_kernel_enable", False) and not self.plan_grid_charge_support_w
             self.kernel_handle = 0
             if self.prediction_kernel_enable:
                 self.kernel_handle = create_kernel_context(self, static_cache=kernel_static_cache)
@@ -661,7 +661,7 @@ class Prediction(PredictionBatch):
                 "start": (self.midnight_utc + timedelta(minutes=self.minutes_now)).strftime(TIME_FORMAT),
                 "end": (self.midnight_utc + timedelta(minutes=self.minutes_now + self.forecast_minutes)).strftime(TIME_FORMAT),
             }
-        self.joint_grid_support_import = {} if self.joint_grid_charge_support_w else None
+        self.plan_grid_support_import = {} if self.plan_grid_charge_support_w else None
         predict_load_power = {}
         predict_iboost = {}
         predict_carbon_g = {}
@@ -1242,9 +1242,9 @@ class Prediction(PredictionBatch):
                         metric_keep += max(potential_import * import_rate, 0)
 
                 # Explicit shadow-only physics; no flag is placed on the live base.
-                if self.joint_grid_charge_support_w:
-                    battery_draw, pv_dc, pv_ac, support_peak_w = compute_joint_grid_charge_support(
-                        self.joint_grid_charge_support_w,
+                if self.plan_grid_charge_support_w:
+                    battery_draw, pv_dc, pv_ac, support_peak_w = compute_car_planning_grid_charge_support(
+                        self.plan_grid_charge_support_w,
                         load_yesterday,
                         pv_now,
                         inverter_hybrid,
@@ -1484,13 +1484,13 @@ class Prediction(PredictionBatch):
                     import_diagnostics["minutes_over"] += step
                     if import_diagnostics["first_exceeded"] is None:
                         import_diagnostics["first_exceeded"] = stamp
-            if self.joint_grid_support_import is not None:
+            if self.plan_grid_support_import is not None:
                 # Raw whole-horizon evidence, including the intra-step boundary peak.
                 # Keep the cost/energy trace unchanged rather than replacing it with
                 # worst-case power. The optional import diagnostics remain independent.
                 average_w = max(diff + car_load_energy_bypass, 0) * MINUTE_WATT / step
                 peak_w = max(average_w, support_peak_w + (car_gone_kwh + car_load_energy_bypass) * MINUTE_WATT / step)
-                self.joint_grid_support_import[minute] = (average_w, peak_w)
+                self.plan_grid_support_import[minute] = (average_w, peak_w)
 
             # Metric keep - pretend the battery is empty and you have to import instead of using the battery
             if best_soc_keep > 0 and soc <= best_soc_keep:

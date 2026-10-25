@@ -221,11 +221,12 @@ class Output:
         """
         Publish the car charging plan
         """
-        # Fetch calls this before execution. Explicit joint apply must not leak
+        # Fetch calls this before execution. Explicit combined apply must not leak
         # the independently optimised legacy EV plan to the existing HA executor.
-        from joint_site_apply import publish_joint_ev
+        from car_charging_execute import publish_car_charging_slot
+        from car_charging_publish import car_plan_attributes
 
-        if publish_joint_ev(self):
+        if publish_car_charging_slot(self):
             return
         postfix = ""
         for car_n in range(self.num_cars):
@@ -238,7 +239,14 @@ class Output:
                 self.dashboard_item(
                     "binary_sensor." + self.prefix + "_car_charging_slot" + postfix,
                     state="off",
-                    attributes={"planned": plan, "cost": None, "kWh": None, "friendly_name": "Predbat car charging slot" + postfix, "icon": "mdi:home-lightning-bolt-outline"},
+                    attributes={
+                        **(car_plan_attributes(getattr(self, "car_charging_report", None)) if car_n == 0 else {}),
+                        "planned": plan,
+                        "cost": None,
+                        "kWh": None,
+                        "friendly_name": "Predbat car charging slot" + postfix,
+                        "icon": "mdi:home-lightning-bolt-outline",
+                    },
                 )
                 self.dashboard_item(
                     self.prefix + ".car_charging_start" + postfix,
@@ -309,6 +317,7 @@ class Output:
                     "binary_sensor." + self.prefix + "_car_charging_slot" + postfix,
                     state="on" if slot else "off",
                     attributes={
+                        **(car_plan_attributes(getattr(self, "car_charging_report", None)) if car_n == 0 else {}),
                         "planned": plan,
                         "cost": dp2(total_cost),
                         "kwh": dp2(total_kwh),

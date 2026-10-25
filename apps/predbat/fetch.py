@@ -18,6 +18,8 @@ battery temperature, and other sensor inputs. Converts all data to per-minute
 dictionaries for use by the prediction engine.
 """
 
+from car_charging_config import read_car_charging_config
+
 from datetime import datetime, timedelta
 from math import isfinite
 from utils import minutes_to_time, str2time, dp1, dp2, dp3, dp4, time_string_to_stamp, minute_data, get_now_from_cumulative, MinuteArray, strptime_aware, is_entity_id
@@ -1877,7 +1879,7 @@ class Fetch:
                 self.log("Car {} charging is exclusive, will not plan other cars".format(car_n))
                 break
 
-        from joint_site_arrival import prepare_arrival_forecast
+        from car_charging_arrival import prepare_arrival_forecast
 
         prepare_arrival_forecast(self)
 
@@ -2192,7 +2194,7 @@ class Fetch:
             "active": active if isinstance(active, str) and active else None,
         }
 
-    def car_manual_soc_mirror(self, joint_managed_cars=None):
+    def car_manual_soc_mirror(self, managed_cars=None):
         """
         Show a car's sensor SoC in its manual SoC kWh entity when the car is not tracked manually.
 
@@ -2203,14 +2205,14 @@ class Fetch:
         over a car that has only stopped being tracked for now - its switch turned off, or a regular expression
         that did not match at startup - would lose the tracked value for when it is tracked again.
 
-        A car whose SoC is managed by the joint recurring session is also left alone: the level held in
+        A car whose SoC is managed by the combined recurring session is also left alone: the level held in
         car_charging_soc is then the session's provisional figure, not an observed state of charge, and
         publishing it as the manual SoC would overwrite the user's real value with a placeholder.
         """
-        if joint_managed_cars is None:
-            joint_managed_cars = set()
+        if managed_cars is None:
+            managed_cars = set()
         for car_n in range(min(self.num_cars, len(self.car_charging_soc))):
-            if car_n in joint_managed_cars:
+            if car_n in managed_cars:
                 continue
             if car_n < len(self.car_charging_manual_soc) and self.car_charging_manual_soc[car_n]:
                 continue
@@ -2218,6 +2220,16 @@ class Fetch:
                 continue
             car_postfix = "" if car_n == 0 else "_" + str(car_n)
             self.expose_config("car_charging_manual_soc_kwh" + car_postfix, dp3(self.car_charging_soc[car_n]))
+
+    def car_sensor_soc_kwh(self, car_n):
+        """Keep native percentage SOC by default; convert only explicit car energy inputs."""
+        value = self.get_arg("car_charging_soc", 0.0, index=car_n)
+        unit = self.get_arg("car_charging_soc_unit", "%", index=car_n, indirect=False)
+        if unit == "kWh":
+            return value
+        if unit != "%":
+            raise ValueError("car_charging_soc_unit must be % or kWh")
+        return value * self.car_charging_battery_size[car_n] / 100.0
 
     def fetch_sensor_data_cars(self, save=True):
         """
@@ -2227,10 +2239,10 @@ class Fetch:
         live plan; diagnostics that record state across cycles must be skipped in that case.
         """
 
-        from joint_site_recurring import recurring_enabled
+        from car_charging_recurring import recurring_enabled
 
-        joint_soc = recurring_enabled(self.args.get("joint_site"))
-        # The standing joint policy reads its own SOC after availability checks.
+        plan_soc = recurring_enabled(read_car_charging_config(self))
+        # The standing combined policy reads its own SOC after availability checks.
         # Native zero entries are inactive model placeholders, not observed SOC.
         # Work out current car SoC and limit
         self.car_charging_loss = 1 - float(self.get_arg("car_charging_loss"))
@@ -2247,8 +2259,8 @@ class Fetch:
         for car_n in range(self.num_cars):
             if car_n < len(self.car_charging_manual_soc) and self.car_charging_manual_soc[car_n]:
                 self.car_charging_soc[car_n] = self.car_manual_soc_kwh(car_n)
-            elif not (joint_soc and car_n == 0):
-                self.car_charging_soc[car_n] = (self.get_arg("car_charging_soc", 0.0, index=car_n) * self.car_charging_battery_size[car_n]) / 100.0
+            elif not (plan_soc and car_n == 0):
+                self.car_charging_soc[car_n] = self.car_sensor_soc_kwh(car_n)
 
         # Get octopus intelligent slot configuration - could be single value or list for multiple cars
         entity_id_config = self.get_arg("octopus_intelligent_slot", indirect=False)
@@ -2353,8 +2365,8 @@ class Fetch:
                     if car_n < len(self.car_charging_manual_soc) and self.car_charging_manual_soc[car_n]:
                         # Clamped again to Octopus's battery size, which can be larger than the configured one
                         self.car_charging_soc[car_n] = self.car_manual_soc_kwh(car_n)
-                    elif not (joint_soc and car_n == 0):
-                        self.car_charging_soc[car_n] = (self.get_arg("car_charging_soc", 0.0, index=car_n) * self.car_charging_battery_size[car_n]) / 100.0
+                    elif not (plan_soc and car_n == 0):
+                        self.car_charging_soc[car_n] = self.car_sensor_soc_kwh(car_n)
                 if rate:
                     # Octopus's figure only ever raises the configured rate, never lowers it. Where Octopus's catalogue
                     # gives the charger more than one power, the component passes on the lowest (catalogue_value(), #5438)
@@ -2459,15 +2471,15 @@ class Fetch:
         # Log final car SoC (initialised before the IOG loop, updated per-car after Octopus battery_size is read)
         if self.num_cars:
             car_charging_limit_percent = [dp1(limit / size * 100) if size else 0 for limit, size in zip(self.car_charging_limit, self.car_charging_battery_size)]
-            displayed_soc = ["joint-managed" if joint_soc and index == 0 else value for index, value in enumerate(self.car_charging_soc)]
+            displayed_soc = ["combined-managed" if plan_soc and index == 0 else value for index, value in enumerate(self.car_charging_soc)]
             self.log("Cars: SoC: {}kWh, Charge limit {}% ({}kWh), plan time {}, battery size {}kWh".format(displayed_soc, car_charging_limit_percent, self.car_charging_limit, self.car_charging_plan_time, self.car_charging_battery_size))
 
         # Live plan only, as for car_manual_soc_track() - a compare.py re-run must not publish anything
         if save:
-            # A car managed by the joint recurring session holds a provisional SoC, not an observed
+            # A car managed by the combined recurring session holds a provisional SoC, not an observed
             # one, so it is not mirrored into the manual SoC entity.
-            joint_managed_cars = {0} if joint_soc else set()
-            self.car_manual_soc_mirror(joint_managed_cars=joint_managed_cars)
+            managed_cars = {0} if plan_soc else set()
+            self.car_manual_soc_mirror(managed_cars=managed_cars)
 
     def fetch_pv_forecast(self):
         """

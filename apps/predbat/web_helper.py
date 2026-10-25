@@ -7040,13 +7040,13 @@ def get_plan_renderer_js():
             // absolute minutes for next-day slots (e.g., tomorrow 00:00 = 1440 min,
             // not 0 which is what a plain hours*60+minutes calculation would return).
             window.planMidnightRef = jsonData.time || null;
-            const joint = jsonData.joint_simulation === true;
-            const applied = jsonData.joint_execution === true;
+            const combined = jsonData.plan_simulation === true;
+            const applied = jsonData.plan_execution === true;
             // An executed plan and a simulated plan are both read-only: the
             // table may never edit the native controls, and an executed row
             // must not be editable in case it is the actual applied schedule.
-            if (joint || applied) editable = false;
-            if ((joint || applied) && (jsonData.joint_unavailable || jsonData.execution_blocked)) return '<p>No fresh validated joint candidate is available. Previous simulation hidden.</p>';
+            if (combined || applied) editable = false;
+            if ((combined || applied) && (jsonData.plan_unavailable || jsonData.execution_blocked)) return '<p>No fresh validated combined candidate is available. Previous simulation hidden.</p>';
 
             // Reason templates come from the dataset being rendered, not from window.planData -
             // the History/Yesterday views publish their own copy alongside their own rows.
@@ -7141,7 +7141,7 @@ def get_plan_renderer_js():
                 // aren't part of that clickable-override mechanism, so they keep their marker as-is.
                 const importBold = row.state && (row.state === 'Chrg' || row.state === 'HoldChrg' || row.state === 'FrzChrg');
                 let importText = row.import_rate.toFixed(2);
-                if (joint && row.joint_rates_unavailable) importText = '—';
+                if (combined && row.plan_rates_unavailable) importText = '—';
                 if (showDebug && row.import_rate_adjusted !== undefined) {
                     importText += ` (${row.import_rate_adjusted.toFixed(2)})`;
                 }
@@ -7173,7 +7173,7 @@ def get_plan_renderer_js():
                 // Export rate - italic with symbol if estimated (see import rate comment above for
                 // why 'manual' is excluded in editable mode)
                 let exportText = row.export_rate.toFixed(2);
-                if (joint && row.joint_rates_unavailable) exportText = '—';
+                if (combined && row.plan_rates_unavailable) exportText = '—';
                 if (showDebug && row.export_rate_adjusted !== undefined) {
                     exportText += ` (${row.export_rate_adjusted.toFixed(2)})`;
                 }
@@ -7264,7 +7264,7 @@ def get_plan_renderer_js():
                     html += renderSocCell(row.time, timeDisplay, row.soc_percent, row.soc_color, socSym, overrides, row.slot_minute);
                 } else {
                     // Round at render time: native SoC is already integer (no-op), and the
-                    // joint solver can emit fractional battery_start_percent values
+                    // combined solver can emit fractional battery_start_percent values
                     // (e.g. 29.999377993406732) that must not appear in the rendered table.
                     // Raw planning SOC/math is unchanged upstream — only this cell rounds.
                     html += `<td id=soc bgcolor=${row.soc_color || '#FFFFFF'}>${Math.round(row.soc_percent)}${socSym}</td>`;
@@ -7280,7 +7280,7 @@ def get_plan_renderer_js():
                 } else {
                     costStr = '&rarr;';
                 }
-                html += `<td id=cost bgcolor=${row.cost_color || '#FFFFFF'}>${joint && !Number.isFinite(row.cost_change) ? '—' : costStr}</td>`;
+                html += `<td id=cost bgcolor=${row.cost_color || '#FFFFFF'}>${combined && !Number.isFinite(row.cost_change) ? '—' : costStr}</td>`;
 
                 // Total cost
                 const totalCost = row.total_cost ? `${jsonData.currency_symbols[0]}${row.total_cost.toFixed(2)}` : '';
@@ -7343,7 +7343,7 @@ def get_plan_renderer_js():
                 }
 
                 // SOC percent — round at render time (totals are integer for native via
-                // calc_percent_limit and for joint via the preview module's own
+                // calc_percent_limit and for combined via the preview module's own
                 // round(), so the displayed value is unchanged in both cases).
                 // The ``|| ''`` preserves the empty-cell semantics when totals
                 // are missing.
@@ -7865,7 +7865,7 @@ def get_plan_renderer_js():
         const debugToggle = document.getElementById('debugToggle');
         // Only allow debug mode for the plan view
         const showDebug = (currentView === 'plan' && debugToggle) ? debugToggle.checked : false;
-        document.querySelectorAll('#jointSitePreview .joint-site-preview-debug').forEach(el => {el.style.display = showDebug ? '' : 'none';});
+        document.querySelectorAll('#carChargingPreview .car-charging-preview-debug').forEach(el => {el.style.display = showDebug ? '' : 'none';});
 
         let data = currentViewData();
         const overrides = currentView === 'plan' ? (window.overridesData || {}) : {};
@@ -7891,13 +7891,13 @@ def get_plan_renderer_js():
 
         // Check for stale data
         checkStaleness(data);
-        if (data.joint_simulation === true || data.joint_execution === true) {
+        if (data.plan_simulation === true || data.plan_execution === true) {
             const age = Date.now() - Date.parse(data.timestamp);
-            if (!Number.isFinite(age) || age > 900000 || age < -60000) data = {...data, rows: [], joint_unavailable: true};
+            if (!Number.isFinite(age) || age > 900000 || age < -60000) data = {...data, rows: [], plan_unavailable: true};
         }
 
         // Render table
-        const editable = (currentView === 'plan' && data.joint_simulation !== true && data.joint_execution !== true);
+        const editable = (currentView === 'plan' && data.plan_simulation !== true && data.plan_execution !== true);
         // Debug-history download links only make sense on the History/Yesterday view -
         // its rows are entirely in the past, unlike the live Plan view which is mostly
         // future predictions with no corresponding capture.
@@ -7958,7 +7958,7 @@ def get_plan_renderer_js():
             if (window.overridesHash) {
                 params.append('overrides_hash', window.overridesHash);
             }
-            if (window.planData && (window.planData.joint_simulation === true || window.planData.joint_execution === true)) params.append('joint_simulation', '1');
+            if (window.planData && (window.planData.plan_simulation === true || window.planData.plan_execution === true)) params.append('plan_simulation', '1');
 
             const url = './api/plan_data' + (params.toString() ? '?' + params.toString() : '');
             const response = await fetch(url, {cache: 'no-store', signal: controller.signal});
@@ -7988,8 +7988,8 @@ def get_plan_renderer_js():
             window.baselineData = data.baseline;
             window.overridesData = data.overrides;
             window.overridesHash = data.overrides_hash;
-            const jointBanner = document.getElementById('jointSitePreview');
-            if (jointBanner && typeof data.joint_site_preview === 'string') jointBanner.innerHTML = data.joint_site_preview;
+            const planBanner = document.getElementById('carChargingPreview');
+            if (planBanner && typeof data.car_charging_view === 'string') planBanner.innerHTML = data.car_charging_view;
 
             // Update newestDataTimestamp to the newest timestamp from the data we just received
             const timestamps = [];
@@ -8013,10 +8013,10 @@ def get_plan_renderer_js():
             refreshPlan();
         } catch (error) {
             console.error('Error fetching plan data:', error);
-            if (window.planData && (window.planData.joint_simulation === true || window.planData.joint_execution === true)) {
-                window.planData = {...window.planData, rows: [], joint_unavailable: true};
-                const jointBanner = document.getElementById('jointSitePreview');
-                if (jointBanner) jointBanner.textContent = 'Joint simulation outdated: refresh failed. Previous candidate hidden.';
+            if (window.planData && (window.planData.plan_simulation === true || window.planData.plan_execution === true)) {
+                window.planData = {...window.planData, rows: [], plan_unavailable: true};
+                const planBanner = document.getElementById('carChargingPreview');
+                if (planBanner) planBanner.textContent = 'EV simulation outdated: refresh failed. Previous candidate hidden.';
                 refreshPlan();
             }
             const errorDiv = document.getElementById('planError');

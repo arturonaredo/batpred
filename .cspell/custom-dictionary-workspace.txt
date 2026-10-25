@@ -34,7 +34,6 @@ appsyaml
 argname
 armhf
 armv
-arturonaredo
 ASHP
 asn
 astimezone
@@ -312,7 +311,6 @@ heatingactive
 heatingtemp
 heatpump
 heatsink
-herdr
 holdout
 homeassistant
 houseb
@@ -557,9 +555,7 @@ pseudonymises
 psum
 pthread
 puback
-publickey
 pvbat
-pvegmk
 pvenergytotal
 pvlib
 pvlimit
@@ -791,7 +787,6 @@ WEXITSTATUS
 WIFEXITED
 WNOHANG
 workmode
-workstream
 worktree
 writeonly
 wrongsha

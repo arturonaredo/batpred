@@ -72,7 +72,7 @@ already in the balance. The existing CT-based grid-power graph remains unchanged
 - **Offline proposal:** this draft has not been installed on or validated against live
   hardware. Existing inverter mappings (including local `SK` setups) are untouched.
 
-## Proposed follow-up: a real joint constraint
+## Proposed follow-up: a coupled planning constraint
 
 1. Carry explicit constraint results through candidate search, caches, batching and
    Python/C++ paths. Rank feasible candidates before monetary cost; when none are
@@ -98,7 +98,7 @@ already in the balance. The existing CT-based grid-power graph remains unchanged
 Tests use synthetic forecasts and mocked HA output, not private configuration or
 hardware. Key checks cover disabled/enabled simulation equivalence, a battery at
 reserve with fixed EV demand, raw excess accounting, PV/grid charging, configuration
-reloads, step units, diagnostic reset and publication. They do not establish joint
+reloads, step units, diagnostic reset and publication. They do not establish coupled
 optimisation, automatic connection-only starting or a charging deadline guarantee.
 
 ```bash
