@@ -1,0 +1,61 @@
+docs/superpowers/plans/2026-10-25-predbat-modernisation/rust-performance.md
+  s_0d0ea69fa41f1a::t_50e8d8b2bd4441 90
+  s_0d0ea69fa41f1a::t_e551a3927a7042 87-89
+  s_0d0ea69fa41f1a::t_3ba9b7c413a036 91-93
+docs/superpowers/plans/2026-10-25-predbat-modernisation/verification.md
+  s_0d0ea69fa41f1a::t_50e8d8b2bd4441 53
+  s_0d0ea69fa41f1a::t_f1825d2628c284 50-52
+  s_0d0ea69fa41f1a::t_8284e8933b160e 54-56
+docs/superpowers/plans/2026-10-25-predbat-modernisation/delivery.md
+  s_47dfa868ffb002::t_39b6532725cb22 11-140
+  s_47dfa868ffb002::t_8746887701587c 1-10,141-148
+docs/superpowers/plans/2026-10-25-predbat-modernisation/implementation-status.md
+  s_47dfa868ffb002::t_39b6532725cb22 1-45
+docs/superpowers/plans/2026-10-25-predbat-modernisation/implementation-contracts.md
+  s_0d0ea69fa41f1a::t_50e8d8b2bd4441 1-162
+docs/superpowers/plans/2026-10-25-predbat-modernisation/index.md
+  s_47dfa868ffb002::t_39b6532725cb22 19
+  s_0d0ea69fa41f1a::t_50e8d8b2bd4441 18
+  s_47dfa868ffb002::t_847b3ab0feddc7 1-17,20-25
+mkdocs.yml
+  s_0d0ea69fa41f1a::t_50e8d8b2bd4441 51
+  s_47dfa868ffb002::t_39b6532725cb22 52
+  s_47dfa868ffb002::t_c206008d0bb9f2 40-50
+docs/superpowers/plans/2026-10-25-predbat-modernisation/scope-and-decisions.md
+  s_47dfa868ffb002::t_39b6532725cb22 34-71
+  s_47dfa868ffb002::t_9d465148d4b09d 1-33,72-98
+docs/superpowers/plans/2026-10-25-predbat-modernisation/architecture-control-highs.md
+  s_0d0ea69fa41f1a::t_aa730ffacbc341 1-153
+docs/superpowers/plans/2026-10-25-predbat-modernisation/configuration-history.md
+  s_0d0ea69fa41f1a::t_9e4df21bcf69d2 1-128
+docs/superpowers/plans/2026-10-25-predbat-modernisation/documentation.md
+  s_0d0ea69fa41f1a::t_12b2f9f9fbdeea 1-126
+docs/superpowers/plans/2026-10-25-predbat-modernisation/parity-inventory.md
+  s_0d0ea69fa41f1a::t_615006608c1b16 1-122
+docs/superpowers/plans/2026-10-25-predbat-modernisation/ux-home-assistant.md
+  s_0d0ea69fa41f1a::t_4e6e67e173cabf 1-164
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "402c9acb4d94ca6a17b80e43bb736e170dddc98c",
+  "prompts": {},
+  "sessions": {
+    "s_0d0ea69fa41f1a": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e8b1105aeffepAr0EBBG3Z7PeX",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    },
+    "s_47dfa868ffb002": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e8ab692d5ffefhLJkWKkT73L8Y",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
