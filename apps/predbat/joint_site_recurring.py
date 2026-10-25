@@ -136,6 +136,7 @@ def _acknowledged_recurring_stop(base, settings, record, home, connection, now):
     loses the exception. Reconciliation never supplies a new SOC or meter value.
     """
     from joint_site_native import _parse_entity_timestamp
+    from joint_site_observation import valid_connection_state, vehicle_policy
 
     ack = settings.get("connection_error_acknowledgement")
     session = record.get("session")
@@ -144,23 +145,25 @@ def _acknowledged_recurring_stop(base, settings, record, home, connection, now):
     observed = _parse_entity_timestamp(ack["observed_at"], "stop_observed_at")
     accepted = _parse_entity_timestamp(ack["acknowledged_at"], "stop_acknowledged_at")
     departure = _parse_entity_timestamp(ack["departure"], "stop_departure")
-    if ack["state"] != "4" or ack["session_identity"] != session["identity"] or connection["state"] != "4" or connection["last_updated"] != observed:
+    if not valid_connection_state(ack["state"]) or ack["session_identity"] != session["identity"] or connection["state"] != ack["state"] or connection["last_updated"] != observed:
         return False
     if not _parse_entity_timestamp(session["started_at"], "session_start") <= observed <= accepted <= now < departure:
         return False
     if departure != next_departure(base, now) or departure != _parse_entity_timestamp(session["departure"], "session_departure"):
         return False
-    transition = home.get("value_last_changed", home["last_changed"])
-    home_anchor = max(accepted, _parse_entity_timestamp(session["home_transition"], "home_transition"))
-    if transition > home_anchor:
-        if any(item["state"] != "home" and _parse_entity_timestamp(item["at"], "home_history") > home_anchor for item in home.get("value_history") or []):
-            return False
-        if not _home_history_continuous(base, settings["home_entity"], home_anchor, transition, now):
-            return False
+    if home is not None:
+        transition = home.get("value_last_changed", home["last_changed"])
+        home_anchor = max(accepted, _parse_entity_timestamp(session["home_transition"], "home_transition"))
+        if transition > home_anchor:
+            if any(item["state"] != "home" and _parse_entity_timestamp(item["at"], "home_history") > home_anchor for item in home.get("value_history") or []):
+                return False
+            if not _home_history_continuous(base, settings["home_entity"], home_anchor, transition, now):
+                return False
     checked = _parse_entity_timestamp(session["connection_checked_at"], "connection_checked_at")
+    allowed, _, _ = vehicle_policy(settings)
     for item in connection.get("value_history") or []:
         stamp = _parse_entity_timestamp(item["at"], "connection_history")
-        if stamp > checked and item["state"] not in settings["connection_entity_states"] and not (item["state"] == "4" and stamp == observed):
+        if stamp > checked and item["state"] not in (allowed or []) and not (item["state"] == ack["state"] and stamp == observed):
             return False
     return True
 
@@ -169,6 +172,7 @@ def _resolve(base, settings, now):
     """Resolve cached observations, reconciling cold home continuity against Recorder if needed."""
     from ha import run_async
     from joint_site_native import _number, _parse_entity_timestamp, _parse_soc_raw, _read_entity_state
+    from joint_site_observation import vehicle_policy, vehicle_state_valid, log_connection_warning
 
     config = settings["recurring_session"]
     if set(config) != {"enabled", "policy_authorised_at", "energy_entity", "power_entity"}:
@@ -212,22 +216,31 @@ def _resolve(base, settings, now):
         return {"status": "blocked", "reason": reason, "latest_deadline": record["latest_deadline"]}
 
     # Availability always precedes SOC and the EV meter, including resumed sessions.
-    try:
-        home = read(settings.get("home_entity"))
-    except ValueError:
-        return unavailable("ev_not_home")
-    if home["state"] != "home":
-        return unavailable("ev_not_home")
+    # A configured tracker remains a strict gate. Omitting the optional mapping
+    # selects connection-only availability; it never manufactures a home reading.
+    home = None
+    if settings.get("home_entity") is not None:
+        try:
+            home = read(settings["home_entity"])
+        except ValueError:
+            return unavailable("ev_not_home")
+        if home["state"] != "home":
+            return unavailable("ev_not_home")
     try:
         connection = read(settings.get("connection_entity"))
     except ValueError:
-        return unavailable("connection_not_confirmed")
-    allowed = settings.get("connection_entity_states")
-    if not isinstance(allowed, (list, tuple)) or not allowed or connection["attributes"].get("retrievalstatus") != "VALID":
+        return unavailable("connection_not_confirmed", end_session=False)
+    allowed, _, _ = vehicle_policy(settings)
+    # Missing telemetry withdraws execution permission, but is not evidence of a
+    # physical unplug. Retain the original meter anchor for delayed energy batches.
+    if not vehicle_state_valid(settings, connection):
+        return unavailable("connection_not_confirmed", end_session=False)
+    if not isinstance(allowed, (list, tuple)) or not allowed:
         return unavailable("connection_not_confirmed")
     acknowledged = _acknowledged_recurring_stop(base, settings, record, home, connection, now) if connection["state"] not in allowed else False
     if connection["state"] not in allowed and not acknowledged:
         return unavailable("connection_not_confirmed")
+    log_connection_warning(base, settings, connection)
     try:
         permission = read(settings.get("permission_entity"))
     except ValueError:
@@ -249,7 +262,7 @@ def _resolve(base, settings, now):
     soc = read(settings.get("soc_entity"))
     meter = read(config["energy_entity"])
     power = read(config["power_entity"])
-    if soc["attributes"].get("retrievalstatus") != "VALID" or meter["attributes"].get("unit_of_measurement") != "kWh" or power["attributes"].get("unit_of_measurement") != "kW":
+    if not vehicle_state_valid(settings, soc) or meter["attributes"].get("unit_of_measurement") != "kWh" or power["attributes"].get("unit_of_measurement") != "kW":
         return unavailable("recurring_observation_invalid", end_session=False)
     measured = _parse_soc_raw(soc["state"], settings.get("soc_entity_unit", "kWh"), capacity)
     if measured is None or not 0 <= measured <= capacity or isinstance(meter["state"], bool) or isinstance(power["state"], bool):
@@ -257,8 +270,11 @@ def _resolve(base, settings, now):
     total = _number(float(meter["state"]), "meter")
     power_kw = _number(float(power["state"]), "power", 0, rate * 1.1)
     session = record["session"]
-    transition = home.get("value_last_changed", home["last_changed"])
-    new_home = not acknowledged and session is not None and transition > _parse_entity_timestamp(session["home_transition"], "home_transition")
+    # The legacy persisted anchor uses the observed plug transition when GPS is
+    # not configured. Charging-state changes are handled independently below.
+    anchor = home if home is not None else connection
+    transition = anchor.get("value_last_changed", anchor["last_changed"])
+    new_home = home is not None and not acknowledged and session is not None and transition > _parse_entity_timestamp(session["home_transition"], "home_transition")
     new_connection = False
     if session is not None:
         if total < session["last_energy"]:
@@ -269,12 +285,14 @@ def _resolve(base, settings, now):
             return unavailable("recurring_connection_clock_reversed")
         if not acknowledged and connection["value_last_changed"] > checked:
             history = connection.get("value_history")
-            # Eligible charging-state changes are not new plugs. A cached history
-            # containing an unplug, or an unobserved gap, requires a new baseline.
+            # Eligible charging-state changes and unavailable telemetry are not
+            # physical unplug evidence. A fresh eligible connection is still
+            # required above; no permission exists during the telemetry gap.
+            # A real ineligible state, or an unobserved cache gap, remains distinct.
             if not history or _parse_entity_timestamp(history[0]["at"], "connection_history") > checked:
                 new_connection = True
             else:
-                new_connection = any(_parse_entity_timestamp(item["at"], "connection_history") > checked and item["state"] not in allowed for item in history)
+                new_connection = any(_parse_entity_timestamp(item["at"], "connection_history") > checked and item["state"] not in allowed and item["state"] not in ("unknown", "unavailable") for item in history)
     new_session = (not record["active"] and not acknowledged) or session is None or new_home or new_connection
     _close_deadline(record, now, unavailable=new_session)
     if new_session:
@@ -344,6 +362,7 @@ def _resolve(base, settings, now):
         "sensor_session_started_at": session["started_at"],
         "observed_target_met": bool(completed_observation),
         "connection_error_acknowledged": acknowledged,
+        "connection_error_state": connection["state"] if acknowledged else None,
         "connection_error_observed_at": connection["last_updated"].isoformat() if acknowledged else None,
     }
     session.update(

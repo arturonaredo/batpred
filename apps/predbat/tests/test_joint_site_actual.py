@@ -28,6 +28,7 @@ def _actual_inputs(base):
         mode="apply",
         apply_verified=True,
         ev_executor_lease_verified=True,
+        vehicle_state_validity={"attribute": "retrievalstatus", "valid_states": ["VALID"]},
         grid_charge_support={"enabled_entity": "switch.test_support", "limit_entity": "number.test_support"},
         confirmed_session={
             "confirmed_at": (base.now_utc - timedelta(minutes=20)).isoformat(),

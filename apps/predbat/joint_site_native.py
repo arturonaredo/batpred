@@ -153,6 +153,8 @@ def _options(base):
         "soc_entity",
         "soc_entity_unit",
         "connection_entity_states",
+        "connection_warning_states",
+        "vehicle_state_validity",
         "import_limit_w",
         "control_model",
         "allow_stale_shadow_soc",
@@ -234,7 +236,9 @@ def _options(base):
     soc_entity_unit = settings.get("soc_entity_unit", "kWh")
     connection_entity = settings.get("connection_entity")
     permission_entity = settings.get("permission_entity")
-    connection_entity_states = settings.get("connection_entity_states")
+    from joint_site_observation import vehicle_policy
+
+    connection_entity_states, _, _ = vehicle_policy(settings)
     if relay_entity is not None and (not isinstance(relay_entity, str) or not relay_entity):
         raise ValueError("relay_entity must be a non-empty string")
     if soc_entity is not None and (not isinstance(soc_entity, str) or not soc_entity):
@@ -394,7 +398,7 @@ def _options(base):
     # relay stays initially ON regardless of how recently it was energised.
     initial_off_minutes = 0 if initially_on else min(elapsed_minutes_floor, int(off_minutes)) if elapsed_minutes_floor is not None else int(off_minutes)
     # Connection entity is informational only. It carries the raw physical
-    # plug-state string (e.g. '8' plugged, '3' unplugged) with freshness
+    # plug-state string, interpreted through configuration, with freshness
     # uncertain; we surface the observation in the report but never gate
     # the relay-driven model on it.
     connection_state_observed = connection_payload["state"] if connection_payload else None

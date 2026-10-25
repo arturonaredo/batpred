@@ -174,13 +174,15 @@ def _acknowledged_stop_state(settings, connection, now):
         return False
     _require(settings.get("control_model") == "deye_solarman" and settings.get("confirmed_session") and settings.get("grid_charge_support"), "stop_acknowledgement_scope")
     _require(isinstance(acknowledgement, dict) and set(acknowledgement) == {"state", "observed_at", "acknowledged_at", "departure"}, "stop_acknowledgement_invalid")
-    _require(acknowledgement["state"] == "4", "stop_acknowledgement_invalid")
+    from joint_site_observation import valid_connection_state
+
+    _require(valid_connection_state(acknowledgement["state"]), "stop_acknowledgement_invalid")
     observed = _stamp(acknowledgement["observed_at"])
     accepted = _stamp(acknowledgement["acknowledged_at"])
     departure = _stamp(acknowledgement["departure"])
     _require(_stamp(settings["session"]["available_from"]) <= observed <= accepted <= now, "stop_acknowledgement_invalid")
     _require(departure == _stamp(settings["confirmed_session"]["departure"]) == _stamp(settings["session"]["departure"]), "stop_acknowledgement_invalid")
-    return now < departure and connection is not None and connection["state"] == "4" and connection["last_updated"] == observed
+    return now < departure and connection is not None and connection["state"] == acknowledgement["state"] and connection["last_updated"] == observed
 
 
 def _evidence(base, allow_read_only_transition=False):
@@ -242,12 +244,19 @@ def _evidence(base, allow_read_only_transition=False):
     closed_confirmation = options["house_only"] and bool(options.get("confirmed_observation"))
     connection = None if closed_confirmation else _cached(base, entities["connection_entity"])
     allowed = entities["connection_entity_states"]
+    from joint_site_observation import vehicle_state_valid, log_connection_warning
+
+    _require(closed_confirmation or vehicle_state_valid(settings, connection), "connection_not_confirmed")
     if recurring_enabled(settings):
         observation = options.get("confirmed_observation") or {}
-        acknowledged = observation.get("connection_error_acknowledged") is True and connection is not None and connection["state"] == "4" and connection["last_updated"] == _stamp(observation["connection_error_observed_at"])
+        acknowledged = (
+            observation.get("connection_error_acknowledged") is True and connection is not None and connection["state"] == observation.get("connection_error_state") and connection["last_updated"] == _stamp(observation["connection_error_observed_at"])
+        )
     else:
         acknowledged = _acknowledged_stop_state(settings, connection, _clock())
     _require(closed_confirmation or acknowledged or (isinstance(allowed, (list, tuple)) and bool(allowed) and connection["state"] in allowed), "connection_not_confirmed")
+    if not closed_confirmation:
+        log_connection_warning(base, settings, connection)
     options["connection_error_acknowledged"] = acknowledged
     _require(permission["state"] == "on", "permission_not_granted")
     _require(relay["state"] in ("on", "off"), "relay_state_invalid")

@@ -1,10 +1,50 @@
 """Explicit operator-confirmed EV sessions with measured AC delivery, not fabricated freshness."""
 
 
+def valid_connection_state(value):
+    """Reject missing HA observations without assigning meaning to vendor codes."""
+    return isinstance(value, str) and bool(value.strip()) and value.lower() not in ("unknown", "unavailable", "none")
+
+
+def vehicle_policy(settings):
+    """Validate optional per-vehicle connection codes and a configured telemetry quality field."""
+    normal = settings.get("connection_entity_states")
+    warnings = settings.get("connection_warning_states", [])
+    if normal is not None and (not isinstance(normal, (list, tuple)) or not normal or not all(valid_connection_state(item) for item in normal)):
+        raise ValueError("connection_entity_states must contain explicit non-missing state strings")
+    if not isinstance(warnings, (list, tuple)) or not all(valid_connection_state(item) for item in warnings):
+        raise ValueError("connection_warning_states must be a list of explicit non-missing state strings")
+    quality = settings.get("vehicle_state_validity")
+    if quality is not None:
+        if not isinstance(quality, dict) or set(quality) != {"attribute", "valid_states"} or not isinstance(quality["attribute"], str) or not quality["attribute"].strip():
+            raise ValueError("vehicle_state_validity requires an attribute and valid_states")
+        if not isinstance(quality["valid_states"], (list, tuple)) or not quality["valid_states"] or not all(isinstance(item, str) and bool(item.strip()) for item in quality["valid_states"]):
+            raise ValueError("vehicle_state_validity valid_states must be non-empty strings")
+    allowed = list(dict.fromkeys([*(normal or []), *warnings])) if normal is not None or warnings else None
+    return allowed, warnings, quality
+
+
+def vehicle_state_valid(settings, observation):
+    """Use generic HA availability and only the explicitly configured quality attribute."""
+    _, _, quality = vehicle_policy(settings)
+    if not isinstance(observation, dict) or not valid_connection_state(str(observation.get("state", ""))):
+        return False
+    return quality is None or observation.get("attributes", {}).get(quality["attribute"]) in quality["valid_states"]
+
+
+def log_connection_warning(base, settings, connection):
+    """Deduplicate configured warning observations in logs without publishing an error status."""
+    _, warnings, _ = vehicle_policy(settings)
+    marker = (connection["state"], connection.get("value_last_changed", connection["last_changed"])) if connection["state"] in warnings else None
+    if marker is not None and marker != getattr(base, "joint_site_connection_warning", None):
+        base.log("Warn: Joint EV configured connection warning {!r} accepted; independent execution checks remain required.".format(connection["state"]))
+    base.joint_site_connection_warning = marker
+
+
 def confirmed_session_observation(base, settings, now):
     """Use a dated operator baseline plus the dedicated non-resetting EV energy counter.
 
-    Mercedes push values may remain unchanged while parked. A retained VALID
+    Vehicle push values may remain unchanged while parked. A retained valid
     value is not a fresh measurement, nor is its old last_updated proof of an
     invalid value. This opt-in records the operator's confirmation separately,
     estimates delivery from the local meter, and compares later valid SOC changes.
@@ -49,7 +89,7 @@ def confirmed_session_observation(base, settings, now):
         raise ValueError("Confirmed session observation unavailable or future")
     if meter["attributes"].get("unit_of_measurement") != "kWh" or power["attributes"].get("unit_of_measurement") != "kW":
         raise ValueError("EV meter units do not match")
-    if any(value["attributes"].get("retrievalstatus") != "VALID" for value in (soc, connection)):
+    if any(not vehicle_state_valid(settings, value) for value in (soc, connection)):
         raise ValueError("EV retained state not valid")
     measured_soc = _parse_soc_raw(soc["state"], settings.get("soc_entity_unit", "kWh"), capacity)
     if measured_soc is None or not 0 <= measured_soc <= capacity:

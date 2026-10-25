@@ -13,23 +13,23 @@ from tests.test_infra import reset_rates
 
 
 def test_grid_support_recorded_charge_request():
-    """A settled 6.52 kW load needs battery support, not a 9.645 kW grid purchase."""
-    battery = BatteryConfig(32.154, 12.21852, 3.2154, 3 / 0.96, 8.192 * 0.96, 0.97 * 0.96, 0.97 * 0.96, 3.2154)
-    ev = EVConfig(25, 3.25, 25)
+    """A synthetic 7 kW load needs battery support, not an unconstrained grid purchase."""
+    battery = BatteryConfig(40, 16, 4, 3 / 0.96, 8 * 0.96, 0.95 * 0.96, 0.95 * 0.96, 4)
+    ev = EVConfig(40, 4, 35, rate_kw=7, efficiency=0.9)
     site = SiteConfig(6, 0, 16, charge_import_cap_kw=6)
-    flows, end = _segment(5, 0.486, 6.034, 0, battery.initial_kwh, "charge", battery, ev, site)
+    flows, end = _segment(5, 1, 6, 0, battery.initial_kwh, "charge", battery, ev, site)
     assert len(flows) == 1 and abs(flows[0].grid_import_kw - 6) < 1e-10
-    assert flows[0].battery_charge_kw == 0 and abs(flows[0].battery_discharge_kw - 0.52) < 1e-10
-    assert end < battery.initial_kwh and abs(end - (battery.initial_kwh - 0.52 / 12 / battery.discharge_efficiency)) < 1e-10
-    assert _segment(5, 0.486, 6.034, 0, battery.initial_kwh, "charge", battery, ev, SiteConfig(6, 0, 16)) is None
+    assert flows[0].battery_charge_kw == 0 and abs(flows[0].battery_discharge_kw - 1) < 1e-10
+    assert end < battery.initial_kwh and abs(end - (battery.initial_kwh - 1 / 12 / battery.discharge_efficiency)) < 1e-10
+    assert _segment(5, 1, 6, 0, battery.initial_kwh, "charge", battery, ev, SiteConfig(6, 0, 16)) is None
     for mode in ("demand", "hold"):
-        assert _segment(5, 0.486, 0, 0, battery.initial_kwh, mode, battery, ev, site) == _segment(5, 0.486, 0, 0, battery.initial_kwh, mode, battery, ev, SiteConfig(6, 0, 16))
+        assert _segment(5, 1, 0, 0, battery.initial_kwh, mode, battery, ev, site) == _segment(5, 1, 0, 0, battery.initial_kwh, mode, battery, ev, SiteConfig(6, 0, 16))
 
 
 def test_grid_support_headroom_and_exhaustion():
     """Charging yields first; insufficient energy/rate never becomes a fake capped import."""
     battery = BatteryConfig(10, 5, 1, 3, 8, 0.9, 0.9, 1)
-    ev = EVConfig(25, 0, 25, pause_battery_percent=0)
+    ev = EVConfig(40, 0, 35, rate_kw=7, efficiency=0.9, pause_battery_percent=0)
     site = SiteConfig(6, 0, 16, charge_import_cap_kw=6)
     for load, pv, expected_charge, expected_discharge in ((4.5, 0, 1.5, 0), (7.5, 1, 0, 0.5), (2, 4, 3, 0)):
         flows, _ = _segment(5, load, 0, pv, 5, "charge", battery, ev, site)
@@ -187,7 +187,7 @@ def test_initial_demand_is_a_scoped_search_constraint():
     """Consistent demand-first actions can still use later grid preparation for the same floor."""
     slots = [Slot(index, index * 5, 5, 0, 0, 10, 0) for index in range(3)]
     battery = BatteryConfig(10, 2, 1, 3, 8, 1, 1, 2.4, terminal_value_per_kwh=100)
-    ev = EVConfig(25, 0, 0, deadline_min=15)
+    ev = EVConfig(40, 0, 0, rate_kw=7, efficiency=0.9, deadline_min=15)
     site = SiteConfig(6, 0, 16)
     config = PlannerConfig(beam_width=None, allowed_battery_modes=("demand", "charge"))
     default = plan(slots, ev, battery, site, config)

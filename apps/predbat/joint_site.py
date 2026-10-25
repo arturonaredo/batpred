@@ -51,8 +51,8 @@ class EVConfig:
     battery_kwh: float
     start_soc_kwh: float
     stop_soc_kwh: float
-    rate_kw: float = 6.77
-    efficiency: float = 0.92
+    rate_kw: float
+    efficiency: float
     deadline_min: int = 0
     availability: Optional[Tuple[int, ...]] = None
     pause_battery_percent: float = 15

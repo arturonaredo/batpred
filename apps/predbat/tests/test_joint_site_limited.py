@@ -35,7 +35,7 @@ def test_future_manual_floor_survives_a_narrow_beam(base):
     """Reachability keeps required preparation without imposing the future floor early."""
     slots = [Slot(i, i * 30, 30, 0, 0, 10, 0, 4 if i == 3 else 0) for i in range(4)]
     battery = BatteryConfig(10, 2.5, 1, 1, 2, 1, 1, 1)
-    ev = EVConfig(25, 0, 0, deadline_min=120)
+    ev = EVConfig(40, 0, 0, rate_kw=7, efficiency=0.9, deadline_min=120)
     result = plan(slots, ev, battery, SiteConfig(2, 0), PlannerConfig(time_step_minutes=30, beam_width=1))
     assert result.status == "feasible"
     assert result.battery_soc_trace[0] == 2.5 < 4

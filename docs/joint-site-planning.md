@@ -215,10 +215,67 @@ The existing requested target, ASAP preference and partial-delivery authorisatio
 remain independent. No per-day or per-connection operator confirmation is created.
 
 Presence, connection and permission are checked before vehicle SOC or energy.
+Presence is checked only when `home_entity` is configured. Omit that optional
+mapping to use confirmed connection and permission without relying on vehicle GPS.
+An unavailable or away tracker still blocks when configured; it is never silently
+ignored. A vehicle connection sensor may also report a plug at another location,
+so connection-only operation does not establish which charger is connected.
+This changes the standing policy identity and requires explicit reconciliation of
+the retained record, preserving its baseline, delivery evidence and any latched
+fault. The GPS-based anticipated-arrival forecast is disabled without a tracker.
 Real arrivals and reconnections create sensor-derived baselines only after observed
 relay OFF and zero EV power. Exactly chained same-state HA reports preserve
 continuity; missed event chains are not assumed continuous. A bounded cache history
 distinguishes eligible charging-state changes from an intervening unplug.
+
+An `unknown` or `unavailable` connection withdraws the live EV lease immediately,
+but does not establish a physical unplug or replace the retained energy baseline.
+After a fresh eligible connection, complete cached transitions can preserve that
+baseline across a telemetry interruption, including energy batches published late.
+An observed ineligible connection state or a missing event chain still requires
+a new session. Existing metering contradictions remain latched until explicitly
+reconciled against evidence; this recovery never erases recorded delivery.
+
+Connection codes and telemetry quality attributes are integration-specific. The
+engine assigns no built-in meaning to numeric codes. Configure ordinary connected
+states separately from states explicitly accepted with a log-only warning:
+
+```yaml
+joint_site:
+  connection_entity_states: ["connected", "charging"]
+  connection_warning_states: ["POWER_INTERRUPTED"]
+  # Optional: omit when the integration has no independent quality attribute.
+  vehicle_state_validity:
+    attribute: data_quality
+    valid_states: ["fresh", "checked"]
+```
+
+These fields apply to the one vehicle supported by the current joint topology.
+Replace the synthetic codes and attribute with the integration's actual values;
+for example a numeric warning belongs in a quoted YAML string, not Python code.
+`connection_warning_states` defaults to an empty list. Its configured states are
+accepted alongside `connection_entity_states` with a deduplicated log warning,
+not a latched session error or a new dashboard alert. HA `unknown`/`unavailable`
+states cannot be allowed by either list. No vendor-specific quality attribute is
+required by default; when configured, absent or invalid quality fails closed.
+Existing installations relying on a quality marker must configure that marker
+explicitly when upgrading. Codes outside both lists still require an exact-event
+operator acknowledgement, whose state is also supplied in configuration. Neither
+path waives permission, telemetry validity, metering, reserve or executor checks.
+
+The pure solver likewise requires explicit EV power and efficiency. The native
+adapter supplies them from the existing per-car `car_charging_rate` and
+`car_charging_loss` settings; it does not assume an installation's charger rating
+or charging loss.
+
+The native `car_charging_plan_smart` and `car_charging_plan_max_price` controls do
+not configure joint scheduling. Joint priorities select the policy, and eligible
+more expensive hours may be used to meet departure. Existing external-executor
+helpers are site-specific and are not implicitly connected by this feature.
+EV pause/restart thresholds in the planning model and an independent emergency
+cutoff serve different roles: an earlier planning pause can deliberately preserve
+a margin above the cutoff. Their SOC sources and hysteresis must be commissioned
+together; identical numbers alone do not establish equivalent measurements.
 
 The Storage component retains the physical baseline across midnight and deadline
 rollover. Unreadable existing records fail closed rather than becoming first-use
@@ -376,6 +433,8 @@ The mapping accepts:
 | `soc_entity` / `soc_entity_unit` | Optional current HA EV SOC entity and explicit `%` or `kWh` units |
 | `relay_entity` | Actual HA relay state; `last_changed` determines elapsed OFF time |
 | `connection_entity` / `connection_entity_states` | Optional connection observation and exact state allowlist, separate from energisation permission |
+| `connection_warning_states` | Optional additional accepted connection codes; log-only warning, empty by default; never missing HA states |
+| `vehicle_state_validity` | Optional `{attribute, valid_states}` quality check for vehicle connection/SOC; no vendor field is assumed |
 | `permission_entity` | Optional schedule permission observation; only exact `on` is reported as granted |
 | `allow_stale_shadow_soc` | Optional, default false: analyse the last valid but aged SOC as an explicitly labelled scenario; freshness remains an activation blocker |
 | `apply_verified` | Boolean, default false; operator attestation that the particular hardware, limits, topology and sole EV executor have been commissioned |
@@ -615,10 +674,10 @@ counters, contradictory new SOC and a stalled meter during an energised request
 fail closed. The baseline and departure are not renewed automatically; after
 departure the model permits only household operation, without claiming EV success.
 
-An operator may explicitly attribute a retained Mercedes charging-error state to
-their own manual stop using `connection_error_acknowledgement`: the exact state
-`"4"`, its original `observed_at` (HA `last_updated`), `acknowledged_at` and the
-unchanged `departure`. Only that exact retained publication is accepted in the
+An operator may explicitly attribute a retained vehicle interruption state to
+their own manual stop using `connection_error_acknowledgement`: the exact
+configured `state`, its original `observed_at` (HA `last_updated`),
+`acknowledged_at` and the unchanged `departure`. Only that exact retained publication is accepted in the
 confirmed shared-support session. A later error publication, changed departure
 or missing confirmation is not covered. This neither adds error states to the
 connection allowlist nor disables vehicle, metering or electrical protections.

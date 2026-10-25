@@ -821,9 +821,248 @@ def test_recurring_delayed_meter_uses_genuine_publication_time(base):
         assert datetime.fromisoformat(store.records[("joint_site", "recurring_session")]["session"]["last_energy_progress_at"]) == source_time
 
 
+def test_recurring_connection_only_ignores_gps_and_preserves_meter(base):
+    """Omitting the optional tracker uses the real plug session, never a fabricated home state."""
+    _, store = recurring_inputs(base)
+    settings = base.args["joint_site"]
+    tracker = settings.pop("home_entity")
+    _set_entity(base, tracker, "not_home")
+    getter = base.get_state_wrapper
+    tracker_reads = []
+
+    def guard(*args, **kwargs):
+        """Record forbidden GPS reads even when the resolver catches the exception."""
+        entity = kwargs.get("entity_id", args[0] if args else None)
+        if entity == tracker:
+            tracker_reads.append(entity)
+            raise AssertionError("Connection-only policy must not consult GPS")
+        return getter(*args, **kwargs)
+
+    with patch.object(base, "get_state_wrapper", side_effect=guard):
+        first = resolve_recurring_session(base, now=base.now_utc)
+        assert first["status"] == "ready", first
+        later = base.now_utc + timedelta(minutes=5)
+        _set_entity(base, tracker, "unavailable", last_changed=later, last_updated=later)
+        _set_entity(base, "sensor.test_ev_energy", "100.5", last_changed=later, last_updated=later, attributes={"unit_of_measurement": "kWh"})
+        value = resolve_recurring_session(base, now=later)
+        assert value["status"] == "ready" and value["identity"] == first["identity"], value
+        assert abs(value["observation"]["ev_metered_ac_kwh"] - 0.5) < 1e-9
+    assert not tracker_reads
+    assert store.records[("joint_site", "recurring_session")]["session"]["meter_baseline"] == 100
+    _set_entity(base, settings["connection_entity"], "disconnected", last_changed=later, last_updated=later, attributes={"retrievalstatus": "VALID"})
+    assert resolve_recurring_session(base, now=later)["reason"] == "connection_not_confirmed"
+    later += timedelta(minutes=1)
+    _set_entity(base, settings["connection_entity"], "connected", last_changed=later, last_updated=later, attributes={"retrievalstatus": "VALID"})
+    reconnected = resolve_recurring_session(base, now=later)
+    assert reconnected["status"] == "ready" and reconnected["identity"] != first["identity"], reconnected
+    assert store.records[("joint_site", "recurring_session")]["session"]["meter_baseline"] == 100.5
+
+
+def test_recurring_connection_only_keeps_availability_and_fault_guards(base):
+    """Missing GPS never waives plug, consent, timestamps, metering or error observations."""
+    for fault in ("unplugged", "unknown", "error", "invalid", "future", "permission", "meter"):
+        _, store = recurring_inputs(base)
+        settings = base.args["joint_site"]
+        settings.pop("home_entity")
+        assert resolve_recurring_session(base, now=base.now_utc)["status"] == "ready"
+        if fault in ("unplugged", "unknown", "error"):
+            _set_entity(base, settings["connection_entity"], {"unplugged": "disconnected", "unknown": "unavailable", "error": "4"}[fault], attributes={"retrievalstatus": "VALID"})
+        elif fault == "invalid":
+            _set_entity(base, settings["connection_entity"], "connected", attributes={"retrievalstatus": "INVALID"})
+        elif fault == "future":
+            _set_entity(base, settings["connection_entity"], "connected", last_updated=base.now_utc + timedelta(seconds=1), attributes={"retrievalstatus": "VALID"})
+        elif fault == "permission":
+            _set_entity(base, settings["permission_entity"], "off")
+        else:
+            store.records[("joint_site", "recurring_session")]["invalid"] = "recurring_meter_contradiction"
+        getter = base.get_state_wrapper
+        forbidden_reads = []
+
+        def guard(*args, **kwargs):
+            """Observe availability-first validation before any vehicle energy read."""
+            entity = kwargs.get("entity_id", args[0] if args else None)
+            if entity in (settings["soc_entity"], "sensor.test_ev_energy", "sensor.test_ev_power"):
+                forbidden_reads.append(entity)
+            return getter(*args, **kwargs)
+
+        with patch.object(base, "get_state_wrapper", side_effect=guard):
+            result = resolve_recurring_session(base, now=base.now_utc)
+        assert result["status"] == "blocked" and not forbidden_reads, (fault, result, forbidden_reads)
+
+
+def test_recurring_connection_only_native_lease_and_revocation(base):
+    """Connection-only authority still passes native replay and loses its lease on unplug."""
+    from joint_site_apply import execute_joint_site, publish_joint_ev
+    from joint_site_native import evaluate_joint_site
+
+    for fault in ("connection", "permission", "error"):
+        recurring_inputs(base)
+        settings = base.args["joint_site"]
+        tracker = settings.pop("home_entity")
+        _set_entity(base, tracker, "not_home")
+        candidate = evaluate_joint_site(base, publish=False)
+        assert candidate["status"] == "candidate", candidate
+        execute_joint_site(base)
+        assert base.joint_site_execution is not None, base.joint_site_report
+        _set_entity(base, settings["relay_entity"], "on")
+        publish_joint_ev(base)
+        assert base.dashboard_values["binary_sensor." + base.prefix + "_car_charging_slot"]["state"] == "on"
+        entity = settings["permission_entity"] if fault == "permission" else settings["connection_entity"]
+        _set_entity(base, entity, {"permission": "off", "connection": "disconnected", "error": "4"}[fault], attributes={"retrievalstatus": "VALID"})
+        publish_joint_ev(base)
+        assert base.joint_site_execution is None, fault
+        assert base.dashboard_values["binary_sensor." + base.prefix + "_car_charging_slot"]["state"] == "off", fault
+
+
+def test_recurring_removing_home_requires_explicit_policy_reconciliation(base):
+    """Changing presence policy cannot silently discard a previous session or latched fault."""
+    _, store = recurring_inputs(base)
+    assert resolve_recurring_session(base, now=base.now_utc)["status"] == "ready"
+    before = deepcopy(store.records)
+    base.args["joint_site"].pop("home_entity")
+    assert resolve_recurring_session(base, now=base.now_utc)["reason"] == "recurring_policy_changed_requires_reconciliation"
+    assert store.records == before
+
+
+def test_recurring_connection_only_acknowledgement_keeps_exact_event_scope(base):
+    """An optional absent tracker does not broaden an explicitly acknowledged stop event."""
+    _, store = recurring_inputs(base)
+    settings = base.args["joint_site"]
+    settings.pop("home_entity")
+    first = resolve_recurring_session(base, now=base.now_utc)
+    assert first["status"] == "ready", first
+    stopped = base.now_utc + timedelta(minutes=1)
+    _set_entity(base, settings["connection_entity"], "4", last_changed=stopped, last_updated=stopped, attributes={"retrievalstatus": "VALID"})
+    assert resolve_recurring_session(base, now=stopped)["reason"] == "connection_not_confirmed"
+    now = stopped + timedelta(minutes=1)
+    settings["connection_error_acknowledgement"] = {"state": "4", "observed_at": stopped.isoformat(), "acknowledged_at": now.isoformat(), "departure": first["session"]["departure"], "session_identity": first["identity"]}
+    value = resolve_recurring_session(base, now=now)
+    assert value["status"] == "ready" and value["identity"] == first["identity"], value
+    assert store.records[("joint_site", "recurring_session")]["session"]["meter_baseline"] == 100
+    _set_entity(base, settings["connection_entity"], "4", last_changed=stopped, last_updated=now, attributes={"retrievalstatus": "VALID"})
+    assert resolve_recurring_session(base, now=now)["reason"] == "connection_not_confirmed"
+
+
+def test_recurring_telemetry_gap_keeps_meter_baseline_and_late_batch(base):
+    """A brief unavailable report cannot rebase pending energy into an impossible new session."""
+    for observe_gap in (False, True):
+        _, store = recurring_inputs(base)
+        settings = base.args["joint_site"]
+        settings.pop("home_entity")
+        settings["connection_entity_states"] = ["connected", "charging"]
+        base.car_charging_rate = [7]
+        base.car_charging_plan_time = [(base.now_utc + timedelta(hours=2)).strftime("%H:%M:%S")]
+        sink = cache_sink()
+        entity = settings["connection_entity"]
+        start = base.now_utc
+        old = cache_event(sink, entity, "connected", start - timedelta(minutes=1))
+        base.ha_interface.dummy_items[entity] = deepcopy(sink.state_data[entity])
+        first = resolve_recurring_session(base, now=start)
+        assert first["status"] == "ready", first
+        _set_entity(base, settings["relay_entity"], "on", last_changed=start + timedelta(minutes=35), last_updated=start + timedelta(minutes=35))
+        old = cache_event(sink, entity, "charging", start + timedelta(minutes=36), old)
+        base.ha_interface.dummy_items[entity] = deepcopy(sink.state_data[entity])
+        published = start + timedelta(minutes=38, seconds=23)
+        _set_entity(base, "sensor.test_ev_energy", "100.25", last_changed=published, last_updated=published, attributes={"unit_of_measurement": "kWh"})
+        assert resolve_recurring_session(base, now=published + timedelta(seconds=1))["status"] == "ready"
+        before = deepcopy(store.records[("joint_site", "recurring_session")]["session"])
+        gap = start + timedelta(minutes=40, seconds=18)
+        old = cache_event(sink, entity, "unavailable", gap, old)
+        base.ha_interface.dummy_items[entity] = deepcopy(sink.state_data[entity])
+        if observe_gap:
+            value = resolve_recurring_session(base, now=gap)
+            assert value["status"] == "blocked" and value["reason"] == "connection_not_confirmed", value
+            retained = store.records[("joint_site", "recurring_session")]["session"]
+            assert retained == before
+        old = cache_event(sink, entity, "charging", gap + timedelta(seconds=1), old)
+        base.ha_interface.dummy_items[entity] = deepcopy(sink.state_data[entity])
+        resumed = resolve_recurring_session(base, now=gap + timedelta(seconds=9))
+        assert resumed["status"] == "ready" and resumed["identity"] == first["identity"], resumed
+        published = start + timedelta(minutes=41, seconds=10)
+        _set_entity(base, "sensor.test_ev_energy", "100.45", last_changed=published, last_updated=published, attributes={"unit_of_measurement": "kWh"})
+        resumed = resolve_recurring_session(base, now=published + timedelta(seconds=1))
+        assert resumed["status"] == "ready" and resumed["identity"] == first["identity"], resumed
+        record = store.records[("joint_site", "recurring_session")]
+        assert record["invalid"] == "" and record["session"]["meter_baseline"] == 100
+        assert abs(resumed["observation"]["ev_metered_ac_kwh"] - 0.45) < 1e-9
+        assert record["session"]["last_energy_progress_at"] == published.isoformat()
+
+
+def test_recurring_gap_does_not_hide_a_real_unplug_or_retained_fault(base):
+    """Unknown telemetry is not permission and cannot hide explicit disconnection or faults."""
+    for fault in ("unplug", "retained_fault"):
+        _, store = recurring_inputs(base)
+        settings = base.args["joint_site"]
+        settings.pop("home_entity")
+        sink = cache_sink()
+        entity = settings["connection_entity"]
+        old = cache_event(sink, entity, "connected", base.now_utc - timedelta(minutes=1))
+        base.ha_interface.dummy_items[entity] = deepcopy(sink.state_data[entity])
+        first = resolve_recurring_session(base, now=base.now_utc)
+        assert first["status"] == "ready"
+        _set_entity(base, settings["relay_entity"], "on", last_changed=base.now_utc)
+        stamp = base.now_utc + timedelta(seconds=5)
+        old = cache_event(sink, entity, "unavailable", stamp, old)
+        if fault == "unplug":
+            old = cache_event(sink, entity, "disconnected", stamp + timedelta(seconds=1), old)
+        else:
+            store.records[("joint_site", "recurring_session")]["invalid"] = "recurring_meter_contradiction"
+        old = cache_event(sink, entity, "connected", stamp + timedelta(seconds=2), old)
+        base.ha_interface.dummy_items[entity] = deepcopy(sink.state_data[entity])
+        result = resolve_recurring_session(base, now=stamp + timedelta(seconds=3))
+        assert result["reason"] == ("recurring_new_baseline_requires_off" if fault == "unplug" else "recurring_meter_contradiction"), result
+
+
+def test_recurring_unavailable_connection_revokes_lease_without_losing_energy(base):
+    """A telemetry gap withdraws live authority even when its energy evidence is retained."""
+    from joint_site_apply import execute_joint_site, publish_joint_ev
+    from joint_site_native import evaluate_joint_site
+
+    recurring_inputs(base)
+    settings = base.args["joint_site"]
+    settings.pop("home_entity")
+    assert evaluate_joint_site(base, publish=False)["status"] == "candidate"
+    execute_joint_site(base)
+    assert base.joint_site_execution is not None
+    first = resolve_recurring_session(base, now=base.now_utc)
+    _set_entity(base, settings["relay_entity"], "on")
+    _set_entity(base, settings["connection_entity"], "unavailable", attributes={})
+    publish_joint_ev(base)
+    assert base.joint_site_execution is None
+    assert base.dashboard_values["binary_sensor." + base.prefix + "_car_charging_slot"]["state"] == "off"
+    assert first["status"] == "ready"
+
+
+def test_recurring_allowlisted_stop_state_is_log_warning_only(base):
+    """An explicitly eligible power-interruption status preserves the session without an error."""
+    _, store = recurring_inputs(base)
+    settings = base.args["joint_site"]
+    settings.pop("home_entity")
+    settings["connection_warning_states"] = ["INTERRUPTED"]
+    sink = cache_sink()
+    entity = settings["connection_entity"]
+    old = cache_event(sink, entity, "connected", base.now_utc - timedelta(minutes=1))
+    base.ha_interface.dummy_items[entity] = deepcopy(sink.state_data[entity])
+    first = resolve_recurring_session(base, now=base.now_utc)
+    assert first["status"] == "ready", first
+    before = deepcopy(store.records[("joint_site", "recurring_session")]["session"])
+    stopped = base.now_utc + timedelta(seconds=1)
+    cache_event(sink, entity, "INTERRUPTED", stopped, old)
+    base.ha_interface.dummy_items[entity] = deepcopy(sink.state_data[entity])
+    with patch.object(base, "log") as log, patch.object(base, "record_status") as status:
+        for seconds in (1, 2):
+            value = resolve_recurring_session(base, now=stopped + timedelta(seconds=seconds))
+            assert value["status"] == "ready" and value["identity"] == first["identity"], value
+        assert log.call_count == 1 and log.call_args.args[0].startswith("Warn: Joint EV configured connection warning")
+        status.assert_not_called()
+    retained = store.records[("joint_site", "recurring_session")]
+    assert retained["invalid"] == "" and retained["session"]["meter_baseline"] == before["meter_baseline"]
+
+
 def run_joint_site_recurring_tests(base):
     """Run isolated standing-policy tests through the normal Predbat registry."""
     from unit_test import create_predbat
+    from tests.test_joint_site_vehicle_policy import test_vehicle_policy_contract
     from tests.test_joint_site_template import shared_template_available, check_unavailable_template
 
     if not shared_template_available():
@@ -864,6 +1103,16 @@ def run_joint_site_recurring_tests(base):
         test_recurring_cold_home_history_fails_closed_before_soc,
         test_recurring_meter_batches_use_energy_interval_not_poll_interval,
         test_recurring_delayed_meter_uses_genuine_publication_time,
+        test_recurring_connection_only_ignores_gps_and_preserves_meter,
+        test_recurring_connection_only_keeps_availability_and_fault_guards,
+        test_recurring_connection_only_native_lease_and_revocation,
+        test_recurring_removing_home_requires_explicit_policy_reconciliation,
+        test_recurring_connection_only_acknowledgement_keeps_exact_event_scope,
+        test_recurring_telemetry_gap_keeps_meter_baseline_and_late_batch,
+        test_recurring_gap_does_not_hide_a_real_unplug_or_retained_fault,
+        test_recurring_unavailable_connection_revokes_lease_without_losing_energy,
+        test_recurring_allowlisted_stop_state_is_log_warning_only,
+        test_vehicle_policy_contract,
     ):
         fresh = create_predbat()
         with patch("joint_site_native._observation_clock", side_effect=lambda: fresh.now_utc):
