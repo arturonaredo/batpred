@@ -1,0 +1,60 @@
+apps/predbat/joint_site_recurring.py
+  s_2b583a8b9e44b7::t_27f5eb5dfa8cbe 139,148,163,166,175,233,236,243,265,365
+  s_2b583a8b9e44b7::t_f9a6a68e555721 154-161,219-228,273-277
+  s_2b583a8b9e44b7::t_0d913af3ee4262 232,234-235,237-238,288-291,295
+apps/predbat/joint_site_session.py
+  s_2b583a8b9e44b7::t_5ed86dc4c392d3 33,35-36,74-76
+  s_2b583a8b9e44b7::t_27f5eb5dfa8cbe 34
+apps/predbat/tests/test_joint_site_actual.py
+  s_2b583a8b9e44b7::t_27f5eb5dfa8cbe 31
+apps/predbat/tests/test_joint_site_grid_support.py
+  s_2b583a8b9e44b7::t_edf69bc2c3319d 16-18,20,22-24,26,32,190
+apps/predbat/joint_site_native.py
+  s_2b583a8b9e44b7::t_27f5eb5dfa8cbe 156-157,239-241,401
+apps/predbat/tests/test_joint_site_vehicle_policy.py
+  s_2b583a8b9e44b7::t_16afe7816b7d78 129-141,152
+  s_2b583a8b9e44b7::t_0a8696969f4656 1-128,142-151,153-157
+apps/predbat/tests/test_joint_site_recurring.py
+  s_2b583a8b9e44b7::t_ab3635f0e3e928 1036-1040,1042-1049,1051-1055,1057-1061,1114
+  s_2b583a8b9e44b7::t_0a8696969f4656 1065,1115
+  s_2b583a8b9e44b7::t_0d913af3ee4262 954
+  s_2b583a8b9e44b7::t_edf69bc2c3319d 952-953,958,963,977
+  s_2b583a8b9e44b7::t_a5fe6612baac0c 946-951,955-957,959-962,964-976,978-1035,1111-1113
+  s_2b583a8b9e44b7::t_fcad87e1b84ddd 1041,1050,1056
+  s_2b583a8b9e44b7::t_f02ffd2a98480e 824-945,1106-1110
+docs/joint-site-planning.md
+  s_2b583a8b9e44b7::t_f9a6a68e555721 218-225
+  s_2b583a8b9e44b7::t_0d913af3ee4262 231-238
+  s_2b583a8b9e44b7::t_ab3635f0e3e928 270-279
+  s_2b583a8b9e44b7::t_edf69bc2c3319d 678-680
+  s_2b583a8b9e44b7::t_16afe7816b7d78 239-269,436-437,677
+apps/predbat/joint_site_observation.py
+  s_2b583a8b9e44b7::t_27f5eb5dfa8cbe 4-43,47,92
+tools/debug-journal.md
+  s_2b583a8b9e44b7::t_16afe7816b7d78 9-10
+  s_2b583a8b9e44b7::t_a0c1e64618a522 11-12
+apps/predbat/joint_site.py
+  s_2b583a8b9e44b7::t_27f5eb5dfa8cbe 54-55
+apps/predbat/joint_site_apply.py
+  s_2b583a8b9e44b7::t_27f5eb5dfa8cbe 177-179,185,254
+  s_2b583a8b9e44b7::t_fcad87e1b84ddd 247-249,258-259
+  s_2b583a8b9e44b7::t_386fba50ac7b0a 252-253
+apps/predbat/tests/test_joint_site_limited.py
+  s_2b583a8b9e44b7::t_edf69bc2c3319d 38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f0acf41926d504977adea7da0d7ec82e9007cd21",
+  "prompts": {},
+  "sessions": {
+    "s_2b583a8b9e44b7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e908088b1ffenvwTsX4CusPEAS",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
