@@ -1,0 +1,38 @@
+apps/predbat/joint_site_apply.py
+  s_2b583a8b9e44b7::t_d12369eaeb92a3 116,250
+apps/predbat/tests/test_joint_site_vehicle_policy.py
+  s_2b583a8b9e44b7::t_096a1c06392f8b 142-187,199-200
+docs/apps-yaml.md
+  s_2b583a8b9e44b7::t_19f1ed08ceb177 2207-2208
+apps/predbat/config.py
+  s_2b583a8b9e44b7::t_d12369eaeb92a3 2812-2813
+tools/debug-journal.md
+  s_2b583a8b9e44b7::t_19f1ed08ceb177 9
+docs/joint-site-planning.md
+  s_2b583a8b9e44b7::t_19f1ed08ceb177 244-245,247,252-255,258,264-269,443
+apps/predbat/joint_site_observation.py
+  s_2b583a8b9e44b7::t_d12369eaeb92a3 9-21,23,28,38,40,48,103
+  s_2b583a8b9e44b7::t_19f1ed08ceb177 27,31,33
+apps/predbat/joint_site_session.py
+  s_2b583a8b9e44b7::t_d12369eaeb92a3 35,74
+apps/predbat/joint_site_recurring.py
+  s_2b583a8b9e44b7::t_d12369eaeb92a3 163,233,236,265
+apps/predbat/joint_site_native.py
+  s_2b583a8b9e44b7::t_d12369eaeb92a3 241
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5ce870be6c6620506efa03dcc781e2c285942926",
+  "prompts": {},
+  "sessions": {
+    "s_2b583a8b9e44b7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e908088b1ffenvwTsX4CusPEAS",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
