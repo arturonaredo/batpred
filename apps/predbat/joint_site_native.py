@@ -238,7 +238,7 @@ def _options(base):
     permission_entity = settings.get("permission_entity")
     from joint_site_observation import vehicle_policy
 
-    connection_entity_states, _, _ = vehicle_policy(settings)
+    connection_entity_states, _, _ = vehicle_policy(settings, base.args)
     if relay_entity is not None and (not isinstance(relay_entity, str) or not relay_entity):
         raise ValueError("relay_entity must be a non-empty string")
     if soc_entity is not None and (not isinstance(soc_entity, str) or not soc_entity):

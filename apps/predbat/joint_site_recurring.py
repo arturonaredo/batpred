@@ -160,7 +160,7 @@ def _acknowledged_recurring_stop(base, settings, record, home, connection, now):
             if not _home_history_continuous(base, settings["home_entity"], home_anchor, transition, now):
                 return False
     checked = _parse_entity_timestamp(session["connection_checked_at"], "connection_checked_at")
-    allowed, _, _ = vehicle_policy(settings)
+    allowed, _, _ = vehicle_policy(settings, base.args)
     for item in connection.get("value_history") or []:
         stamp = _parse_entity_timestamp(item["at"], "connection_history")
         if stamp > checked and item["state"] not in (allowed or []) and not (item["state"] == ack["state"] and stamp == observed):
@@ -230,10 +230,10 @@ def _resolve(base, settings, now):
         connection = read(settings.get("connection_entity"))
     except ValueError:
         return unavailable("connection_not_confirmed", end_session=False)
-    allowed, _, _ = vehicle_policy(settings)
+    allowed, _, _ = vehicle_policy(settings, base.args)
     # Missing telemetry withdraws execution permission, but is not evidence of a
     # physical unplug. Retain the original meter anchor for delayed energy batches.
-    if not vehicle_state_valid(settings, connection):
+    if not vehicle_state_valid(settings, connection, base.args):
         return unavailable("connection_not_confirmed", end_session=False)
     if not isinstance(allowed, (list, tuple)) or not allowed:
         return unavailable("connection_not_confirmed")
@@ -262,7 +262,7 @@ def _resolve(base, settings, now):
     soc = read(settings.get("soc_entity"))
     meter = read(config["energy_entity"])
     power = read(config["power_entity"])
-    if not vehicle_state_valid(settings, soc) or meter["attributes"].get("unit_of_measurement") != "kWh" or power["attributes"].get("unit_of_measurement") != "kW":
+    if not vehicle_state_valid(settings, soc, base.args) or meter["attributes"].get("unit_of_measurement") != "kWh" or power["attributes"].get("unit_of_measurement") != "kW":
         return unavailable("recurring_observation_invalid", end_session=False)
     measured = _parse_soc_raw(soc["state"], settings.get("soc_entity_unit", "kWh"), capacity)
     if measured is None or not 0 <= measured <= capacity or isinstance(meter["state"], bool) or isinstance(power["state"], bool):

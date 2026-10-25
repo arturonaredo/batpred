@@ -113,6 +113,7 @@ def execution_fingerprint(base):
         # _evidence/validate_template independently reject changed capabilities.
         payload["set_charge_freeze"] = False
     payload["settings"] = base.args.get("joint_site")
+    payload["car_vehicle_policy"] = {name: base.args.get(name) for name in ("car_charging_warning_states", "car_charging_state_validity")}
     from joint_site_native import _ev_charging_priority
 
     payload["ev_charging_priority"] = _ev_charging_priority(base)
@@ -246,7 +247,7 @@ def _evidence(base, allow_read_only_transition=False):
     allowed = entities["connection_entity_states"]
     from joint_site_observation import vehicle_state_valid, log_connection_warning
 
-    _require(closed_confirmation or vehicle_state_valid(settings, connection), "connection_not_confirmed")
+    _require(closed_confirmation or vehicle_state_valid(settings, connection, base.args), "connection_not_confirmed")
     if recurring_enabled(settings):
         observation = options.get("confirmed_observation") or {}
         acknowledged = (

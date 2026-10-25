@@ -32,7 +32,7 @@ def household_reason(base):
     connection = observed("connection_entity")
     from joint_site_observation import vehicle_policy, vehicle_state_valid, valid_connection_state, log_connection_warning
 
-    allowed, _, _ = vehicle_policy(settings)
+    allowed, _, _ = vehicle_policy(settings, base.args)
     if connection is None or not valid_connection_state(connection["state"]):
         return "connection_not_confirmed"
     if not isinstance(allowed, (list, tuple)) or connection["state"] not in allowed:
@@ -71,7 +71,7 @@ def household_reason(base):
                 return "new_connection_confirmation_required"
         except (ValueError, TypeError, KeyError):
             return "ev_session_required"
-    if not vehicle_state_valid(settings, connection):
+    if not vehicle_state_valid(settings, connection, base.args):
         return "connection_not_confirmed"
     log_connection_warning(base, settings, connection)
     return None

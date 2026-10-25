@@ -139,6 +139,52 @@ def test_vehicle_runtime_has_no_vendor_constants(base):
         assert not any(value == 6.77 or value == 0.92 for value in constants if type(value) is float), name
 
 
+def test_vehicle_native_yaml_location_and_lease_binding(base):
+    """Flat car settings work without legacy fields and changing them revokes an old lease."""
+    from config import APPS_SCHEMA
+    from joint_site_apply import execute_joint_site, publish_joint_ev
+    from joint_site_native import evaluate_joint_site
+    from tests.test_joint_site_actual import _set_entity
+    from tests.test_joint_site_recurring import recurring_inputs
+
+    recurring_inputs(base)
+    settings = base.args["joint_site"]
+    settings.pop("vehicle_state_validity", None)
+    settings.pop("connection_warning_states", None)
+    base.args["car_charging_warning_states"] = ["POWER_INTERRUPTED"]
+    base.args["car_charging_state_validity"] = {"attribute": "data_quality", "valid_states": ["fresh"]}
+    _set_entity(base, settings["connection_entity"], "POWER_INTERRUPTED", attributes={"data_quality": "fresh"})
+    _set_entity(base, settings["soc_entity"], 0, attributes={"data_quality": "fresh"})
+    assert APPS_SCHEMA["car_charging_warning_states"]["type"] == "string_list"
+    assert APPS_SCHEMA["car_charging_state_validity"]["type"] == "dict"
+    assert evaluate_joint_site(base, publish=False)["status"] == "candidate"
+    execute_joint_site(base)
+    assert base.joint_site_execution is not None, base.joint_site_report
+    assert base.dashboard_values["binary_sensor." + base.prefix + "_car_charging_slot"]["state"] == "on"
+    # The live state remains allowed: revocation must bind the changed policy,
+    # not accidentally pass only because the connection became ineligible.
+    base.args["car_charging_warning_states"].append("ANOTHER_WARNING")
+    publish_joint_ev(base)
+    assert base.joint_site_execution is None
+    assert base.joint_site_report["execution_reason"] == "configuration_changed", base.joint_site_report
+
+
+def test_vehicle_native_yaml_conflicts_fail_closed(base):
+    """Equivalent legacy settings remain readable but contradictory duplicate policies fail."""
+    from joint_site_observation import vehicle_policy
+
+    settings = {"connection_entity_states": ["connected"], "connection_warning_states": ["INTERRUPTED"], "vehicle_state_validity": {"attribute": "quality", "valid_states": ["fresh"]}}
+    args = {"car_charging_warning_states": ["INTERRUPTED"], "car_charging_state_validity": {"attribute": "quality", "valid_states": ["fresh"]}}
+    assert vehicle_policy(settings, args) == vehicle_policy(settings)
+    for key, value in (("car_charging_warning_states", []), ("car_charging_state_validity", None)):
+        try:
+            vehicle_policy(settings, {**args, key: value})
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(("Conflicting vehicle policies accepted", key))
+
+
 def test_vehicle_policy_contract(base):
     """Run each integration scenario on a fresh real Predbat fixture."""
     from unit_test import create_predbat
@@ -150,6 +196,8 @@ def test_vehicle_policy_contract(base):
         test_vehicle_acknowledgement_binds_configured_state,
         test_vehicle_physics_has_no_installation_defaults,
         test_vehicle_runtime_has_no_vendor_constants,
+        test_vehicle_native_yaml_location_and_lease_binding,
+        test_vehicle_native_yaml_conflicts_fail_closed,
     ):
         fresh = create_predbat()
         with patch("joint_site_native._observation_clock", side_effect=lambda: fresh.now_utc):

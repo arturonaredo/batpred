@@ -241,25 +241,32 @@ engine assigns no built-in meaning to numeric codes. Configure ordinary connecte
 states separately from states explicitly accepted with a log-only warning:
 
 ```yaml
-joint_site:
-  connection_entity_states: ["connected", "charging"]
-  connection_warning_states: ["POWER_INTERRUPTED"]
+pred_bat:
+  car_charging_warning_states: ["POWER_INTERRUPTED"]
   # Optional: omit when the integration has no independent quality attribute.
-  vehicle_state_validity:
+  car_charging_state_validity:
     attribute: data_quality
     valid_states: ["fresh", "checked"]
 ```
 
-These fields apply to the one vehicle supported by the current joint topology.
+These flat `apps.yaml` options belong with the existing `car_charging_*` settings,
+not inside a planner-specific block. They are fork extensions consumed by the
+experimental planner, not existing upstream options or a claim of multi-car apply.
+They apply to the one vehicle supported by the current joint topology.
 Replace the synthetic codes and attribute with the integration's actual values;
 for example a numeric warning belongs in a quoted YAML string, not Python code.
-`connection_warning_states` defaults to an empty list. Its configured states are
+`car_charging_warning_states` defaults to an empty list. Its configured states are
 accepted alongside `connection_entity_states` with a deduplicated log warning,
 not a latched session error or a new dashboard alert. HA `unknown`/`unavailable`
 states cannot be allowed by either list. No vendor-specific quality attribute is
 required by default; when configured, absent or invalid quality fails closed.
 Existing installations relying on a quality marker must configure that marker
-explicitly when upgrading. Codes outside both lists still require an exact-event
+explicitly when upgrading. The previous planner-specific
+`connection_warning_states` / `vehicle_state_validity` locations remain readable
+as migration aliases only. If both old and new locations are supplied, their
+values must agree; contradictory duplicates fail closed. A change to either
+flat option invalidates the old execution receipt without resetting meter evidence.
+Codes outside the normal and warning lists still require an exact-event
 operator acknowledgement, whose state is also supplied in configuration. Neither
 path waives permission, telemetry validity, metering, reserve or executor checks.
 
@@ -433,8 +440,7 @@ The mapping accepts:
 | `soc_entity` / `soc_entity_unit` | Optional current HA EV SOC entity and explicit `%` or `kWh` units |
 | `relay_entity` | Actual HA relay state; `last_changed` determines elapsed OFF time |
 | `connection_entity` / `connection_entity_states` | Optional connection observation and exact state allowlist, separate from energisation permission |
-| `connection_warning_states` | Optional additional accepted connection codes; log-only warning, empty by default; never missing HA states |
-| `vehicle_state_validity` | Optional `{attribute, valid_states}` quality check for vehicle connection/SOC; no vendor field is assumed |
+| `connection_warning_states` / `vehicle_state_validity` | Legacy aliases only; use flat `car_charging_warning_states` / `car_charging_state_validity` instead; conflicting duplicates are rejected |
 | `permission_entity` | Optional schedule permission observation; only exact `on` is reported as granted |
 | `allow_stale_shadow_soc` | Optional, default false: analyse the last valid but aged SOC as an explicitly labelled scenario; freshness remains an activation blocker |
 | `apply_verified` | Boolean, default false; operator attestation that the particular hardware, limits, topology and sole EV executor have been commissioned |
