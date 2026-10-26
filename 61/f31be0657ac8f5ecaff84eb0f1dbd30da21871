@@ -1,0 +1,54 @@
+apps/predbat/planner_supervisor.py
+  s_a526b69444c73b::t_1883b0c6ee2e2d 533-536
+  s_a526b69444c73b::t_171d75146c44aa 26,29,47,54-55
+  s_a526b69444c73b::t_7431c5496c0490 358-359,361-365,375-391,393,413
+  s_a526b69444c73b::t_0ebd4662ca33cc 743-744,750-758,760-761
+  s_a526b69444c73b::t_7e86755e6cce5a 713-714
+  s_a526b69444c73b::t_040d00f3fc9183 489,497
+  s_a526b69444c73b::t_db3a8e6359a3fa 759
+  s_a526b69444c73b::t_8320c08be12733 172,229-230,771
+  s_a526b69444c73b::t_70137a0e357c0a 516,537-547,573
+apps/predbat/highs_planner.py
+  s_a526b69444c73b::t_b578342d3e186b 376-384,387-388
+  s_a526b69444c73b::t_8ac563b0fa1435 389
+apps/predbat/tests/test_planner_supervisor.py
+  s_a526b69444c73b::t_0f51f3492e1efc 245-257
+  s_a526b69444c73b::t_34911bbf087619 228,234,240
+  s_a526b69444c73b::t_085da7d680dabd 17-18,20,24,28-29,36-39,41,224-227,229,232-233,235,238,241,273-296,298,300-301,406-428,430-433,438-454,497-509,511-517
+  s_a526b69444c73b::t_3a13631853e09e 317,476
+  s_a526b69444c73b::t_5f891c1f50e62b 7,30-35
+  s_a526b69444c73b::t_bc65e1e60eb25a 210
+  s_a526b69444c73b::t_da795a5c21bbc9 8,16,111-135,189,436-437,510
+  s_a526b69444c73b::t_a134d5baf26302 5
+  s_a526b69444c73b::t_fbd7a4a75dd88a 230-231,236-237,242-243,269-272
+  s_a526b69444c73b::t_1ba55788939950 61-87,429,434-435
+  s_a526b69444c73b::t_738090195511fc 239
+  s_a526b69444c73b::t_87bdb8a61631f1 244
+  s_a526b69444c73b::t_fd43ae7bdc255a 297
+  s_a526b69444c73b::t_6c7b8e309cbbd3 299
+  s_a526b69444c73b::t_24f6a9bfe62927 302
+  s_a526b69444c73b::t_a52f2d44282b24 518
+experiments/highs-implementation.md
+  s_a526b69444c73b::t_41cdce0c93c52e 169-178
+  s_a526b69444c73b::t_24976a78c665c9 14-16,45-47,148-149,153-154,162,181-187
+apps/predbat/tests/test_highs_planner.py
+  s_a526b69444c73b::t_17296c3f1b6cf0 7,38-43
+  s_a526b69444c73b::t_f505046ab5a54e 36-37,44-47,49,55,78,108,126,158,182,210,254-275
+  s_a526b69444c73b::t_6a3244f8db1095 276
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "61f31be0657ac8f5ecaff84eb0f1dbd30da21871",
+  "prompts": {},
+  "sessions": {
+    "s_a526b69444c73b": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e8acd9616ffetyItMgdNfLi9vr",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
