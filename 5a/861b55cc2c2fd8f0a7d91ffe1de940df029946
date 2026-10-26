@@ -1,0 +1,49 @@
+apps/predbat/unit_test.py
+  s_0d0ea69fa41f1a::t_9b847295e03c46 169,562-568,581-582
+apps/predbat/highs_horizon.py
+  s_0d0ea69fa41f1a::t_8911908e558f75 1-830
+docs/superpowers/plans/2026-10-25-predbat-modernisation/implementation-status.md
+  s_0d0ea69fa41f1a::t_2e62810d569cc8 41
+  s_0d0ea69fa41f1a::t_ef3ecbc5b8c059 24-25
+  s_0d0ea69fa41f1a::t_9b847295e03c46 43
+apps/predbat/car_charging_plan.py
+  s_0d0ea69fa41f1a::t_8911908e558f75 551-560,617-627,629
+docs/superpowers/plans/2026-10-25-predbat-modernisation/index.md
+  s_0d0ea69fa41f1a::t_9b847295e03c46 38
+mkdocs.yml
+  s_0d0ea69fa41f1a::t_9b847295e03c46 64
+apps/predbat/tests/test_highs_horizon.py
+  s_0d0ea69fa41f1a::t_8911908e558f75 1-443
+apps/predbat/tests/test_highs_adoption.py
+  s_0d0ea69fa41f1a::t_8911908e558f75 1-577
+apps/predbat/tests/test_planner_supervisor.py
+  s_0d0ea69fa41f1a::t_8911908e558f75 17,23-25,29,44,93-116,165-188,265-423
+  s_0d0ea69fa41f1a::t_4fb88c983959b3 424
+apps/predbat/highs_adoption.py
+  s_0d0ea69fa41f1a::t_8911908e558f75 1-714
+docs/superpowers/plans/2026-10-25-predbat-modernisation/experiments/highs-horizon.md
+  s_0d0ea69fa41f1a::t_8911908e558f75 1-178,214-225
+  s_0d0ea69fa41f1a::t_9b847295e03c46 179-213
+apps/predbat/planner_supervisor.py
+  s_0d0ea69fa41f1a::t_8911908e558f75 27-36,40,61-63,65,67,73,131,151,165,191-192,266-285,366,406,432,438,451,526-527,529,531-533,536-549,557-591,602-605,615,623,625-626,632-637,660-670,672-673,683-684,688-689,697,709-719,725-735,738-739,753,763-770,772-800,825,827-828,917-1011,1028
+apps/predbat/tests/test_modern_packaging.py
+  s_0d0ea69fa41f1a::t_9b847295e03c46 29-30
+.cspell/custom-dictionary-workspace.txt
+  s_0d0ea69fa41f1a::t_9b847295e03c46 429,483,614
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5a861b55cc2c2fd8f0a7d91ffe1de940df029946",
+  "prompts": {},
+  "sessions": {
+    "s_0d0ea69fa41f1a": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e8b1105aeffepAr0EBBG3Z7PeX",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
