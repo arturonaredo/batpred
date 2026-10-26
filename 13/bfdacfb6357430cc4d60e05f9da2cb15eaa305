@@ -1,0 +1,71 @@
+tools/modernisation_lab/tests/test_ui_fixture.py
+  s_a526b69444c73b::t_6ae053c01af40c 1-26
+tools/modernisation_lab/tests/test_benchmark_cli.py
+  s_a526b69444c73b::t_e526102d086193 1-9,12-20,22-42,44-48,57-60
+  s_a526b69444c73b::t_b006810f18bc23 10-11,43,49-56
+  s_a526b69444c73b::t_f17a08248b5069 21
+tools/modernisation_lab/benchmark.py
+  s_a526b69444c73b::t_d26a66f5072812 91-100,210-211
+  s_a526b69444c73b::t_489d6d9e025956 11,202-204,230-244
+  s_a526b69444c73b::t_6f244c6553dd7b 221
+  s_a526b69444c73b::t_2d9cbe40af864d 260
+  s_a526b69444c73b::t_e186f4b3c5578e 1-10,12-44,49-75,77-90,101-120,122-139,141-144,147-153,155-201,205-209,212-213,216-220,222-223,225-229,245-259,261-296
+  s_a526b69444c73b::t_dd5950046cb285 45-48,76,121,140,145-146,154,214-215,224
+tools/modernisation_lab/control.py
+  s_a526b69444c73b::t_6ae053c01af40c 9,13,16,309-315,348-350,354-355
+  s_a526b69444c73b::t_4e1fe4ffb56f3a 1-8,10-11,14-15,17-308,316,321-324,326-343,345-347,375-386
+  s_a526b69444c73b::t_489d6d9e025956 12,351-353,356-374
+  s_a526b69444c73b::t_249d4a5cc923fe 317-320,325,344
+tools/modernisation_lab/model.py
+  s_a526b69444c73b::t_2d5f914f1072f8 1-232,235-242
+  s_a526b69444c73b::t_ff003b01832260 233-234
+tools/modernisation_lab/ui/index.html
+  s_a526b69444c73b::t_0cf016b53d30bb 1-387
+tools/modernisation_lab/__init__.py
+  s_a526b69444c73b::t_2d5f914f1072f8 1-3
+docs/superpowers/plans/2026-10-25-predbat-modernisation/experiments/solver-methodology.md
+  s_a526b69444c73b::t_f17a08248b5069 84,101
+  s_a526b69444c73b::t_dd5950046cb285 78
+  s_a526b69444c73b::t_4020766cd866dd 125
+  s_a526b69444c73b::t_ff003b01832260 44
+  s_a526b69444c73b::t_2d9cbe40af864d 82
+  s_a526b69444c73b::t_9a840c804ebdf6 1-43,45-77,79-81,83,85-100,102-124,126-142
+tools/modernisation_lab/milp.py
+  s_a526b69444c73b::t_8f2384d371394c 1-21,26-93,95-108,110-125,132,134-137,139-140,142-148,150-153,155-160,162-168,172,174-239,242-295,297-307,309,312-327
+  s_a526b69444c73b::t_af0c2489d0fdd0 22-25,126-131,133,138,141,149,154,161,240-241
+  s_a526b69444c73b::t_489d6d9e025956 94,109,296,308
+  s_a526b69444c73b::t_0260e2dfd1d6a5 169-171
+  s_a526b69444c73b::t_ff003b01832260 173
+  s_a526b69444c73b::t_ccb21c993e304b 310-311
+tools/modernisation_lab/__main__.py
+  s_a526b69444c73b::t_e186f4b3c5578e 1-6
+tools/modernisation_lab/oracle.py
+  s_a526b69444c73b::t_e44908d84bb237 81-85,87-88
+  s_a526b69444c73b::t_ff003b01832260 74
+  s_a526b69444c73b::t_2d5f914f1072f8 1-73,75-80,86,89-117
+tools/modernisation_lab/tests/test_model_and_solver.py
+  s_a526b69444c73b::t_e526102d086193 1-4,6,8-60,100,140-156,158-218,230-254,283-285
+  s_a526b69444c73b::t_e44908d84bb237 110-139
+  s_a526b69444c73b::t_58b5bc9d1282bd 255-282
+  s_a526b69444c73b::t_a1de5c5db6d83d 5,101-109,219-229
+  s_a526b69444c73b::t_d8b5ed16b56755 157
+  s_a526b69444c73b::t_e722cd2250e333 7,61-99
+tools/modernisation_lab/tests/test_control_experiment.py
+  s_a526b69444c73b::t_e526102d086193 1-63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "13bfdacfb6357430cc4d60e05f9da2cb15eaa305",
+  "prompts": {},
+  "sessions": {
+    "s_a526b69444c73b": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e8acd9616ffetyItMgdNfLi9vr",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
