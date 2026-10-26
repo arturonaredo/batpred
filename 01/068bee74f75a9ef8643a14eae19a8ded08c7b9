@@ -1,0 +1,57 @@
+frontend/modern/tests/native_backend_server.py
+  s_758bc325fd7854::t_8aa3bda8e9d9e6 224,273-306
+  s_758bc325fd7854::t_6a1415502ec647 1,3-4,318
+  s_758bc325fd7854::t_4589329af7de1c 31-32,34-35,43-57,59-67,70,72-73,75
+  s_758bc325fd7854::t_6ed565822da10d 11,82-91,132
+  s_758bc325fd7854::t_ac995b7e53c366 2,5-10,12-30,33,36-42,58,68-69,71,74,76-81,92-131,133-223,225-272,307-317,319-451
+frontend/modern/README.md
+  s_758bc325fd7854::t_54e6b0c7adab82 19,26,46-47,49
+  s_758bc325fd7854::t_31513f307a677c 25
+frontend/modern/src/predbat-dashboard.ts
+  s_758bc325fd7854::t_c638a6a4df66ed 271
+  s_758bc325fd7854::t_37b1db0aca2222 1042,1066-1067
+frontend/modern/package.json
+  s_758bc325fd7854::t_54e6b0c7adab82 10
+apps/predbat/web_modern_ui.py
+  s_758bc325fd7854::t_8f8b7e2f042eba 1404-1698,1700-2039,2041,2043-2065,2067-2317,2323-2371,2373-2552,2555-2575,2577-2643
+  s_758bc325fd7854::t_cbc48ccd676455 553-844,846-1231,1233-1319,1321,1323-1349,1351-1403,1699,2040,2066,2318-2319,2553-2554
+frontend/modern/tests/state.test.ts
+  s_758bc325fd7854::t_37b1db0aca2222 45-46
+frontend/modern/src/contracts.ts
+  s_758bc325fd7854::t_37b1db0aca2222 40-41,206-207,221,231
+  s_758bc325fd7854::t_ac995b7e53c366 205,215,217
+frontend/modern/playwright.real.config.ts
+  s_758bc325fd7854::t_ac995b7e53c366 1-5,8-50
+  s_758bc325fd7854::t_6a1415502ec647 6-7
+frontend/modern/tests/browser-validation.md
+  s_758bc325fd7854::t_54e6b0c7adab82 1,3,10,12-13,17,40-48
+frontend/modern/tests/contracts.test.ts
+  s_758bc325fd7854::t_ac995b7e53c366 69,72-73
+  s_758bc325fd7854::t_37b1db0aca2222 66-68,70-71,74-82
+frontend/modern/tests/native_backend.spec.ts
+  s_758bc325fd7854::t_6a1415502ec647 5-6,115
+  s_758bc325fd7854::t_1b3755de14644c 102-105
+  s_758bc325fd7854::t_5c6fe857e0ac2e 187
+  s_758bc325fd7854::t_4ac7a39f4827cd 185,267
+  s_758bc325fd7854::t_6ed565822da10d 161,184,269-270,297
+  s_758bc325fd7854::t_ac995b7e53c366 1-4,7-15,17-41,45-101,106-114,116-153,155-160,162-177,179-183,186,188-266,268,271-296,298-301
+  s_758bc325fd7854::t_8aa3bda8e9d9e6 16,42-44,154,178
+frontend/modern/src/state.ts
+  s_758bc325fd7854::t_37b1db0aca2222 5,8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "01068bee74f75a9ef8643a14eae19a8ded08c7b9",
+  "prompts": {},
+  "sessions": {
+    "s_758bc325fd7854": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e8ace09f1ffem6UjhwuTnwOYM5",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
