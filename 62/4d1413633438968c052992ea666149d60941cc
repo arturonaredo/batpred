@@ -1,0 +1,30 @@
+docs/superpowers/plans/2026-10-25-predbat-modernisation/experiments/baseline-regression.json
+  s_5cfdd2a9860b1d::t_a5c953c358bfcc 838,885-886,900,908
+  s_5cfdd2a9860b1d::t_930264048987cf 801,839,843-884,887-899,901-906
+  s_5cfdd2a9860b1d::t_02300ffad23873 1-96,99-100,102-114,116-166,169-171,173-800,907,917
+  s_5cfdd2a9860b1d::t_4e167988978070 97-98,101,115,167-168,172,806,821
+  s_5cfdd2a9860b1d::t_547e41bd77d306 802-805,807-820,822-837,840-842
+  s_5cfdd2a9860b1d::t_05bd5b04d95c99 909-916
+docs/superpowers/plans/2026-10-25-predbat-modernisation/experiments/baseline-regression.md
+  s_5cfdd2a9860b1d::t_3880ee09cf1bf0 15
+  s_5cfdd2a9860b1d::t_3dde998c774c95 101,103
+  s_5cfdd2a9860b1d::t_aaf9851884df27 98-100,102
+  s_5cfdd2a9860b1d::t_f6871b0f5efd59 1-14,16-96
+  s_5cfdd2a9860b1d::t_815fc9332a4ad2 97
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "624d1413633438968c052992ea666149d60941cc",
+  "prompts": {},
+  "sessions": {
+    "s_5cfdd2a9860b1d": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e8acd17f9ffe1I8sq2zs504Ylh",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
