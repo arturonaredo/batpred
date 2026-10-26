@@ -1,0 +1,24 @@
+docs/superpowers/plans/2026-10-25-predbat-modernisation/experiments/retained-compatibility.md
+  s_628912c77e558c::t_1ba8cf48c1c6e9 25,40-41,58
+  s_628912c77e558c::t_b202542060b0d1 23,29,48-50,56-57
+docs/superpowers/plans/2026-10-25-predbat-modernisation/evidence/compatibility-matrix.json
+  s_628912c77e558c::t_df3c38d17c2359 84
+  s_628912c77e558c::t_bab23f6144185d 667,679
+  s_628912c77e558c::t_24ccc38fa7dfb1 28,56,63,94,152,197-200,351,353,663-666,677-678,680-682
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c152fc2ad278d6cee6440767bbb50eb58dc3e712",
+  "prompts": {},
+  "sessions": {
+    "s_628912c77e558c": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e8ab1bf67ffeo81cd0FXM8u047",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
