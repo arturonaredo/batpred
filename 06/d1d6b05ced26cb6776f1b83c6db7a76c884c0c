@@ -1,0 +1,40 @@
+apps/predbat/planner_supervisor.py
+  s_0d0ea69fa41f1a::t_42d753b3d810b8 1-831
+apps/predbat/tests/test_highs_planner.py
+  s_0d0ea69fa41f1a::t_42d753b3d810b8 1-46,48,50-54,63-287
+  s_0d0ea69fa41f1a::t_5b0a270d6911bf 47,49
+  s_0d0ea69fa41f1a::t_3a4612f8111e9f 55-62
+apps/predbat/unit_test.py
+  s_0d0ea69fa41f1a::t_5b0a270d6911bf 167-168,570-571
+docs/superpowers/plans/2026-10-25-predbat-modernisation/implementation-status.md
+  s_0d0ea69fa41f1a::t_414ceabea042bc 38
+apps/predbat/tests/test_planner_supervisor.py
+  s_0d0ea69fa41f1a::t_3a4612f8111e9f 151-158
+  s_0d0ea69fa41f1a::t_42d753b3d810b8 1-38,40,42-150,159-529
+  s_0d0ea69fa41f1a::t_5b0a270d6911bf 39,41
+docs/superpowers/plans/2026-10-25-predbat-modernisation/index.md
+  s_0d0ea69fa41f1a::t_414ceabea042bc 33
+apps/predbat/highs_planner.py
+  s_0d0ea69fa41f1a::t_42d753b3d810b8 1-814
+mkdocs.yml
+  s_0d0ea69fa41f1a::t_414ceabea042bc 59
+docs/superpowers/plans/2026-10-25-predbat-modernisation/experiments/highs-oracle-worker.md
+  s_0d0ea69fa41f1a::t_414ceabea042bc 1-185,191-199,209-217
+  s_0d0ea69fa41f1a::t_13e50648b2db6e 186-190,200-208
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "06d1d6b05ced26cb6776f1b83c6db7a76c884c0c",
+  "prompts": {},
+  "sessions": {
+    "s_0d0ea69fa41f1a": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e8b1105aeffepAr0EBBG3Z7PeX",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
