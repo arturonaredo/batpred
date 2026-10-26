@@ -1,0 +1,46 @@
+docs/superpowers/plans/2026-10-25-predbat-modernisation/experiments/native-settings-api.md
+  s_0d0ea69fa41f1a::t_f5e30fe4debc5a 1-116,122-123
+  s_0d0ea69fa41f1a::t_89531b46ead4e3 117-121
+docs/superpowers/plans/2026-08-15-phase-b-batch-prediction.md
+  s_0d0ea69fa41f1a::t_89531b46ead4e3 11
+.cspell/custom-dictionary-workspace.txt
+  s_0d0ea69fa41f1a::t_7f98d358e14341 334,789
+  s_0d0ea69fa41f1a::t_6c50176790944f 506,799
+docs/superpowers/plans/2026-10-25-predbat-modernisation/implementation-status.md
+  s_0d0ea69fa41f1a::t_4c7e0b6d6c7644 31
+  s_0d0ea69fa41f1a::t_621044b0c5b9d2 4-5,21-26,30,32-35,37-43,50-55
+  s_0d0ea69fa41f1a::t_89531b46ead4e3 36
+docs/superpowers/plans/2026-10-25-predbat-modernisation/experiments/contract-inventory.md
+  s_0d0ea69fa41f1a::t_89531b46ead4e3 15-16
+docs/superpowers/plans/2026-10-25-predbat-modernisation/delivery.md
+  s_0d0ea69fa41f1a::t_621044b0c5b9d2 4-5,15,41,51,82,148
+mkdocs.yml
+  s_0d0ea69fa41f1a::t_89531b46ead4e3 55
+  s_0d0ea69fa41f1a::t_621044b0c5b9d2 40,53-54,56
+docs/superpowers/plans/2026-07-18-teslemetry-window-control-plane.md
+  s_0d0ea69fa41f1a::t_89531b46ead4e3 1411
+docs/superpowers/plans/2026-10-25-predbat-modernisation/prototype/guide.md
+  s_0d0ea69fa41f1a::t_89531b46ead4e3 1-8,11
+  s_0d0ea69fa41f1a::t_4c7e0b6d6c7644 51
+docs/superpowers/plans/2026-10-25-predbat-modernisation/index.md
+  s_0d0ea69fa41f1a::t_f5e30fe4debc5a 3,7-9
+  s_0d0ea69fa41f1a::t_89531b46ead4e3 29
+  s_0d0ea69fa41f1a::t_621044b0c5b9d2 25-28,30-31,36
+  s_0d0ea69fa41f1a::t_4333065ae10d48 10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ee1884c522856fa02860a4755db57a1f0c065760",
+  "prompts": {},
+  "sessions": {
+    "s_0d0ea69fa41f1a": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e8b1105aeffepAr0EBBG3Z7PeX",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
