@@ -1,0 +1,43 @@
+apps/predbat/web.py
+  s_0d0ea69fa41f1a::t_02237960b9ef18 529-532
+apps/predbat/tests/test_configuration_api.py
+  s_0d0ea69fa41f1a::t_f58a8b9c86207b 1-199
+apps/predbat/predbat.py
+  s_0d0ea69fa41f1a::t_02237960b9ef18 117,1224,2307,2396
+apps/predbat/userinterface.py
+  s_0d0ea69fa41f1a::t_02237960b9ef18 21,571,736,767,811,1149
+apps/predbat/web_helper.py
+  s_0d0ea69fa41f1a::t_59bc3e4230f84b 9120
+apps/predbat/tests/test_web_modern.py
+  s_0d0ea69fa41f1a::t_6eeec3406c5c4f 1-134
+apps/predbat/tests/test_modern_integration.py
+  s_0d0ea69fa41f1a::t_02237960b9ef18 186
+  s_0d0ea69fa41f1a::t_c0e1db7331e81d 1-185,187-208
+apps/predbat/configuration_api.py
+  s_0d0ea69fa41f1a::t_02237960b9ef18 15,22,53-79,231-232
+  s_0d0ea69fa41f1a::t_c81395a8fd7fe5 1-14,16-21,23-52,80-230,233-253
+apps/predbat/tests/test_modern_delivery.py
+  s_0d0ea69fa41f1a::t_59bc3e4230f84b 1-32
+apps/predbat/unit_test.py
+  s_0d0ea69fa41f1a::t_dc47e0c1a41f4e 164,563
+  s_0d0ea69fa41f1a::t_fa6bb0392a1542 161-163,560-562
+apps/predbat/web_modern.py
+  s_0d0ea69fa41f1a::t_c0448e4bf685e5 1-213
+  s_0d0ea69fa41f1a::t_c0bf130f6a1ac9 214-216
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "113636be71eec656fbb307315ecf06538ac40b3a",
+  "prompts": {},
+  "sessions": {
+    "s_0d0ea69fa41f1a": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e8b1105aeffepAr0EBBG3Z7PeX",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
