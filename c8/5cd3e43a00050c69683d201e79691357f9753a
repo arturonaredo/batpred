@@ -1,0 +1,40 @@
+tools/modernisation_control_compare/rust/src/main.rs
+  s_0d0ea69fa41f1a::t_e4e630f0a06608 1-795
+tools/modernisation_control_compare/README.md
+  s_0d0ea69fa41f1a::t_e4e630f0a06608 1-62
+tools/modernisation_control_compare/tests/test_control_compare.py
+  s_0d0ea69fa41f1a::t_e4e630f0a06608 1-574
+.cspell/custom-dictionary-workspace.txt
+  s_0d0ea69fa41f1a::t_878bb0d13070b6 446
+docs/superpowers/plans/2026-10-25-predbat-modernisation/index.md
+  s_0d0ea69fa41f1a::t_91f5932eb75668 36
+docs/superpowers/plans/2026-10-25-predbat-modernisation/experiments/rust-evaluation.md
+  s_0d0ea69fa41f1a::t_e4e630f0a06608 1-10,13-17,26-116
+  s_0d0ea69fa41f1a::t_91f5932eb75668 11-12,18-25
+tools/modernisation_control_compare/fixtures/workload.tsv
+  s_0d0ea69fa41f1a::t_e4e630f0a06608 1-49
+docs/superpowers/plans/2026-10-25-predbat-modernisation/implementation-status.md
+  s_0d0ea69fa41f1a::t_91f5932eb75668 40
+mkdocs.yml
+  s_0d0ea69fa41f1a::t_91f5932eb75668 62
+tools/modernisation_control_compare/fixtures/workload.json
+  s_0d0ea69fa41f1a::t_e4e630f0a06608 1
+tools/modernisation_control_compare/control_compare.py
+  s_0d0ea69fa41f1a::t_e4e630f0a06608 1-1141
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c85cd3e43a00050c69683d201e79691357f9753a",
+  "prompts": {},
+  "sessions": {
+    "s_0d0ea69fa41f1a": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e8b1105aeffepAr0EBBG3Z7PeX",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
