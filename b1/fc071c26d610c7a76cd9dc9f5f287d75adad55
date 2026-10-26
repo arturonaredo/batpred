@@ -1,0 +1,40 @@
+apps/predbat/tests/test_download.py
+  s_0d0ea69fa41f1a::t_a90570bd6cb798 79,84-85,114,116-118,155,562-593,706-712,714-716,719-723,732,747-751,753-760,763-765,768-773,799,805-807,1639,1641-1643,1671,1700,1711,1720,1723-1727,1760-1822
+  s_0d0ea69fa41f1a::t_53bb7714e02189 1823-1824
+apps/predbat/tests/test_modern_packaging.py
+  s_0d0ea69fa41f1a::t_a90570bd6cb798 1-85,87-110,112-380,382-423,425-470,472-498,603-615,617-687
+  s_0d0ea69fa41f1a::t_ab092e5d0c5700 499-602
+  s_0d0ea69fa41f1a::t_769d66751570e6 86,111,381,424,471
+  s_0d0ea69fa41f1a::t_5ebd0c25298df8 616
+mkdocs.yml
+  s_0d0ea69fa41f1a::t_769d66751570e6 63
+apps/predbat/download.py
+  s_0d0ea69fa41f1a::t_a90570bd6cb798 29,516-572,580-583,593-625,627-629,644-655,657-659,661-665,668-670,672,682-686,688-701,704-722,724-729,731-734,736-834,950-955,967-968
+  s_0d0ea69fa41f1a::t_0bab450cf67d7f 969
+docs/superpowers/plans/2026-10-25-predbat-modernisation/experiments/packaging-recovery.md
+  s_0d0ea69fa41f1a::t_a90570bd6cb798 1-116,119-125,128-161
+  s_0d0ea69fa41f1a::t_769d66751570e6 117-118,126-127,162-189
+docs/superpowers/plans/2026-10-25-predbat-modernisation/implementation-status.md
+  s_0d0ea69fa41f1a::t_769d66751570e6 48
+  s_0d0ea69fa41f1a::t_d8409ee3a1fa0c 47
+apps/predbat/unit_test.py
+  s_0d0ea69fa41f1a::t_ab092e5d0c5700 165,569
+docs/superpowers/plans/2026-10-25-predbat-modernisation/index.md
+  s_0d0ea69fa41f1a::t_769d66751570e6 37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b1fc071c26d610c7a76cd9dc9f5f287d75adad55",
+  "prompts": {},
+  "sessions": {
+    "s_0d0ea69fa41f1a": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e8b1105aeffepAr0EBBG3Z7PeX",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
