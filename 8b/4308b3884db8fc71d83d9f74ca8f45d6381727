@@ -1,0 +1,28 @@
+apps/predbat/unit_test.py
+  s_2b583a8b9e44b7::t_79888955b9f870 89,581
+tools/test_car_charging_executor.py
+  s_2b583a8b9e44b7::t_99dc4c716bd64c 73-78,99-100,161
+  s_2b583a8b9e44b7::t_371b7373edee50 127-135
+  s_2b583a8b9e44b7::t_79888955b9f870 160,162-163,173,218-226
+  s_2b583a8b9e44b7::t_90d5b6550f0f76 121-126,136-139,177-189,229-238
+  s_2b583a8b9e44b7::t_f968751c8d32dc 1-72,79-98,101-120,140-159,164-172,174-176,190-217,227-228,239-250
+apps/predbat/tests/test_car_executor_contract.py
+  s_2b583a8b9e44b7::t_f968751c8d32dc 1-85,97-100
+  s_2b583a8b9e44b7::t_99dc4c716bd64c 86-96
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8b4308b3884db8fc71d83d9f74ca8f45d6381727",
+  "prompts": {},
+  "sessions": {
+    "s_2b583a8b9e44b7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e908088b1ffenvwTsX4CusPEAS",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
