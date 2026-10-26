@@ -1,0 +1,38 @@
+apps/predbat/highs_horizon.py
+  s_a526b69444c73b::t_80e89d4e0810a8 11-12
+  s_a526b69444c73b::t_8d17e45220e822 211
+  s_a526b69444c73b::t_a52248da59b124 508
+  s_a526b69444c73b::t_788561d6398e2d 391,543-545,551,553-555,558,560
+  s_a526b69444c73b::t_14bafdf2bbba37 172-173,366,546-550,605-607,609-630
+  s_a526b69444c73b::t_fbc03a276b8149 566
+  s_a526b69444c73b::t_49999e68ffa9e3 23
+  s_a526b69444c73b::t_86347c203796a4 1-10,13-22,24-171,174-210,212-340,348-354,356-365,367-372,374-390,392-409,411,413,415-437,446-447,449,451-452,455-493,495-507,509-529,531-542,552,556-557,559,561-565,567-604,631-688,690-720,722-774,776-830
+  s_a526b69444c73b::t_a5a46b603bc6da 341-347,373,608,689,721,775
+  s_a526b69444c73b::t_b076b62c96656a 355,412,414
+  s_a526b69444c73b::t_f3c80961c14b0c 410,438-445,448,450,453-454,494,530
+apps/predbat/tests/test_highs_horizon.py
+  s_a526b69444c73b::t_a5a46b603bc6da 67,155,399
+  s_a526b69444c73b::t_736e3167d9a20c 1-4,6-56,62-66,68-154,156-168,170-384,392-398,400-404,406-427
+  s_a526b69444c73b::t_a78628a35c4dbc 169,385-391
+  s_a526b69444c73b::t_f2778366abdac6 405
+  s_a526b69444c73b::t_7bb07b4b7539ba 57-61
+  s_a526b69444c73b::t_80e89d4e0810a8 5
+docs/superpowers/plans/2026-10-25-predbat-modernisation/experiments/highs-horizon.md
+  s_a526b69444c73b::t_865c9c218fea75 1-115
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e16b4f631f0a4d1cc7dd5fae0f9ea1eb3feccc4b",
+  "prompts": {},
+  "sessions": {
+    "s_a526b69444c73b": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e8acd9616ffetyItMgdNfLi9vr",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
