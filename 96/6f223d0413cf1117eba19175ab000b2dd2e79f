@@ -1,0 +1,19 @@
+docs/superpowers/plans/2026-10-25-predbat-modernisation/implementation-status.md
+  s_0d0ea69fa41f1a::t_bd7046c92b4dc5 23-24,41,47-48,56,59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "966f223d0413cf1117eba19175ab000b2dd2e79f",
+  "prompts": {},
+  "sessions": {
+    "s_0d0ea69fa41f1a": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e8b1105aeffepAr0EBBG3Z7PeX",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
