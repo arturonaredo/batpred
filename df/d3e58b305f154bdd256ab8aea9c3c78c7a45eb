@@ -1,0 +1,30 @@
+docs/superpowers/plans/2026-10-25-predbat-modernisation/experiments/packaging-recovery.md
+  s_628912c77e558c::t_cdb2c0a629a53e 105-106,123-130
+  s_628912c77e558c::t_d09546c25b2f6c 32-36,86-89,114-122
+  s_628912c77e558c::t_d0fee2c9214eb5 1-18,74-85,90-104,107-113
+  s_628912c77e558c::t_da5e102af0b88b 19-31,37-73
+apps/predbat/tests/test_modern_packaging.py
+  s_628912c77e558c::t_1545811bd57720 13,363-374
+  s_628912c77e558c::t_5e6fe53588fb45 1-2,5-12,14-157,159-203,207,217-263,265-270,284-298,300-301,303-362,375-407,409,411-419,428-440,444-450,452-476
+  s_628912c77e558c::t_7c102a3b7f08d4 204-206,208-216,302
+  s_628912c77e558c::t_87e73b633a0cf1 420-427
+  s_628912c77e558c::t_f80d757f3209f9 3-4
+  s_628912c77e558c::t_949d8d34359a8f 158,264,299,408,410,441-443,451
+  s_628912c77e558c::t_ed4370e9ed8d56 271-283
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dfd3e58b305f154bdd256ab8aea9c3c78c7a45eb",
+  "prompts": {},
+  "sessions": {
+    "s_628912c77e558c": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e8ab1bf67ffeo81cd0FXM8u047",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
