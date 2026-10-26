@@ -1,0 +1,23 @@
+apps/predbat/tests/test_control_runtime.py
+  s_9e31e7b6664e63::t_5a1016a7c48240 342
+  s_9e31e7b6664e63::t_9a2a37cbd15ca8 239,304-310,312-317,322-341,343-344,346-371,378-407
+  s_9e31e7b6664e63::t_f2dbd22cf650e5 408
+apps/predbat/control_runtime.py
+  s_9e31e7b6664e63::t_ca5e5eb5a75df9 604,617-638,654
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c4515527e9cd1e4ca1a6f20a58511ec47d149b95",
+  "prompts": {},
+  "sessions": {
+    "s_9e31e7b6664e63": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e8aacd9a8ffeT4FKdz8rQFRVQe",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
