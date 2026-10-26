@@ -1,0 +1,28 @@
+tools/modernisation_lab/control.py
+  s_a526b69444c73b::t_4daf9b3b71861d 247
+  s_a526b69444c73b::t_c98183b5cb4f65 245-246,248,256
+  s_a526b69444c73b::t_33e268deab3e21 249-255,257-262,265
+tools/modernisation_lab/tests/test_control_experiment.py
+  s_a526b69444c73b::t_33e268deab3e21 6,62-91
+  s_a526b69444c73b::t_a542204c14c9e8 92
+tools/modernisation_lab/model.py
+  s_a526b69444c73b::t_33e268deab3e21 102-107,226-227
+tools/modernisation_lab/tests/test_model_and_solver.py
+  s_a526b69444c73b::t_33e268deab3e21 231-251
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b6e618a911b142c2dfe6b3d46c46bbff42a1bed5",
+  "prompts": {},
+  "sessions": {
+    "s_a526b69444c73b": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e8acd9616ffetyItMgdNfLi9vr",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
