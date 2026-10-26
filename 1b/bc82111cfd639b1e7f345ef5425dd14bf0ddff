@@ -1,0 +1,45 @@
+docs/superpowers/plans/2026-10-25-predbat-modernisation/experiments/rust-evaluation.md
+  s_5cfdd2a9860b1d::t_4888985d0fd5ba 15,37-38,69,75,82
+  s_5cfdd2a9860b1d::t_79227917e10805 39-40
+  s_5cfdd2a9860b1d::t_69231a74770484 13,25,42,71-74
+  s_5cfdd2a9860b1d::t_29ab34f6cd37a6 90,94-100
+tools/modernisation_control_compare/rust/src/main.rs
+  s_5cfdd2a9860b1d::t_7ad6345a02a97b 714-716,728-734
+  s_5cfdd2a9860b1d::t_427c80030f41b3 722-724
+  s_5cfdd2a9860b1d::t_2f253d5acfa3aa 71-74,77,206
+  s_5cfdd2a9860b1d::t_b8c93fcfe87dfb 706-713,717-719,726-727,735-739
+  s_5cfdd2a9860b1d::t_c9e427f0c9715e 720-721,725
+  s_5cfdd2a9860b1d::t_cb6315cec6763c 705
+tools/modernisation_control_compare/tests/test_control_compare.py
+  s_5cfdd2a9860b1d::t_fdb40fe4bcb0bd 374-424,433-434,449-450,531-532,556-557
+  s_5cfdd2a9860b1d::t_7ba7a66caa3e10 9-10,13,19,119-149
+  s_5cfdd2a9860b1d::t_d5bf0ea730e6ec 366-370,372-373
+  s_5cfdd2a9860b1d::t_e01aadd03a873e 263-291
+  s_5cfdd2a9860b1d::t_1c4a63b3625c73 371
+  s_5cfdd2a9860b1d::t_03eb4a68ee58d5 150
+tools/modernisation_control_compare/README.md
+  s_5cfdd2a9860b1d::t_a4d48e3036cb1f 11,46,62
+  s_5cfdd2a9860b1d::t_f3f5582f84d135 17
+tools/modernisation_control_compare/control_compare.py
+  s_5cfdd2a9860b1d::t_a4dba508e9dcf1 543,546-547
+  s_5cfdd2a9860b1d::t_aa0f20de87016b 445
+  s_5cfdd2a9860b1d::t_93b1b4c5ce92f6 719,724-726
+  s_5cfdd2a9860b1d::t_cf26a652955ac0 758,811-813
+  s_5cfdd2a9860b1d::t_d3e8ade232dc16 222-224,446,448-457,467-479,580-582,584-596,598-611,623-628,633-668
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1bbc82111cfd639b1e7f345ef5425dd14bf0ddff",
+  "prompts": {},
+  "sessions": {
+    "s_5cfdd2a9860b1d": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e8acd17f9ffe1I8sq2zs504Ylh",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
