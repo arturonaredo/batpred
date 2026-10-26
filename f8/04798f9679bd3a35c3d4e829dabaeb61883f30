@@ -1,0 +1,20 @@
+apps/predbat/tests/test_car_planning_authority_matrix.py
+  s_ba372940d75368::t_9bae74c8110906 202-226,297
+  s_ba372940d75368::t_e204c200df5af4 1-201,227-296,298-299
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f804798f9679bd3a35c3d4e829dabaeb61883f30",
+  "prompts": {},
+  "sessions": {
+    "s_ba372940d75368": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e885a48b7ffeQ0vgf6hCTIx9YE",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
