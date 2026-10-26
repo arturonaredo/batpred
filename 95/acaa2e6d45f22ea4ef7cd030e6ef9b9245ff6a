@@ -1,0 +1,90 @@
+tools/modernisation_control_compare/tests/test_control_compare.py
+  s_5cfdd2a9860b1d::t_7b482351b68fc9 246-247
+  s_5cfdd2a9860b1d::t_af812a7efcb3d6 11,346-348,354-376
+  s_5cfdd2a9860b1d::t_ab3b8b766c2202 235
+  s_5cfdd2a9860b1d::t_f22f69c81bb596 17,377-390
+  s_5cfdd2a9860b1d::t_b81557ba6ea73c 214,301,411,424
+  s_5cfdd2a9860b1d::t_a60960f3765bf2 311,325,336,342-343,345
+  s_5cfdd2a9860b1d::t_f4e29aa1087486 8,228-234,236-242
+  s_5cfdd2a9860b1d::t_6fadc3a3eb3b91 349-353
+  s_5cfdd2a9860b1d::t_59f74a2043a75b 3-4
+  s_5cfdd2a9860b1d::t_5dc15886af5497 7,124,131-133,216-218,313-324,433-434
+  s_5cfdd2a9860b1d::t_90cb828c667866 9,13-14,37,52,71-91,93-94,96,100,111,119-122,136,143,153,159-213,215,219-227,249,257,271,278,284,296-300,302-310,312,326-335,337-341,344,391-410,412-423,425-429,436
+  s_9e31e7b6664e63::t_f7f8a721d535a2 243,430-431
+tools/modernisation_control_compare/fixtures/workload.json
+  s_5cfdd2a9860b1d::t_1acb2771ed862c 1
+tools/modernisation_control_compare/control_compare.py
+  s_5cfdd2a9860b1d::t_31ab9a816f3080 483-487,667,674-678
+  s_5cfdd2a9860b1d::t_e21505841d4176 144,149,735
+  s_5cfdd2a9860b1d::t_9b93078d21d0c0 17,474,605-606,618,622,627,630-635,647-662
+  s_5cfdd2a9860b1d::t_42f8ac6cc9fe5e 33,376-378,573
+  s_5cfdd2a9860b1d::t_b81557ba6ea73c 46,105-117,124-138,151,156,175,215,264,272-279,326-328,332-333,336,342,431,607,703,734,736-751,790,819-834,868,872-877,959,1000-1001,1009,1014-1021,1026,1029,1046-1054,1065,1076-1077,1084-1085
+  s_5cfdd2a9860b1d::t_3dddfda28dc4ea 427,430
+  s_5cfdd2a9860b1d::t_3385fd883449d5 20,26,34-36,47-52,63,73,77,86,140,161-162,168,179-181,183-214,217-218,222,227,234,283,289,318,353,355,358,363-367
+  s_5cfdd2a9860b1d::t_fb4574102482a3 16,379-381,384-385,388-410,414,417,419-422,428-429,432-435,440,442-445,447,449-470,472-473,475-482,488,491-572,574-604,608-614,616,619-621,623-626,628-629,636-640,645-646,663-665,668-673
+  s_5cfdd2a9860b1d::t_f53e024fc33939 418
+  s_5cfdd2a9860b1d::t_9571c94af0477e 641-644
+  s_5cfdd2a9860b1d::t_0f2c65f690f6cd 666
+  s_5cfdd2a9860b1d::t_087953e68ed8b3 681-687,691,694-695,708-709,712-714,719-727,729,731-732,759-781,783,787-789,791,794-797,802-803,806,808-814,817,838,847,856,867,870,890
+  s_5cfdd2a9860b1d::t_b6092f0d3fbcba 4-5
+  s_5cfdd2a9860b1d::t_75239edab6b0e8 905,915-928,930-936,940,950-958,964,971-983,988-999,1002,1011,1022-1025,1027-1028,1030-1039,1044-1045,1069
+  s_5cfdd2a9860b1d::t_d9c5be35567f1c 679-680
+tools/modernisation_control_compare/fixtures/workload.tsv
+  s_5cfdd2a9860b1d::t_1acb2771ed862c 1
+tools/modernisation_control_compare/README.md
+  s_5cfdd2a9860b1d::t_54c1a42ad95507 7-9,11,15,60
+  s_5cfdd2a9860b1d::t_2709c7f102fd09 3-4
+  s_5cfdd2a9860b1d::t_237438541fbdba 17,46
+  s_758bc325fd7854::t_9539c2fd31ebd7 16
+docs/superpowers/plans/2026-10-25-predbat-modernisation/experiments/rust-evaluation.md
+  s_5cfdd2a9860b1d::t_4e8624fec897c8 87-89,91
+  s_5cfdd2a9860b1d::t_b6d8fde739e9f7 11,13,17,19,21,23-26,31,35-37,42
+  s_5cfdd2a9860b1d::t_21963935fd27b3 63,67,72-73,82,96
+  s_5cfdd2a9860b1d::t_3ad626802266ff 39-40
+  s_5cfdd2a9860b1d::t_b7425cb5bb0f0b 86
+  s_5cfdd2a9860b1d::t_22120abb66b70a 74-78
+  s_5cfdd2a9860b1d::t_f3e1fd93213986 27
+  s_5cfdd2a9860b1d::t_0802c1829ac06a 68,71
+  s_5cfdd2a9860b1d::t_a1d7b220ec2d06 15,38,69,80,90,92
+tools/modernisation_control_compare/rust/src/main.rs
+  s_5cfdd2a9860b1d::t_378dda3d48b110 414
+  s_5cfdd2a9860b1d::t_5d0ea58e564f16 3
+  s_5cfdd2a9860b1d::t_a21ead7e92525a 7,10-13,90-91,94-143,146-185,188-189,342,434-437,452,469-497,503,508-512,514-518,521,523-532,548
+  s_5cfdd2a9860b1d::t_f633b5042384d4 461-463,504-507,519-520,731,736,738-745
+  s_5cfdd2a9860b1d::t_e5ac43cc541d19 634,636-644,663-712,721
+  s_5cfdd2a9860b1d::t_245586b7dc884c 713,722-730,732-735,737,746-747
+  s_5cfdd2a9860b1d::t_d2b41c28b83301 193,416-417,420,513
+  s_5cfdd2a9860b1d::t_bbff0c7a852bf5 714
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "95acaa2e6d45f22ea4ef7cd030e6ef9b9245ff6a",
+  "prompts": {},
+  "sessions": {
+    "s_5cfdd2a9860b1d": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e8acd17f9ffe1I8sq2zs504Ylh",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    },
+    "s_758bc325fd7854": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e8ace09f1ffem6UjhwuTnwOYM5",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    },
+    "s_9e31e7b6664e63": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e8aacd9a8ffeT4FKdz8rQFRVQe",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
