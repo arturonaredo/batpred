@@ -1,0 +1,24 @@
+apps/predbat/tests/test_car_planning_power_matrix.py
+  s_2563a1ffd34ecc::t_24b8192acaac12 3,347,354-372,396-397,417,419
+  s_2563a1ffd34ecc::t_c5d3de0de4bbd8 103-125,387-388,398
+  s_2563a1ffd34ecc::t_f20a9510c8b711 284
+  s_2563a1ffd34ecc::t_9655936f050d96 249
+  s_2563a1ffd34ecc::t_7e703e410be120 422-423,433
+  s_2563a1ffd34ecc::t_dae46fa150a74f 1-2,4-102,126-248,250-283,285-346,348-353,373-386,389-395,399-416,418,420-421,424-432,434-437
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "32e3e9e531a71ba64bd6a1007e5bbe8643863ef9",
+  "prompts": {},
+  "sessions": {
+    "s_2563a1ffd34ecc": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e885c56abffeBq6HVxxv3Or3TK",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
