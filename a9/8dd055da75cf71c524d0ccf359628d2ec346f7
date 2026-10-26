@@ -1,0 +1,23 @@
+docs/superpowers/plans/2026-10-25-predbat-modernisation/implementation-status.md
+  s_0d0ea69fa41f1a::t_53edbe6a076f14 44
+docs/superpowers/plans/2026-10-25-predbat-modernisation/evidence/retained-candidate-75828535.json
+  s_0d0ea69fa41f1a::t_53edbe6a076f14 1-110
+docs/superpowers/plans/2026-10-25-predbat-modernisation/experiments/retained-compatibility.md
+  s_0d0ea69fa41f1a::t_53edbe6a076f14 78-96
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a98dd055da75cf71c524d0ccf359628d2ec346f7",
+  "prompts": {},
+  "sessions": {
+    "s_0d0ea69fa41f1a": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e8b1105aeffepAr0EBBG3Z7PeX",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
