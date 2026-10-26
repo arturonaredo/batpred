@@ -1,0 +1,40 @@
+apps/predbat/tests/test_highs_adoption.py
+  s_a526b69444c73b::t_199828af79139a 343-346
+  s_a526b69444c73b::t_2c562bcbbde3b7 482,486-487
+  s_a526b69444c73b::t_8103f1e9763d12 481,483-485,488-503,505-507
+  s_a526b69444c73b::t_b615bf0f219827 450-464,466
+  s_a526b69444c73b::t_d1cb85ef518855 15-16,55-65,112-179,306-342,347-348,350-382,399-449,465,467-480,504,508-514
+  s_a526b69444c73b::t_01d776bee56061 14,181-186,535
+  s_a526b69444c73b::t_9710771cc42b7f 349
+  s_a526b69444c73b::t_589eb51435abce 383-398
+  s_a526b69444c73b::t_593d965739126f 180
+  s_a526b69444c73b::t_9b4b1ad4aec1f4 515
+docs/superpowers/plans/2026-10-25-predbat-modernisation/experiments/highs-horizon.md
+  s_a526b69444c73b::t_ba3d92e6a26686 167
+  s_a526b69444c73b::t_3be2ea55bf075c 183,188-190
+  s_a526b69444c73b::t_1a8f1a9c8decea 95-100,104-105,133-141,147-151
+  s_a526b69444c73b::t_317bd680ceeb4a 1-8,11-12,21-23
+apps/predbat/highs_adoption.py
+  s_a526b69444c73b::t_a1f3ca92bcd666 239-241,267-269,271,312-318,323-332,337-338,340,345,359-361,382,386,392,394-407,417
+  s_a526b69444c73b::t_97a12e6d216226 309,387-391,623-624,626
+  s_a526b69444c73b::t_fe840be8e98005 426-434,440,442-445,447-448,450-452,454-461,528,530-535,537-538,544,551-562,702,706
+  s_a526b69444c73b::t_3906156bd50228 566-622,625,627-686
+  s_a526b69444c73b::t_e89cd5d21e50b3 11,13,18,39-41,43-44,46-61,63-101,103,106-109,113-119,122-132,139-147
+  s_a526b69444c73b::t_21b0f75c6fe5d6 270,319,529
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5435ed64db1224b067c9e398e5fc729f003c50d0",
+  "prompts": {},
+  "sessions": {
+    "s_a526b69444c73b": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e8acd9616ffetyItMgdNfLi9vr",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
