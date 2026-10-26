@@ -1,0 +1,42 @@
+tools/modernisation_control_compare/fixtures/workload.json
+  s_5cfdd2a9860b1d::t_35f6e42e0140dd 1
+tools/modernisation_control_compare/README.md
+  s_5cfdd2a9860b1d::t_9678e763fbf6a2 1-24,26-27,29-39,41-56
+  s_5cfdd2a9860b1d::t_2dc26ce97c85de 25,28,40
+tools/modernisation_control_compare/fixtures/workload.tsv
+  s_5cfdd2a9860b1d::t_35f6e42e0140dd 2-49
+  s_5cfdd2a9860b1d::t_9f58fb01b42c92 1
+docs/superpowers/plans/2026-10-25-predbat-modernisation/experiments/rust-evaluation.md
+  s_5cfdd2a9860b1d::t_bd10468344468c 70-75
+  s_5cfdd2a9860b1d::t_e5a17927f6f725 1-69,76-80
+tools/modernisation_control_compare/control_compare.py
+  s_5cfdd2a9860b1d::t_354ec1bf38c8ce 79,85-86,88-91,98-106,117-121,123-125,142-144
+  s_5cfdd2a9860b1d::t_22e17aa34d57ea 263-268,270-273,278-281,286
+  s_5cfdd2a9860b1d::t_a23cc9484611c8 509,512-515,520,522,526,535,542-544,546,549,551,556-559,564-565,570-580,585-587,589-591,594,598-599
+  s_5cfdd2a9860b1d::t_89e363a5a66b94 83-84,87
+  s_5cfdd2a9860b1d::t_810c2e5a79d394 1-32,34-78,80-82,92-97,107-116,122,126-141,145-173,175,177-180,184-187,189,191,193-201,203-207,209,220-262,269,274-277,282-285,287-390,405-406,408-418,421-439,447-508,510-511,516-519,521,523-525,527-534,536-541,545,547-548,550,552-555,560-563,566-569,581-584,588,592-593,595-597,600-637
+  s_5cfdd2a9860b1d::t_c0fa66a50484e7 391-404,407,419-420,440-446
+  s_5cfdd2a9860b1d::t_79b2fd7f29dcc0 33
+  s_5cfdd2a9860b1d::t_5db5f0fc9ca726 174,176,181-183,188,190,192,202,208,210-219
+tools/modernisation_control_compare/tests/test_control_compare.py
+  s_5cfdd2a9860b1d::t_c1d42f5036015b 1-168
+tools/modernisation_control_compare/rust/src/main.rs
+  s_5cfdd2a9860b1d::t_6053068721ff57 1-4,6-219,221-328,337-518
+  s_5cfdd2a9860b1d::t_9a6dbc02994ddd 5,220,329-336
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5e827059fc81be8e0eed8c5e134d5e0948c5f8c3",
+  "prompts": {},
+  "sessions": {
+    "s_5cfdd2a9860b1d": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e8acd17f9ffe1I8sq2zs504Ylh",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
