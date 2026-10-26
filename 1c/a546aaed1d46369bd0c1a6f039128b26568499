@@ -1,0 +1,80 @@
+frontend/modern/src/assets.d.ts
+  s_0d0ea69fa41f1a::t_db04dea3b90fb4 1
+frontend/modern/tests/browser.spec.ts
+  s_0d0ea69fa41f1a::t_db04dea3b90fb4 1-698
+frontend/modern/tests/contracts.test.ts
+  s_0d0ea69fa41f1a::t_db04dea3b90fb4 1-97
+frontend/modern/src/contracts.ts
+  s_0d0ea69fa41f1a::t_db04dea3b90fb4 1-289
+frontend/modern/README.md
+  s_0d0ea69fa41f1a::t_db04dea3b90fb4 1-49
+frontend/modern/src/main.ts
+  s_0d0ea69fa41f1a::t_db04dea3b90fb4 1-2
+frontend/modern/tests/state.test.ts
+  s_0d0ea69fa41f1a::t_db04dea3b90fb4 1-79
+frontend/modern/src/state.ts
+  s_0d0ea69fa41f1a::t_db04dea3b90fb4 1-100
+frontend/modern/tests/browser-validation.md
+  s_0d0ea69fa41f1a::t_db04dea3b90fb4 1-48
+  s_0d0ea69fa41f1a::t_4c55510ea9126d 49-69
+frontend/modern/tsconfig.browser.json
+  s_0d0ea69fa41f1a::t_db04dea3b90fb4 1-9
+mkdocs.yml
+  s_0d0ea69fa41f1a::t_a076fc0b534157 29
+frontend/modern/scripts/generate-python.mjs
+  s_0d0ea69fa41f1a::t_db04dea3b90fb4 1-82
+frontend/modern/playwright.config.ts
+  s_0d0ea69fa41f1a::t_db04dea3b90fb4 1-39
+frontend/modern/tests/native_backend.spec.ts
+  s_0d0ea69fa41f1a::t_db04dea3b90fb4 1-301
+frontend/modern/package.json
+  s_0d0ea69fa41f1a::t_db04dea3b90fb4 1-25
+frontend/modern/tests/native_backend_server.py
+  s_0d0ea69fa41f1a::t_db04dea3b90fb4 1-451
+docs/modern-dashboard.md
+  s_0d0ea69fa41f1a::t_a076fc0b534157 1-83
+frontend/modern/src/ui.css
+  s_0d0ea69fa41f1a::t_db04dea3b90fb4 1-20
+docs/superpowers/plans/2026-10-25-predbat-modernisation/index.md
+  s_0d0ea69fa41f1a::t_a076fc0b534157 7-8,32
+docs/superpowers/plans/2026-10-25-predbat-modernisation/implementation-status.md
+  s_0d0ea69fa41f1a::t_a076fc0b534157 42
+frontend/modern/vite.config.ts
+  s_0d0ea69fa41f1a::t_db04dea3b90fb4 1-21
+frontend/modern/.gitignore
+  s_0d0ea69fa41f1a::t_db04dea3b90fb4 1-4
+docs/web-interface.md
+  s_0d0ea69fa41f1a::t_a076fc0b534157 34-37
+frontend/modern/tsconfig.test.json
+  s_0d0ea69fa41f1a::t_db04dea3b90fb4 1-19
+frontend/modern/scripts/check-determinism.mjs
+  s_0d0ea69fa41f1a::t_db04dea3b90fb4 1-13
+frontend/modern/playwright.real.config.ts
+  s_0d0ea69fa41f1a::t_db04dea3b90fb4 1-50
+frontend/modern/tsconfig.json
+  s_0d0ea69fa41f1a::t_db04dea3b90fb4 1-18
+apps/predbat/web_modern_ui.py
+  s_0d0ea69fa41f1a::t_db04dea3b90fb4 1-2651
+frontend/modern/src/predbat-dashboard.ts
+  s_0d0ea69fa41f1a::t_db04dea3b90fb4 1-1143
+frontend/modern/tests/browser_server.py
+  s_0d0ea69fa41f1a::t_db04dea3b90fb4 1-63
+frontend/modern/package-lock.json
+  s_0d0ea69fa41f1a::t_a240f85b2344fd 1-1291
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1ca546aaed1d46369bd0c1a6f039128b26568499",
+  "prompts": {},
+  "sessions": {
+    "s_0d0ea69fa41f1a": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e8b1105aeffepAr0EBBG3Z7PeX",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
