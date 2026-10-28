@@ -1,0 +1,34 @@
+docs/car-battery-planning.md
+  s_2b583a8b9e44b7::t_16724d21aaeccf 45-46
+  s_2b583a8b9e44b7::t_d0f6c3130391ce 44
+  s_2b583a8b9e44b7::t_221a0b637669d0 36-37,42-43
+  s_2b583a8b9e44b7::t_22d004c75673f7 38-41,47-49
+apps/predbat/tests/test_car_planning_authority_matrix.py
+  s_2b583a8b9e44b7::t_61138109189f87 370-405,453
+  s_2b583a8b9e44b7::t_bfdc1a97b30103 406-442,454
+  s_2b583a8b9e44b7::t_d03cb05e9570f5 5,291-294,304-309,311-330,332-341,357-360,362-369,452
+  s_2b583a8b9e44b7::t_221a0b637669d0 295-303,310,331,342-356,361
+apps/predbat/car_charging_execute.py
+  s_2b583a8b9e44b7::t_d0f6c3130391ce 87-89,91-94
+  s_2b583a8b9e44b7::t_221a0b637669d0 74-81,85,95-101
+  s_2b583a8b9e44b7::t_22d004c75673f7 65-73,82-84,102-104,158,252
+  s_2b583a8b9e44b7::t_16724d21aaeccf 86,90
+apps/predbat/car_charging_plan.py
+  s_2b583a8b9e44b7::t_22d004c75673f7 476-480
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ddaad693962f0e370bc799263bf4752bbc9f17ae",
+  "prompts": {},
+  "sessions": {
+    "s_2b583a8b9e44b7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e908088b1ffenvwTsX4CusPEAS",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
