@@ -1,0 +1,25 @@
+tools/debug-journal.md
+  s_6545aa4a3074d3::t_c455e08edf0d2d 11-12
+docs/car-battery-planning.md
+  s_6545aa4a3074d3::t_c455e08edf0d2d 303-310
+apps/predbat/tests/test_car_planning_recurring.py
+  s_6545aa4a3074d3::t_46660ee46fefe8 1064-1147,1201-1203
+apps/predbat/car_charging_recurring.py
+  s_6545aa4a3074d3::t_bbf911fbe8366f 330-345
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8c9d9f2339e59cc285a335787a20ddd6a7436eaa",
+  "prompts": {},
+  "sessions": {
+    "s_6545aa4a3074d3": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e3dae909affetFfgl6XPsHrOKL",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
