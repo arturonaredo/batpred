@@ -1,0 +1,34 @@
+docs/car-battery-planning.md
+  s_6545aa4a3074d3::t_f0852f8ccab240 303-308,313-314,316,319-323
+  s_6545aa4a3074d3::t_747a345c5588e3 309-312,315,317-318,324-325
+tools/debug-journal.md
+  s_6545aa4a3074d3::t_f0852f8ccab240 11
+.cspell/custom-dictionary-workspace.txt
+  s_6545aa4a3074d3::t_9c30d3061237ef 563
+apps/predbat/tests/test_car_planning_recurring.py
+  s_6545aa4a3074d3::t_ac2df4d328d85a 1200-1224,1321
+  s_6545aa4a3074d3::t_d811fe414ccc1f 1225-1261,1322-1324
+  s_6545aa4a3074d3::t_0c39e3c7e0410c 1165
+  s_6545aa4a3074d3::t_f3ac0d5ab204ba 1064,1075-1078,1081-1084,1095,1157-1164,1166-1199,1318-1320
+apps/predbat/car_charging_recurring.py
+  s_6545aa4a3074d3::t_f0852f8ccab240 307,310
+  s_6545aa4a3074d3::t_13a58f50c41a22 327
+  s_6545aa4a3074d3::t_0bd8e3ec9408b4 303-306,308-309,311-314,320-326,328,360,364-367,369-370
+  s_6545aa4a3074d3::t_747a345c5588e3 368
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c4206de245459b8f93d53c4a67486f042b9156a5",
+  "prompts": {},
+  "sessions": {
+    "s_6545aa4a3074d3": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e3dae909affetFfgl6XPsHrOKL",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
