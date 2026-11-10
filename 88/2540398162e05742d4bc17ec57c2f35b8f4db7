@@ -1,0 +1,27 @@
+apps/predbat/tests/test_car_planning_recurring.py
+  s_2b583a8b9e44b7::t_1da3c2e570e90c 672,703
+.cspell/custom-dictionary-workspace.txt
+  s_2b583a8b9e44b7::t_984f7e1d169876 486
+apps/predbat/car_charging_plan.py
+  s_2b583a8b9e44b7::t_5ab52e6f9fc0f2 1210-1217
+apps/predbat/tests/test_car_planning_applied_view.py
+  s_2b583a8b9e44b7::t_cde3b5ad352862 90-97
+apps/predbat/tests/test_car_planning_arrival.py
+  s_2b583a8b9e44b7::t_28de97271a0f13 19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "882540398162e05742d4bc17ec57c2f35b8f4db7",
+  "prompts": {},
+  "sessions": {
+    "s_2b583a8b9e44b7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e908088b1ffenvwTsX4CusPEAS",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
