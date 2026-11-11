@@ -1,0 +1,41 @@
+apps/predbat/tests/test_predheat.py
+  s_c6503a2e0fd09c::t_656ea77ab1aa93 522,562,568
+  s_c6503a2e0fd09c::t_8dac62fb84ce68 531,607
+  s_c6503a2e0fd09c::t_20bdcd22bcb991 566-567,569-571
+  s_c6503a2e0fd09c::t_fe1d610030df65 575
+  s_c6503a2e0fd09c::t_c1c158f2dd92ba 590
+  s_c6503a2e0fd09c::t_9c19cb0b97e606 14,28-39,185,192-202,497-521,523-530,532-561,563-565,572,579-580,582-589,591-606,608-615
+  s_c6503a2e0fd09c::t_c18c70a9bdc00d 573-574,576-578,581
+  s_c6503a2e0fd09c::t_1336e9fc510057 616-617
+apps/predbat/unit_test.py
+  s_c6503a2e0fd09c::t_9369f0510ecb6e 42,664
+apps/predbat/predheat.py
+  s_c6503a2e0fd09c::t_840d2869c788d1 22,24,32-45,131-132,136-161,166-223,240-241,266-268,283-284,423-430,533-553,607,621,643-675
+  s_c6503a2e0fd09c::t_b408436d5382c8 133-135
+  s_c6503a2e0fd09c::t_f90600cac391c1 162-165
+docs/predheat.md
+  s_c6503a2e0fd09c::t_5dcfbdce335493 198
+  s_c6503a2e0fd09c::t_ac21986a994442 174-197,199-226
+templates/predheat.yaml
+  s_c6503a2e0fd09c::t_0853f6621e9e57 83,87-101
+  s_c6503a2e0fd09c::t_675b73d3f5e6d6 102
+templates/example_chart_predheat.yaml_template
+  s_c6503a2e0fd09c::t_f22be1bcff203c 93-102
+  s_c6503a2e0fd09c::t_3cdc58f8d8218f 92
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "86595d73211499a922f2402df1e5050efe9d0faf",
+  "prompts": {},
+  "sessions": {
+    "s_c6503a2e0fd09c": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e35efef00ffefCjpOfw8P6xGL8",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
