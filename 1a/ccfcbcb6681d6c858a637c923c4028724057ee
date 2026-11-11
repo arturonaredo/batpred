@@ -1,0 +1,23 @@
+apps/predbat/fetch.py
+  s_6545aa4a3074d3::t_6059ed4b28cc9c 4837-4839,4843
+.cspell/custom-dictionary-workspace.txt
+  s_6545aa4a3074d3::t_1d43b0069e3002 491,711
+apps/predbat/tests/test_load_forecast_replaces.py
+  s_6545aa4a3074d3::t_552da991c678e7 415-424
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1accfcbcb6681d6c858a637c923c4028724057ee",
+  "prompts": {},
+  "sessions": {
+    "s_6545aa4a3074d3": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e3dae909affetFfgl6XPsHrOKL",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
