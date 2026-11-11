@@ -1,0 +1,24 @@
+apps/predbat/tests/test_car_planning_single_table.py
+  s_6084241f8d4b93::t_3c181f712b1d51 393
+  s_6084241f8d4b93::t_01c393e33de5cf 329-339,341-373,375-379,381-392,394-396,1067-1069
+  s_6084241f8d4b93::t_0b369a5921d254 340,374,380
+  s_6084241f8d4b93::t_785a9882dbdf2d 397-412,1070
+apps/predbat/car_charging_view.py
+  s_6084241f8d4b93::t_0aff5f2adbde16 441-450,522-536,564
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "628c7a73d86c1282a9d83baf26f4f80600f3c04c",
+  "prompts": {},
+  "sessions": {
+    "s_6084241f8d4b93": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e34db92b0ffeqPp6PH3PQDdA62",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
