@@ -1,0 +1,106 @@
+apps/predbat/tests/test_car_planning_apply.py
+  s_c4d423583eafc9::t_446710a3b704d4 180,183-187,191-198
+  s_c4d423583eafc9::t_364ce7837cc769 575-576,584-586,1125
+  s_c4d423583eafc9::t_f2f12b128ced15 660-661,669,1131
+  s_c4d423583eafc9::t_325d71426561b7 188-190
+  s_c4d423583eafc9::t_8b81d8153a99bf 545-546,559,563,568,1123
+  s_c4d423583eafc9::t_e382780dcfc1e7 744-751
+  s_c4d423583eafc9::t_5cd77986cfef95 834-847,916-917,923-924,1129-1130,1132-1136,1144,1148
+  s_c4d423583eafc9::t_8230a58c612a37 636-637,645,648-649,657,672-673,681,684-685,693,696-697,706,709-710,718,721-722,730,736-738,743,752,755,819
+apps/predbat/tests/test_car_planning_targets.py
+  s_6545aa4a3074d3::t_7828abb090333f 11,70,120
+  s_c4d423583eafc9::t_56cd624644d348 66-69,72-84,86-87,130-146,233,236
+  s_c4d423583eafc9::t_0ce1e4ba3e91d1 71
+  s_c4d423583eafc9::t_884eb825ea5e10 6,44,47-48
+  s_c4d423583eafc9::t_d04e7a9052cb34 85,88-119,121-129
+  s_c4d423583eafc9::t_feb156a345f21d 234-235
+  s_c4d423583eafc9::t_acc4b158e8bde0 18,21-26,31-39,41-42,46,55,59,61,191-192,194,197
+apps/predbat/tests/test_car_planning_actual.py
+  s_c4d423583eafc9::t_a6ac23399e2e15 141
+  s_c4d423583eafc9::t_68d00b8a1ebabd 324
+  s_c4d423583eafc9::t_78acca95146d0f 396-397,472
+  s_c4d423583eafc9::t_3e6d57bcd139e9 43
+  s_c4d423583eafc9::t_75218014813a5e 315,318
+  s_c4d423583eafc9::t_8c7f9d9c0640ee 22,48-63,134-140,142-157,462
+apps/predbat/car_charging_household.py
+  s_c4d423583eafc9::t_117a96cf4834de 10-11,211-212,215-227,349-395
+  s_c4d423583eafc9::t_dc5388c0126c81 213-214
+  s_c4d423583eafc9::t_b0a77b420f2224 396
+apps/predbat/car_charging_plan.py
+  s_c4d423583eafc9::t_4a7b622a807dda 1125
+  s_c4d423583eafc9::t_50394407235e88 670-674,683,695,697-715,717-719,721-722,725-726,1022,1027
+  s_c4d423583eafc9::t_4c5c0693e00436 1667-1668,1686,1694-1728
+  s_6545aa4a3074d3::t_7828abb090333f 1032-1042,1180,1244-1252,1537-1547
+  s_c4d423583eafc9::t_6e99de97884576 1509-1525
+  s_c4d423583eafc9::t_4a80db151eaa2c 1126,1131-1132,1139,1141-1142,1207
+  s_c4d423583eafc9::t_058b248abf09d9 12-13,1031,1043-1045,1069-1124,1127-1130,1133-1138,1140,1143-1179,1181-1206,1208-1243,1253-1275
+  s_c4d423583eafc9::t_58921bfae87d97 1455-1460,1462,1464,1466-1467,1485,1492-1508,1526-1536,1548-1549,1556-1564,1647-1648,1652,1662-1663
+  s_c4d423583eafc9::t_80a35eb76dce5a 682,684-694,696,716,720,723-724,727-729,850,852-856,858-859
+  s_6545aa4a3074d3::t_d77486700e8ad6 1276-1277
+apps/predbat/tests/test_car_planning_combined.py
+  s_c4d423583eafc9::t_43846fea816072 110-122
+  s_c4d423583eafc9::t_52a75e7cf61a20 273-276
+  s_c4d423583eafc9::t_b0aebc5563a042 233,237-247
+  s_c4d423583eafc9::t_58cc7e4009edfc 255,259
+  s_c4d423583eafc9::t_7b7704dcc99ebb 330-331
+apps/predbat/tests/test_car_planning_grid_support.py
+  s_c4d423583eafc9::t_07139ef5e9cc53 369-371,384-387,389-390,396-398,509-529,531-535,538-569
+  s_c4d423583eafc9::t_7ed94ae9f1e74a 476
+  s_c4d423583eafc9::t_66a7e04e522857 530
+  s_6545aa4a3074d3::t_7828abb090333f 388,536-537,591-593,647,1037
+  s_c4d423583eafc9::t_15be625a9ef4a8 572-590,594-609,611-631,633-646,648-677,1615-1616
+  s_c4d423583eafc9::t_feb156a345f21d 1623-1624
+  s_c4d423583eafc9::t_debafcce510dda 464-475,477-508,570-571,1613-1614
+  s_c4d423583eafc9::t_e1c2d6eb93c017 610
+  s_c4d423583eafc9::t_96c95c2f221df2 1021,1032,1034,1036,1038
+  s_6545aa4a3074d3::t_643b071b8177c2 632
+apps/predbat/tests/test_car_planning_authority_matrix.py
+  s_c4d423583eafc9::t_e25ee1bad55da9 37-51,55,83,227,379
+  s_c4d423583eafc9::t_f2cde1833c6a5c 229
+apps/predbat/tests/test_car_planning_partial.py
+  s_c4d423583eafc9::t_7c2b708377e800 18-20,28,38
+apps/predbat/tests/test_car_planning_recurring.py
+  s_c4d423583eafc9::t_5550aa1de1451e 646,651-653,656-657,672
+apps/predbat/car_charging_execute.py
+  s_c4d423583eafc9::t_5b16c0689c8d8b 302-312,314-317
+  s_c4d423583eafc9::t_97946422bb8f23 512,542,547,555-591
+  s_c4d423583eafc9::t_79c7c8fe8ccd76 543-544
+  s_c4d423583eafc9::t_2acc12984bc1cf 837
+  s_6545aa4a3074d3::t_7828abb090333f 313
+  s_c4d423583eafc9::t_1145fc3c552d2d 198-301
+apps/predbat/tests/test_car_planning_preferences.py
+  s_c4d423583eafc9::t_ea9c0c55a91e49 90
+apps/predbat/tests/test_car_planning_entrypoints.py
+  s_c4d423583eafc9::t_990bafe334cb91 278
+  s_c4d423583eafc9::t_de04900698401a 221-222,230-231,245,248,379
+  s_c4d423583eafc9::t_ff536dc4592bcd 48-60
+  s_c4d423583eafc9::t_9e861b2f1b5144 162,164-168
+apps/predbat/tests/test_car_planning_now.py
+  s_c4d423583eafc9::t_ae42a813d5738d 85-89
+apps/predbat/tests/test_car_planning_priority.py
+  s_c4d423583eafc9::t_12bbd1712cd449 51-57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a1b856d2966ab8a18d6490e99cf883e10a805612",
+  "prompts": {},
+  "sessions": {
+    "s_6545aa4a3074d3": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e3dae909affetFfgl6XPsHrOKL",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    },
+    "s_c4d423583eafc9": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e2e7f7604ffeh7gUoFANqVUusb",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
