@@ -1,0 +1,21 @@
+apps/predbat/prediction.py
+  s_6545aa4a3074d3::t_c6cfb0355824ee 788-790,917,1109,1338-1359
+apps/predbat/tests/test_prediction_grid_support.py
+  s_6545aa4a3074d3::t_0ef27648f288c2 10,15,25-26,121-133,141-185,188-195
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2c1fd28908dac6b45351e0b0f7bbff468aef245d",
+  "prompts": {},
+  "sessions": {
+    "s_6545aa4a3074d3": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e3dae909affetFfgl6XPsHrOKL",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
