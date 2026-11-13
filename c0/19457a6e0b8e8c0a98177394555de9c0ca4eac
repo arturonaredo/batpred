@@ -1,0 +1,30 @@
+apps/predbat/tests/test_car_planning_recurring.py
+  s_c4d423583eafc9::t_422dddf05857ce 420-421
+  s_c4d423583eafc9::t_a2078417f1eb46 356,379,381,383
+  s_c4d423583eafc9::t_b1486f89417023 96-99,102-104,115-117
+  s_c4d423583eafc9::t_22f6a2079d7f79 362-369,390,406-413,432-448
+  s_c4d423583eafc9::t_aa1ec15931ab62 380,382
+  s_c4d423583eafc9::t_15f39eef94b2ef 370,414
+  s_c4d423583eafc9::t_18e5f53fc32d82 343-355,357-361,371-378,384-389,391-405,415-419,422-431,449-473,1434-1435
+  s_c4d423583eafc9::t_bdf51d3166cdd9 973-976,999-1000,1003-1004
+apps/predbat/car_charging_recurring.py
+  s_c4d423583eafc9::t_8353c2f9e106db 133,162,167,364
+  s_c4d423583eafc9::t_d4002ed7b92d50 134-161,163-166,168-173,338,341-346,366-370,372-375
+  s_c4d423583eafc9::t_499fae6ca4393f 218,337,339-340,347-363,365
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c019457a6e0b8e8c0a98177394555de9c0ca4eac",
+  "prompts": {},
+  "sessions": {
+    "s_c4d423583eafc9": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e2e7f7604ffeh7gUoFANqVUusb",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
