@@ -1,0 +1,61 @@
+docs/car-battery-planning.md
+  s_6545aa4a3074d3::t_50580820c8b9cf 249-251,253,256-265,267,269-272,274-276,278-297
+  s_6545aa4a3074d3::t_f11894ad1b5b19 252,254-255,266,268,273,277
+apps/predbat/inverter.py
+  s_6545aa4a3074d3::t_f2142dce1d5686 3727,3734-3737
+apps/predbat/car_charging_config.py
+  s_6545aa4a3074d3::t_bad8fcfe4e97b0 44
+tools/test_car_charging_executor.py
+  s_6545aa4a3074d3::t_c027b635fe9060 70,72-74
+apps/predbat/tests/test_power_readiness.py
+  s_6545aa4a3074d3::t_a927e49929f284 106-126,128-162,310-312
+  s_6545aa4a3074d3::t_59ffcc954ff145 1-3,5,7-48,50-53,56-63,66-93,303-308,319
+  s_6545aa4a3074d3::t_432d8882b6bd42 4,54-55
+  s_6545aa4a3074d3::t_04ddf0e890d609 285-302,318
+  s_6545aa4a3074d3::t_e8616d13524ccf 174,219,221-231,236-237,315
+  s_6545aa4a3074d3::t_f9fa87201e7e2e 94-105,309
+  s_6545aa4a3074d3::t_efc741e2465ed8 232-235,238-284,316-317
+  s_6545aa4a3074d3::t_3cd594630c7b5e 49,64-65
+  s_6545aa4a3074d3::t_f11894ad1b5b19 127,220
+  s_6545aa4a3074d3::t_6cc5e40d8cc0fe 6,163-173,175-218,313-314
+apps/predbat/power_readiness.py
+  s_6545aa4a3074d3::t_d8c537ce7a3f89 1-18,20-24,26-50,57-162
+  s_6545aa4a3074d3::t_bad8fcfe4e97b0 163-174,176-233
+  s_6545aa4a3074d3::t_8442977b6af1bb 51-56
+  s_6545aa4a3074d3::t_bc84d92cd67f14 19
+  s_6545aa4a3074d3::t_6b18502c71c307 25
+  s_6545aa4a3074d3::t_559b8565f7e288 175
+apps/predbat/car_charging_household.py
+  s_6545aa4a3074d3::t_bad8fcfe4e97b0 67-69,848-854,1036-1040
+  s_6545aa4a3074d3::t_0e0a5c91f52f3a 373-376,425-428,657-665,756-757
+  s_6545aa4a3074d3::t_066513f185fa67 855
+apps/predbat/car_charging_execute.py
+  s_6545aa4a3074d3::t_35cb6c59c60bc2 932-938
+apps/predbat/config.py
+  s_6545aa4a3074d3::t_bad8fcfe4e97b0 2915
+apps/predbat/unit_test.py
+  s_6545aa4a3074d3::t_2e2e9a04cb9003 27,596-600,696
+apps/predbat/tests/test_car_executor_contract.py
+  s_6545aa4a3074d3::t_090caea65c4f19 51-54
+apps/predbat/car_charging_plan.py
+  s_6545aa4a3074d3::t_35cb6c59c60bc2 1871-1875
+  s_6545aa4a3074d3::t_0e0a5c91f52f3a 649-652
+  s_6545aa4a3074d3::t_bad8fcfe4e97b0 1559-1561,1869-1870,1891
+  s_6545aa4a3074d3::t_d8c537ce7a3f89 862-863
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2848c321a92ae51ec1ec7007e05157114329adc8",
+  "prompts": {},
+  "sessions": {
+    "s_6545aa4a3074d3": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e3dae909affetFfgl6XPsHrOKL",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
