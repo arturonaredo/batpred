@@ -1,0 +1,27 @@
+apps/predbat/tests/test_service_sequences.py
+  s_6545aa4a3074d3::t_3050398a450577 285-293
+  s_6545aa4a3074d3::t_6a30336fb9a712 256-281
+  s_6545aa4a3074d3::t_09481c17036ad7 204
+tools/debug-journal.md
+  s_6545aa4a3074d3::t_31dd3a71020943 76-77
+apps/predbat/tests/test_deye_solarman_template.py
+  s_6545aa4a3074d3::t_9efe7fd59565f8 109-110
+apps/predbat/inverter.py
+  s_6545aa4a3074d3::t_00b950f76bdebf 3578-3587,3591-3592
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6892a7d49478c047e8302dfb8c3b41b6160111ba",
+  "prompts": {},
+  "sessions": {
+    "s_6545aa4a3074d3": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e3dae909affetFfgl6XPsHrOKL",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
