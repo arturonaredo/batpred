@@ -1,0 +1,36 @@
+docs/car-battery-planning.md
+  s_6545aa4a3074d3::t_134491604be39a 260,299-310
+  s_6545aa4a3074d3::t_0e395bd13729fb 311
+tools/debug-journal.md
+  s_6545aa4a3074d3::t_134491604be39a 76-77
+apps/predbat/power_readiness.py
+  s_6545aa4a3074d3::t_71160cf0e8c62e 19,23,41-42,45-46,71,76,78-113,141
+apps/predbat/predbat.py
+  s_6545aa4a3074d3::t_bd080655745383 1852,1862-1872
+  s_6545aa4a3074d3::t_791f794327ea5d 1873
+apps/predbat/car_charging_plan.py
+  s_6545aa4a3074d3::t_77111ace87aaf6 285-289,441-442,1617-1619,2070-2075,2084-2085
+apps/predbat/tests/test_power_readiness.py
+  s_6545aa4a3074d3::t_895c6cb7b03a21 384-402,411,443
+  s_6545aa4a3074d3::t_be03a69d523ab2 359-383,403-410,412-442,444-463,516-518
+  s_6545aa4a3074d3::t_134491604be39a 464-497,519
+  s_6545aa4a3074d3::t_f439aba6984ac3 321-358,515
+apps/predbat/car_charging_execute.py
+  s_6545aa4a3074d3::t_77111ace87aaf6 533-535,870-871
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "11623219ec960fa6e72942a95f3b8be456c2ffde",
+  "prompts": {},
+  "sessions": {
+    "s_6545aa4a3074d3": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e3dae909affetFfgl6XPsHrOKL",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
