@@ -1,0 +1,25 @@
+apps/predbat/car_charging_solver.py
+  s_6545aa4a3074d3::t_244ac34e35c06a 128-131,146,321-324,631
+apps/predbat/car_charging_plan.py
+  s_6545aa4a3074d3::t_244ac34e35c06a 630-632,658,1002-1043,1138-1140,1750-1751
+apps/predbat/tests/test_car_planning_now.py
+  s_6545aa4a3074d3::t_f2c1e61969448e 13,85-112,124-125,277
+  s_6545aa4a3074d3::t_9aced3d9306d97 49-84,272,278
+  s_6545aa4a3074d3::t_4ce0ba7e657bfb 113-123
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ad1b123cbdc73d992cc06cdba83a6365cb26cecf",
+  "prompts": {},
+  "sessions": {
+    "s_6545aa4a3074d3": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e3dae909affetFfgl6XPsHrOKL",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
