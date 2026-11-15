@@ -1,0 +1,19 @@
+apps/predbat/tests/test_execute.py
+  s_6545aa4a3074d3::t_3a3f2aafceaba8 18-22,2080
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "46bb8bad5afee2db03133803325abb4952e023ed",
+  "prompts": {},
+  "sessions": {
+    "s_6545aa4a3074d3": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e3dae909affetFfgl6XPsHrOKL",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
