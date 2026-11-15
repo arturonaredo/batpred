@@ -1,0 +1,24 @@
+apps/predbat/power_readiness.py
+  s_6545aa4a3074d3::t_8a4ddefcce7ff9 19,42,61,65,73
+docs/car-battery-planning.md
+  s_6545aa4a3074d3::t_8a4ddefcce7ff9 264,267,270-271
+apps/predbat/tests/test_power_readiness.py
+  s_6545aa4a3074d3::t_9643e5f3f617a4 32,35
+  s_6545aa4a3074d3::t_12e33674da2402 30-31,33-34,36-45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "27e42d4056938db237244897b186bba2de4cfcc7",
+  "prompts": {},
+  "sessions": {
+    "s_6545aa4a3074d3": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e3dae909affetFfgl6XPsHrOKL",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
