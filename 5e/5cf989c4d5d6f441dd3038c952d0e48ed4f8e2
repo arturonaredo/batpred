@@ -1,0 +1,45 @@
+apps/predbat/car_charging_view.py
+  s_6545aa4a3074d3::t_6e9ec17d909276 942,998-1001,1063-1064
+  s_6545aa4a3074d3::t_a5d7d0f9890c32 272-285,519,585-587,617-620,662-708,952,960,964
+  s_6545aa4a3074d3::t_7f2b07a6949406 1008-1013,1051
+  s_6545aa4a3074d3::t_a8175291c05f90 588-589,709-710
+apps/predbat/web_helper.py
+  s_6545aa4a3074d3::t_5133121f46bc41 7250-7254
+  s_6545aa4a3074d3::t_d872d0477aaa72 7263
+  s_6545aa4a3074d3::t_6e9ec17d909276 7194
+  s_6545aa4a3074d3::t_87bdf921918230 7507-7508,7600-7601
+  s_6545aa4a3074d3::t_c2577c103ac136 7181-7184,7224,7266,7449,7666
+  s_6545aa4a3074d3::t_e90d55421da07c 7185-7193,7195-7207,7213-7223,7225-7231,7249,7260-7262,7264-7265,7267-7272,7320-7322,7338,7343,7363-7365
+  s_6545aa4a3074d3::t_92dd0888ec0b1a 7208-7212,7378,7411,7521,7570
+apps/predbat/tests/test_plan_table_clarity.py
+  s_6545aa4a3074d3::t_b07f222c5481b6 80-94
+  s_6545aa4a3074d3::t_c2577c103ac136 162-163
+  s_6545aa4a3074d3::t_9025af02261876 1-10,95-145,147-161,164-169,171-177
+  s_6545aa4a3074d3::t_b5562b7f02569e 55-79,146
+  s_6545aa4a3074d3::t_78f9d4a49d85fd 11-54,170
+apps/predbat/tests/test_car_planning_single_table.py
+  s_6545aa4a3074d3::t_5133121f46bc41 1012,1016-1017,1025-1026
+apps/predbat/tests/test_car_planning_applied_view.py
+  s_6545aa4a3074d3::t_9025af02261876 744-746
+  s_6545aa4a3074d3::t_87bdf921918230 677
+apps/predbat/output.py
+  s_6545aa4a3074d3::t_c2577c103ac136 1404
+apps/predbat/car_charging_replay.py
+  s_6545aa4a3074d3::t_6e9ec17d909276 36-37,77-80,96-97
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5e5cf989c4d5d6f441dd3038c952d0e48ed4f8e2",
+  "prompts": {},
+  "sessions": {
+    "s_6545aa4a3074d3": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e3dae909affetFfgl6XPsHrOKL",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
