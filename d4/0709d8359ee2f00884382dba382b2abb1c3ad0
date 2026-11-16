@@ -1,0 +1,49 @@
+apps/predbat/web_helper.py
+  s_a85f22d7dd4f55::t_d858e37975d383 8904-8908,8910,8934,8938,8946-8950
+  s_a85f22d7dd4f55::t_9f98f68af9cec8 8909
+  s_a85f22d7dd4f55::t_07ce1ba25b5e90 8649,8742-8759,8761-8768,8799
+  s_a85f22d7dd4f55::t_f935e1f064eda0 8952
+  s_a85f22d7dd4f55::t_9fcf04e495a68a 9252-9256
+  s_a85f22d7dd4f55::t_35dc4f13fc5286 9272-9283
+  s_a85f22d7dd4f55::t_ed040b443c7fd6 9308-9323,9343-9346,9351
+  s_a85f22d7dd4f55::t_379e2190987884 9180,9186,9220,9234,9298,9300-9304
+  s_a85f22d7dd4f55::t_2cbab8e6b19628 9015-9018,9061-9066,9071,9082,9098,9104,9111,9125,9154-9155
+  s_a85f22d7dd4f55::t_9c8f86bd2b7579 8485-8486,8493-8496
+  s_a85f22d7dd4f55::t_7e0b5c2ccd5289 8958-8971
+apps/predbat/tests/test_car_planning_single_table.py
+  s_a85f22d7dd4f55::t_86be038207fc53 978-979,1091
+  s_a85f22d7dd4f55::t_de876ae0fd1e4b 1049,1053-1054
+  s_a85f22d7dd4f55::t_b4ff28e3232d16 44,783-787,789,792,798-799,816,829,833,841,846,931,942-977,980-1047,1050,1055-1081,1083-1090,1092-1099,1101-1125,1127-1144,1147-1166,1168-1174
+  s_a85f22d7dd4f55::t_a76d80bb0d8e8f 1082,1100,1126,1167
+  s_a85f22d7dd4f55::t_b18d43d660de51 1145-1146
+  s_a85f22d7dd4f55::t_bd00cba5c79848 1556-1559
+  s_a85f22d7dd4f55::t_1bd8af90eb0744 1048,1051-1052
+  s_a85f22d7dd4f55::t_43e1accd908429 1175-1176
+apps/predbat/car_charging_view.py
+  s_a85f22d7dd4f55::t_33e12adb3555c6 963-966,1007
+  s_a85f22d7dd4f55::t_ece9f91f329350 919-922,990-992
+apps/predbat/tests/test_car_planning_applied_view.py
+  s_a85f22d7dd4f55::t_e60500b29fd4f5 260-262,265-273
+  s_a85f22d7dd4f55::t_ec3feb9162fffd 223-224,230-231,629-630,633-636,714,747
+  s_a85f22d7dd4f55::t_a6eadcf8e5ce63 263-264
+apps/predbat/tests/test_plan_table_clarity.py
+  s_a85f22d7dd4f55::t_812391ae41a929 109-110,114-115,177
+apps/predbat/tests/test_plan_staleness_js.py
+  s_a85f22d7dd4f55::t_ca8fa734343972 49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d40709d8359ee2f00884382dba382b2abb1c3ad0",
+  "prompts": {},
+  "sessions": {
+    "s_a85f22d7dd4f55": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e1bcfac48ffeSJzwejyRREDU1w",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
