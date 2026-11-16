@@ -1,0 +1,19 @@
+coverage/cases/random_results.json
+  s_659b8700697b33::t_69a854de1c98f0 5,19-22,38-41,60,74-79,87-89,91,95-98,114-117,125-131,133-136,155,163-166,168-169,172-174,182-185,188,190-193,201-207,209-212,231,239-245,248-250,258-264,268-269,277-283,285-288,296-302,304-307,325-326,343-345,353-356,361-364,380-383
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "93bb2268b2074b945d3ef4ac3ea2aed4188ae4b7",
+  "prompts": {},
+  "sessions": {
+    "s_659b8700697b33": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e1e4b93d2ffeDa8cYCdtnC6d6W",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
