@@ -1,0 +1,23 @@
+apps/predbat/web_helper.py
+  s_6545aa4a3074d3::t_63605b6d9e19dd 8662,8665,8681,8684,9130-9136,9189-9192,9201,9206,9210,9213-9214,9217,9220-9226
+.cspell/custom-dictionary-workspace.txt
+  s_6545aa4a3074d3::t_5ecccae9f1f894 486
+apps/predbat/tests/test_car_planning_single_table.py
+  s_6545aa4a3074d3::t_5ea29a725bf765 1591-1624,1628
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "99134db9860da10a509507fb011840d4ee8f6c4f",
+  "prompts": {},
+  "sessions": {
+    "s_6545aa4a3074d3": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e3dae909affetFfgl6XPsHrOKL",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
