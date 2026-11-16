@@ -1,0 +1,27 @@
+apps/predbat/tests/test_plan_compact_strategy.py
+  s_6545aa4a3074d3::t_6b720fbdbd05ae 1-63
+apps/predbat/tests/test_plan_table_clarity.py
+  s_6545aa4a3074d3::t_2e49032f11a74a 172-180
+  s_6545aa4a3074d3::t_db8a5e95d09ad9 169-170
+apps/predbat/web_helper.py
+  s_6545aa4a3074d3::t_1fcb8c9c2d4007 7339,7568
+  s_6545aa4a3074d3::t_7412eee93d3663 7216-7280,7315,7317,7335-7336,7388,7390,7433-7434,7518,7576
+  s_6545aa4a3074d3::t_31ae5c10645501 7338
+  s_6545aa4a3074d3::t_7d4fe724a21c8a 7431-7432
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c421c175e9edebcccc0c71cece9a625589c9ed58",
+  "prompts": {},
+  "sessions": {
+    "s_6545aa4a3074d3": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e3dae909affetFfgl6XPsHrOKL",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
