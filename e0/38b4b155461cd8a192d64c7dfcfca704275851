@@ -1,0 +1,19 @@
+apps/predbat/tests/test_web_pv_calibration_chart.py
+  s_6545aa4a3074d3::t_c9c5669f8bf6ed 89,94,169
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e038b4b155461cd8a192d64c7dfcfca704275851",
+  "prompts": {},
+  "sessions": {
+    "s_6545aa4a3074d3": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e3dae909affetFfgl6XPsHrOKL",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
