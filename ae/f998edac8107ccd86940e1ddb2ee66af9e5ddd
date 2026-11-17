@@ -1,0 +1,21 @@
+apps/predbat/tests/test_plan_execute_split.py
+  s_6545aa4a3074d3::t_da0ffea327aa60 871-878
+apps/predbat/predbat.py
+  s_6545aa4a3074d3::t_b3f1c43d24b654 1512-1517
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "aef998edac8107ccd86940e1ddb2ee66af9e5ddd",
+  "prompts": {},
+  "sessions": {
+    "s_6545aa4a3074d3": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e3dae909affetFfgl6XPsHrOKL",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
