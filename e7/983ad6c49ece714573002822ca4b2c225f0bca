@@ -1,0 +1,32 @@
+apps/predbat/car_charging_view.py
+  s_860cfb0a718dc2::t_5dc4f790ca152c 565
+  s_860cfb0a718dc2::t_d9e24525c7a353 58
+apps/predbat/tests/test_car_planning_preview_integration.py
+  s_860cfb0a718dc2::t_16266292ad806d 135,149
+  s_860cfb0a718dc2::t_2351a441589e0f 139-140
+  s_860cfb0a718dc2::t_4c28f8a598379a 117-126,136-138,141-148,150-165,167-169,173-178
+  s_860cfb0a718dc2::t_04fb7b6b7db117 127,129-130,133-134
+  s_860cfb0a718dc2::t_c85760a4be0c23 128,131-132,166
+apps/predbat/tests/test_car_planning_single_table.py
+  s_860cfb0a718dc2::t_d1c8fd3a97bde1 1618-1619,1627,1641
+  s_860cfb0a718dc2::t_a80b9bc3022f45 217-226,1601-1617,1620-1626,1628-1640,1642-1645,1684,1695
+apps/predbat/web_helper.py
+  s_860cfb0a718dc2::t_5915d5a5db1f20 9083,9111,9162,9224,9233,9239-9247,9251
+  s_860cfb0a718dc2::t_234ee1394e9b17 8852,8875,8883,8889,8903,8969,8978,9190,9288
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e7983ad6c49ece714573002822ca4b2c225f0bca",
+  "prompts": {},
+  "sessions": {
+    "s_860cfb0a718dc2": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e04612368ffecPJnA3blvrFA6Q",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
