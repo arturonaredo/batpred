@@ -94,6 +94,7 @@ calcsize
 calib
 callees
 Cantarell
+carga
 cbat
 CDLL
 cdn
@@ -120,6 +121,7 @@ cmax
 cmin
 cmpl
 cobat
+Coche
 codepoint
 codepoints
 Codespaces
@@ -147,6 +149,7 @@ creds
 crosscharge
 ctrdis
 ctypes
+curva
 customauthorizer
 customisation
 Customise
@@ -184,6 +187,8 @@ derate
 derated
 derating
 derecha
+descarga
+desconectado
 describedby
 dess
 desync
@@ -278,6 +283,7 @@ estimaciones
 estimado
 estimados
 está
+esté
 etime
 ETIMEDOUT
 etiquetada
@@ -295,6 +301,7 @@ executemany
 exog
 explicación
 expmsg
+exportación
 exportlimit
 exportvalue
 facecolor
@@ -332,6 +339,7 @@ fronius
 frozenlist
 funcs
 futurerate
+física
 físico
 gaierror
 gcoan
@@ -416,8 +424,10 @@ iflux
 importación
 importlimit
 importtime
+incompleta
 inday
 Indevolt
+indica
 indra
 inicio
 inteless
@@ -682,6 +692,7 @@ preseeded
 previsión
 prevista
 previsto
+previstos
 prevs
 procps
 propcache
@@ -852,6 +863,7 @@ surrogatepass
 suspendedev
 suspendedevse
 sustituido
+sustituyen
 synkctl
 syscmd
 sysdn
