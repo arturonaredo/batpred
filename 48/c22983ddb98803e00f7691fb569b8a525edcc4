@@ -1,0 +1,19 @@
+apps/predbat/tests/test_load_forecast_history.py
+  s_2b583a8b9e44b7::t_82c0d272f7d50b 785
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "48c22983ddb98803e00f7691fb569b8a525edcc4",
+  "prompts": {},
+  "sessions": {
+    "s_2b583a8b9e44b7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e908088b1ffenvwTsX4CusPEAS",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
