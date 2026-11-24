@@ -1,0 +1,27 @@
+apps/predbat/config.py
+  s_2b583a8b9e44b7::t_3637da34cb8409 100-117
+apps/predbat/evening_load_forecast.py
+  s_2b583a8b9e44b7::t_21706deda63fe1 1-93
+apps/predbat/fetch.py
+  s_2b583a8b9e44b7::t_af419d34d91919 3736-3739
+apps/predbat/plan.py
+  s_2b583a8b9e44b7::t_3c1686bbfb7ef5 65,2354-2388
+apps/predbat/tests/test_load_forecast_history.py
+  s_2b583a8b9e44b7::t_cd15c4e57a117a 729-944
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "295db5ae3cf1ca07f51a5bd6bedd6e40b5c7012f",
+  "prompts": {},
+  "sessions": {
+    "s_2b583a8b9e44b7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e908088b1ffenvwTsX4CusPEAS",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
