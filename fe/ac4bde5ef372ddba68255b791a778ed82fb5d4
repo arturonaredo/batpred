@@ -1,0 +1,39 @@
+.claude/skills/gitnexus-impact-analysis/SKILL.md
+  s_2b583a8b9e44b7::t_c458556a898d5f 41,47,60,109,128,151
+  s_2b583a8b9e44b7::t_bf5e898c7f4b89 1-40,42-46,48-59,61-108,110-127,129-150,152-167
+CLAUDE.md
+  s_2b583a8b9e44b7::t_0a245bb6aedccb 165,169-173,178-179,181,196-201
+.cspell/custom-dictionary-workspace.txt
+  s_2b583a8b9e44b7::t_c458556a898d5f 88,137
+.claude/skills/gitnexus-guide/SKILL.md
+  s_2b583a8b9e44b7::t_bf5e898c7f4b89 1-138
+AGENTS.md
+  s_2b583a8b9e44b7::t_0a245bb6aedccb 147,149,153-157,162-163,165,180-185
+.claude/skills/gitnexus-exploring/SKILL.md
+  s_2b583a8b9e44b7::t_bf5e898c7f4b89 1-29,31-41,43-65,67-73,75-85,87-100
+  s_2b583a8b9e44b7::t_c458556a898d5f 30,42,66,74,86
+.claude/skills/gitnexus-cli/SKILL.md
+  s_2b583a8b9e44b7::t_bf5e898c7f4b89 1-110
+.claude/skills/gitnexus-debugging/SKILL.md
+  s_2b583a8b9e44b7::t_c458556a898d5f 36,48,75,83,101,112
+  s_2b583a8b9e44b7::t_bf5e898c7f4b89 1-35,37-47,49-74,76-82,84-100,102-111,113-131
+.claude/skills/gitnexus-refactoring/SKILL.md
+  s_2b583a8b9e44b7::t_bf5e898c7f4b89 1-39,41-53,55-65,67-77,79-92,94-101,103-109,111-143,145-164
+  s_2b583a8b9e44b7::t_c458556a898d5f 40,54,66,78,93,102,110,144
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "feac4bde5ef372ddba68255b791a778ed82fb5d4",
+  "prompts": {},
+  "sessions": {
+    "s_2b583a8b9e44b7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e908088b1ffenvwTsX4CusPEAS",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
