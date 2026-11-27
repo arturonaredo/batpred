@@ -1,0 +1,21 @@
+coverage/cases/random_results.json
+  s_2b583a8b9e44b7::t_09dd8eeb9f7b18 5,11-17,19-22,30-36,38-41,49-51,57-60,68-72,74-79,88-89,91,95-98,106-112,114-117,125-131,134-136,155,163-166,168-169,172-174,182-185,188,190-193,201-207,209-212,231,239-245,248-250,258-264,268-269,277-283,285-288,296-302,304-307,315,318,325-326,334-337,340,343-345,353-356,359,361-364,372-378,380-383
+.cspell/custom-dictionary-workspace.txt
+  s_2b583a8b9e44b7::t_34e902a4a773c5 243
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "28dae9f2b333a627e4c3dd24399b27e7b5973db1",
+  "prompts": {},
+  "sessions": {
+    "s_2b583a8b9e44b7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e908088b1ffenvwTsX4CusPEAS",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
