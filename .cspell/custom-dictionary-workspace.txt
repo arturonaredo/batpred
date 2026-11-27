@@ -239,8 +239,8 @@ edfenergy
 edfgb
 edgecolor
 efgh
-ejecución
 EINVAL
+ejecución
 elif
 elinter
 eload
