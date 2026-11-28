@@ -1250,7 +1250,7 @@ def test_fetch_snapshots_are_taken_in_the_right_order(my_predbat):
     saving_minutes = find("self.rate_import_saving_minutes = {minute for minute, tag", "the rate_import_saving_minutes snapshot")
     basic = find("import_rates, self.rate_import_pre_saving = self.apply_rate_overrides(", "the import overrides")
 
-    export_pre_saving = find("self.rate_export_pre_saving = self.rate_export_base.copy()", "the rate_export_pre_saving snapshot")
+    export_pre_saving = find("self.rate_export_pre_saving = export_rates.copy()", "the rate_export_pre_saving snapshot")
     export_min_base = find("self.rate_export_min_base = self.rate_minmax(self.rate_export_base)[0]", "the rate_export_min_base build")
     export_saving_slot = find("self.load_saving_slot(self.octopus_saving_slots, export_rates", "load_saving_slot() for export")
     export_axle_slot = find("load_axle_slot(self, self.axle_sessions, export_rates", "load_axle_slot() for export")
@@ -1566,6 +1566,45 @@ def test_compare_override_reaches_kept_pre_saving_snapshot(my_predbat):
     return failed
 
 
+def test_compare_fetch_rates_accepts_packed_live_rates(my_predbat):
+    """Compare must make mutable tables from the packed read-only rates held by a live fetch cycle."""
+    print("**** test_compare_fetch_rates_accepts_packed_live_rates ****")
+    failed = False
+
+    from compare import Compare
+    from utils import PackedRates
+
+    my_predbat.minutes_now = 0
+    my_predbat.forecast_minutes = 24 * 60
+    my_predbat.alert_active_keep = {}
+    my_predbat.manual_soc_keep = {}
+    my_predbat.num_cars = 0
+    import_base = PackedRates.pack({minute: 10.0 for minute in range(0, 48 * 60)})
+    export_base = PackedRates.pack({minute: 5.0 for minute in range(0, 48 * 60)})
+    compare = Compare(my_predbat)
+
+    try:
+        compare.fetch_rates({"id": "live", "name": "live"}, import_base, export_base)
+    except Exception as error:  # pragma: no cover - reported as an assertion below
+        print("ERROR: compare.fetch_rates() could not replicate packed live rates: {}".format(error))
+        failed = True
+    else:
+        for direction, original, observed in (
+            ("import", import_base, my_predbat.rate_import),
+            ("export", export_base, my_predbat.rate_export),
+        ):
+            if not isinstance(observed, dict) or -1440 not in observed or 4319 not in observed:
+                print("ERROR: compare.fetch_rates() did not replicate the packed {} rate table".format(direction))
+                failed = True
+            if len(original) != 48 * 60 or -1440 in original or 4319 in original:
+                print("ERROR: compare.fetch_rates() mutated the caller's packed {} rates".format(direction))
+                failed = True
+
+    if not failed:
+        print("PASS")
+    return failed
+
+
 _SNAPSHOT_FIELDS = (
     "minutes_now",
     "forecast_minutes",
@@ -1724,6 +1763,7 @@ def run_set_rate_thresholds_tests(my_predbat):
         failed |= test_compare_reused_live_rates_keep_saving_minutes(my_predbat)
         failed |= test_compare_override_reaches_kept_pre_saving_snapshot(my_predbat)
         failed |= test_compare_rate_min_forward_ignores_live_sessions(my_predbat)
+        failed |= test_compare_fetch_rates_accepts_packed_live_rates(my_predbat)
         failed |= test_automatic_export_candidates_include_the_cheapest_rate(my_predbat)
         return failed
     finally:
