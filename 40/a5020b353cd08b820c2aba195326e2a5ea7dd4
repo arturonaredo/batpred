@@ -1,0 +1,148 @@
+apps/predbat/prediction.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 39,303-314
+  s_edd779f97c5d28::t_2dd7b02acd6948 315
+apps/predbat/sigenergy.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 90,259-260,263-270,487,495,500-501,514-518,554-555,558-563,575,641-643,647-648,665-672,676-739,865-869,1329-1330,2682-2686,2689,3015-3016,3034-3068,4059-4063
+  s_edd779f97c5d28::t_0ef2e8f32e7028 673-675
+apps/predbat/tests/test_control_monitor.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 715-771,802-803
+apps/predbat/tests/test_db_manager.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 94,129-154
+  s_edd779f97c5d28::t_1736e853a74964 155-156
+apps/predbat/tests/test_octopus_url_cache.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 1-404
+apps/predbat/gecloud.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 77-79,501-510,784-787,918-928,2903,2907,3196-3198,3204-3208,3213-3219,3222-3224
+apps/predbat/tests/test_octopus_free.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 17,142,178,191,207,239
+apps/predbat/predbat.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 39,94,2394-2395,2403-2405,2407-2408,2418,2685-2687
+apps/predbat/fetch.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 39,1786-1787,1826-1828,1831-1833,1876-1877,1919-1924,1929-1931,1941-1942,1965-1966,1987-1988,1996-1997,3268-3278,3904,3906,3909-3912,4147,4149,4152-4153,4155-4156
+apps/predbat/db_engine.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 40-42
+apps/predbat/agent_tools.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 25,1133-1134
+apps/predbat/utils.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 24,291-421,959-1005,1008-1010,1018-1019,1025,1033-1043
+  s_edd779f97c5d28::t_4d0fab5ddeb60e 1044-1045
+apps/predbat/chat.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 1597-1598
+apps/predbat/tests/test_debug_yaml_series_writer.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 1-240
+docs/inverter-setup.md
+  s_edd779f97c5d28::t_4aabb7f5c70466 1809,1818-1826,1898-1899,1901
+tools/debug-journal.md
+  s_edd779f97c5d28::t_4aabb7f5c70466 7,253,368,404,406,411-413,416,454,463,492-493,497,553-554,561-562,607,613,620-621,765,771,786,798,845,858-859,929-930,934-935,945-946,987
+apps/predbat/tests/test_packed_rates.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 1-364
+apps/predbat/tests/test_debug_yaml_scope.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 14,148-150,152-153
+coverage/memory_benchmark
+  s_edd779f97c5d28::t_4aabb7f5c70466 69-72,75,80
+apps/predbat/tests/test_web_lazy_pages.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 1-225
+apps/predbat/userinterface.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 22,281-284,306-518,523-536,540-542
+apps/predbat/control_monitor.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 139,263-264,287-303,360
+apps/predbat/tests/test_dashboard_device_class.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 11-13,17-61,93,102-164
+  s_edd779f97c5d28::t_115e4678651b94 165-166
+apps/predbat/download.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 421-422
+boards/predbat-memory/README.md
+  s_edd779f97c5d28::t_4aabb7f5c70466 41-43
+apps/predbat/tests/test_ge_cloud.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 19,88-89,344-349,351,4831-5005,5050-5105
+  s_edd779f97c5d28::t_b40c2b4771aa17 5106-5107
+apps/predbat/tests/test_find_battery_size.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 194-259,488-577,2329
+  s_edd779f97c5d28::t_caba307f32c771 2330-2332
+apps/predbat/tests/test_validate_config.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 33-36,594-596,616-624,655-673,677-689,698-755
+  s_edd779f97c5d28::t_a55e117c6826bc 756-757
+boards/predbat-memory/test_measure.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 9,182-202,206-229,250-326,351-367
+  s_edd779f97c5d28::t_22a202dea16da8 368
+apps/predbat/inverter.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 1147-1149,1156-1158,1236-1237,1346-1348,1439-1450
+apps/predbat/compare.py
+  s_edd779f97c5d28::t_303a181c5f3cf1 20,204-212
+  s_edd779f97c5d28::t_4aabb7f5c70466 21,331-333,352-353,380-381,384-391,393-394,396-397,401-427
+  s_edd779f97c5d28::t_299b75cf4e0625 428
+apps/predbat/tests/test_battery_rate_grid_scan.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 19,476-516
+apps/predbat/battery_curve.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 384-387,446-447,459,467-471,508-517
+boards/predbat-memory/board.toml
+  s_edd779f97c5d28::t_4aabb7f5c70466 9-10,18,23,51-60,68-74,78-79,112,130-147,166-183,223-226,230-234,239,242-248,251-273,280-286,296-300,303
+apps/predbat/tests/test_sigenergy.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 1099-1262,1652-1861,1880-1922,2019,2035,6898-6903,6921-6929,6931-6932
+  s_edd779f97c5d28::t_4955133035b149 1862-1879,6930
+apps/predbat/tests/test_prediction_release_caches.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 1-194
+docs/components.md
+  s_edd779f97c5d28::t_4aabb7f5c70466 543,584-586,1647,1654-1655
+docs/compare.md
+  s_edd779f97c5d28::t_4aabb7f5c70466 149-153
+apps/predbat/debug_history.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 287-288
+docs/apps-yaml.md
+  s_edd779f97c5d28::t_4aabb7f5c70466 787,2908-2913,3041
+docs/superpowers/specs/2026-11-26-memory-benchmark-design.md
+  s_edd779f97c5d28::t_4aabb7f5c70466 130-132
+.cspell/custom-dictionary-workspace.txt
+  s_edd779f97c5d28::t_4aabb7f5c70466 342,571,929-932
+apps/predbat/plan.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 2938-2942,6375
+apps/predbat/tests/test_set_rate_thresholds.py
+  s_edd779f97c5d28::t_06bb49999e8dd6 1569-1607,1766
+  s_edd779f97c5d28::t_4aabb7f5c70466 1253
+boards/predbat-memory/measure.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 33
+apps/predbat/octopus.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 16,83-259,3701,3703-3713,3733,3757,3902-3903,3923,3936,3945-3946
+apps/predbat/config.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 3001
+apps/predbat/chat_tools.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 717
+  s_edd779f97c5d28::t_73f980cbd972df 718
+apps/predbat/ha.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 128,137-139,141-143,145-146,166,200-202,212,215-229,263,292
+apps/predbat/tests/test_hahistory.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 11,1298-1415,1426
+coverage/memory_benchmark_tools/test_wrapper.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 82-106
+docs/energy-rates.md
+  s_edd779f97c5d28::t_4aabb7f5c70466 732-733
+apps/predbat/components.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 758-759
+apps/predbat/web.py
+  s_edd779f97c5d28::t_8611cbce9fe49f 2999,3002
+  s_edd779f97c5d28::t_4aabb7f5c70466 45-65,87,125-202,595-596,896-898,1370,1714,1717,1866,1948,1964,2015,2915,3049,3102,3452-3453,4067,4454-4455,4459,4462,4906,5222,5265,5749,5977-5983,6212,6469-6470,6530,6835,6889-6890,7136-7137,7231-7233,7368-7369
+  s_edd779f97c5d28::t_c64466c0c996c5 43-44
+apps/predbat/tests/test_compare.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 34,40-42,59-60,1249-1340
+  s_edd779f97c5d28::t_6d467157d1b576 1341
+apps/predbat/prediction_kernel.py
+  s_edd779f97c5d28::t_4aabb7f5c70466 521-529
+apps/predbat/unit_test.py
+  s_edd779f97c5d28::t_281513b16b8058 35,41,216,299,377,443,726,895,1039,1055,1059,1127
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "40a5020b353cd08b820c2aba195326e2a5ea7dd4",
+  "prompts": {},
+  "sessions": {
+    "s_edd779f97c5d28": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_de5a26a89ffehXgCge9BxdHCu6",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
