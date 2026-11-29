@@ -1,0 +1,29 @@
+apps/predbat/config.py
+  s_2b583a8b9e44b7::t_1a17a8adf9b142 2959
+apps/predbat/car_charging_plan.py
+  s_2b583a8b9e44b7::t_5365406b799175 450-451,1006-1007,1764-1765
+apps/predbat/tests/test_car_planning_recurring.py
+  s_2b583a8b9e44b7::t_90a37c13abc4dd 277-280,282
+  s_2b583a8b9e44b7::t_a1b78156744452 265-276,281,283-285,1522
+  s_2b583a8b9e44b7::t_36911c5e4f37bd 244-264,1521
+apps/predbat/car_charging_recurring.py
+  s_2b583a8b9e44b7::t_1a17a8adf9b142 508,524,526
+  s_2b583a8b9e44b7::t_5365406b799175 222,501-507,509,513-514,518-523,525,558-559
+  s_2b583a8b9e44b7::t_90a37c13abc4dd 510-512,515-517
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "11876cd02bbdb4619da2eb328e96cc213b479c9a",
+  "prompts": {},
+  "sessions": {
+    "s_2b583a8b9e44b7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e908088b1ffenvwTsX4CusPEAS",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
