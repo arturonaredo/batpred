@@ -1811,6 +1811,22 @@ def test_household_rejected_candidate_reports_conflict_when_native_replay_fails(
     assert base.car_charging_report["household_native_handoff"] == "blocked"
 
 
+def test_household_handoff_failure_retains_original_planner_reason(base):
+    """The final handoff error must not overwrite why EV planning was rejected."""
+    from car_charging_execute import _withdraw_for_household
+
+    _household_template_fixture(base)
+    base.car_charging_report = {"domestic_only": True, "execution_reason": "power_readiness_native_replay_failed", "joint_candidate_rejection": {"execution_blockers": ["immediate_start_not_validated"]}}
+    with patch("car_charging_plan._observation_clock", return_value=base.now_utc):
+        result = _withdraw_for_household(base, "connection_not_confirmed")
+    assert result[0] == "Household conflict"
+    report = base.car_charging_report
+    assert report["execution_reason"] == "native_baseline_unavailable"
+    assert report["ev_withdrawal_reason"] == "connection_not_confirmed"
+    assert report["prior_plan_reason"] == "power_readiness_native_replay_failed"
+    assert report["joint_candidate_rejection"] == {"execution_blockers": ["immediate_start_not_validated"]}
+
+
 def test_household_prior_temporary_authority_is_cancelled_before_native_handoff(base):
     """Only a genuine earlier receipt gets checked target-zero cancellation before native execution."""
     from car_charging_execute import execute_car_charging_plan
@@ -2202,6 +2218,7 @@ def run_car_planning_grid_support_tests(base):
     test_household_direct_demand_counterfactual_can_fail_cap_without_blocking_candidate(base)
     test_household_failed_economic_gate_resumes_paired_safe_native_plan(base)
     test_household_rejected_candidate_reports_conflict_when_native_replay_fails(base)
+    test_household_handoff_failure_retains_original_planner_reason(base)
     test_household_prior_temporary_authority_is_cancelled_before_native_handoff(base)
     test_household_fallback_validates_48h_and_displays_only_24h(base)
     test_household_fallback_plans_cheaper_than_demand_without_ev_evidence(base)

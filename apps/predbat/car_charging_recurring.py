@@ -130,7 +130,7 @@ def _home_history_continuous(base, entity, since, transition, now):
         base.car_charging_home_history_check = {"key": key, "at": now, "continuous": continuous}
 
 
-def _connection_history_status(base, entity, since, transition, current_state, current_updated, allowed, now):
+def _connection_history_status(base, entity, since, transition, current_state, current_updated, allowed, now, *, allow_inactive_reconnect=False):
     """Classify a cold-cache connection gap only from complete, ordered Recorder evidence."""
     from car_charging_plan import _parse_entity_timestamp
     from car_charging_observation import valid_connection_state
@@ -143,6 +143,7 @@ def _connection_history_status(base, entity, since, transition, current_state, c
         previous_updated = None
         anchor_state = None
         disconnected = False
+        telemetry_gap = False
         latest = None
         for item in history[0]:
             if not isinstance(item, dict) or item.get("entity_id") != entity or not isinstance(item.get("state"), str):
@@ -155,18 +156,22 @@ def _connection_history_status(base, entity, since, transition, current_state, c
             if changed <= since:
                 anchor_state = state
             elif not valid_connection_state(state):
-                return "invalid"
+                if not allow_inactive_reconnect or state.lower() not in ("unknown", "unavailable"):
+                    return "invalid"
+                telemetry_gap = True
             elif state not in allowed:
                 disconnected = True
             previous_changed, previous_updated = changed, updated
             latest = (state, changed, updated)
         if anchor_state is None or not valid_connection_state(anchor_state):
             return "invalid"
-        if anchor_state not in allowed:
-            disconnected = True
         if latest[:2] != (current_state, transition) or latest[2] < current_updated:
             return "invalid"
-        return "disconnected" if disconnected else "continuous"
+        # Missing data never proves either continuity or a physical unplug.
+        # Recovery requires a separate observed disconnect *after* the old anchor.
+        if telemetry_gap:
+            return "reconnected_after_gap" if disconnected else "invalid"
+        return "disconnected" if disconnected or anchor_state not in allowed else "continuous"
     except Exception:
         return "invalid"
 
@@ -321,6 +326,7 @@ def _resolve(base, settings, now):
     transition = anchor.get("value_last_changed", anchor["last_changed"])
     new_home = home is not None and not acknowledged and session is not None and transition > _parse_entity_timestamp(session["home_transition"], "home_transition")
     new_connection = False
+    reconnected_after_gap = False
     if session is not None:
         if total < session["last_energy"]:
             record["invalid"] = "recurring_meter_contradiction"
@@ -361,11 +367,22 @@ def _resolve(base, settings, now):
                             return unavailable("connection_not_confirmed", end_session=False)
                     except Exception:
                         return unavailable("connection_not_confirmed", end_session=False)
-                evidence = _connection_history_status(base, settings["connection_entity"], checked, connection["value_last_changed"], connection["state"], connection["last_updated"], allowed, now)
+                evidence = _connection_history_status(
+                    base,
+                    settings["connection_entity"],
+                    checked,
+                    connection["value_last_changed"],
+                    connection["state"],
+                    connection["last_updated"],
+                    allowed,
+                    now,
+                    allow_inactive_reconnect=not record["active"] and total == session["last_energy"] and relay["state"] == "off" and power_kw <= measurements["idle_power_kw"],
+                )
                 if evidence == "continuous" and not cache_disconnected:
                     new_connection = False
-                elif evidence == "disconnected":
+                elif evidence in ("disconnected", "reconnected_after_gap"):
                     new_connection = True
+                    reconnected_after_gap = evidence == "reconnected_after_gap"
                 else:
                     return unavailable("connection_not_confirmed", end_session=False)
             else:
@@ -401,6 +418,8 @@ def _resolve(base, settings, now):
                 return unavailable("recurring_arrival_soc_pending", end_session=False)
             if measured_at < connected_at and (relay["last_changed"] > min(connected_at, connection["value_last_changed"]) or (now - connection["value_last_changed"]).total_seconds() <= measurements["soc_recent_seconds"]):
                 return unavailable("recurring_arrival_soc_pending", end_session=False)
+        if reconnected_after_gap:
+            record["previous_inactive_session"] = deepcopy(session)
         stamp = now.isoformat()
         session = {
             "identity": hashlib.sha256((policy + stamp).encode()).hexdigest(),

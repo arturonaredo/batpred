@@ -472,6 +472,53 @@ def test_recurring_cold_connection_cache_fails_closed_without_complete_history(b
         assert restored.records[("car_charging", "recurring_session")]["session"] == before, fault
 
 
+def test_inactive_recurring_session_recovers_after_proven_unplug_and_telemetry_gap(base):
+    """A real reconnect can replace only an inactive, unchanged meter baseline."""
+    for inactive, disconnected, extra_energy, expected in (
+        (True, True, 0, "ready"),
+        (False, True, 0, "blocked"),
+        (True, False, 0, "blocked"),
+        (True, True, 0.2, "blocked"),
+    ):
+        _, store = recurring_inputs(base)
+        settings = car_settings(base)
+        settings["connection_entity_states"] = ["8"]
+        entity = settings["connection_entity"]
+        checked = base.now_utc - timedelta(minutes=10)
+        _set_entity(base, entity, "8", last_changed=checked, last_updated=checked, attributes={"retrievalstatus": "VALID"})
+        first = resolve_recurring_session(base, now=base.now_utc)
+        assert first["status"] == "ready", first
+        key = ("car_charging", "recurring_session")
+        store.records[key]["active"] = not inactive
+        before = deepcopy(store.records[key]["session"])
+        now = base.now_utc + timedelta(minutes=40)
+        transition = now - timedelta(seconds=1)
+        _set_entity(base, entity, "8", last_changed=transition, last_updated=transition, attributes={"retrievalstatus": "VALID"})
+        _set_entity(base, settings["soc_entity"], "0", last_changed=transition, last_updated=transition, attributes={"retrievalstatus": "VALID"})
+        if extra_energy:
+            _set_entity(base, settings["recurring_session"]["energy_entity"], str(before["last_energy"] + extra_energy), attributes={"unit_of_measurement": "kWh"})
+        observations = (
+            ("8", checked),
+            ("unavailable", checked + timedelta(minutes=2)),
+            ("3" if disconnected else "8", checked + timedelta(minutes=3)),
+            ("8", checked + timedelta(minutes=4)),
+            ("unavailable", transition - timedelta(seconds=1)),
+            ("8", transition),
+        )
+        rows = [{"entity_id": entity, "state": state, "last_changed": stamp.isoformat(), "last_updated": stamp.isoformat()} for state, stamp in observations]
+        with patch.object(base.ha_interface, "get_history_window", return_value=[rows], create=True):
+            result = resolve_recurring_session(base, now=now)
+        assert result["status"] == expected, (inactive, disconnected, extra_energy, result)
+        if expected == "ready":
+            assert result["identity"] != first["identity"]
+            assert store.records[key]["session"]["initial_kwh"] == 0
+            assert store.records[key]["session"]["meter_baseline"] == before["last_energy"]
+            assert store.records[key]["previous_inactive_session"] == before
+        else:
+            assert result["reason"] == "connection_not_confirmed"
+            assert store.records[key]["session"] == before
+
+
 def test_recurring_baseline_is_not_reset_by_cache_heartbeat(base):
     """The standing resolver must consume the same transition evidence as dated sessions."""
     recurring_inputs(base)
@@ -1434,6 +1481,7 @@ def run_car_planning_recurring_tests(base):
         test_recurring_observes_between_cycle_unplug_and_charging_states,
         test_recurring_cold_connection_cache_recovers_proven_recorder_continuity,
         test_recurring_cold_connection_cache_fails_closed_without_complete_history,
+        test_inactive_recurring_session_recovers_after_proven_unplug_and_telemetry_gap,
         test_recurring_baseline_is_not_reset_by_cache_heartbeat,
         test_recurring_meter_stall_ignores_attribute_freshness,
         test_recurring_changed_soc_anchor_persists_after_measurement_ages,

@@ -709,6 +709,7 @@ def _blocked(base, reason, attempted=False):
 
 def _withdraw_for_household(base, reason, attempted=False):
     """Withdraw EV authority, then require observed relay OFF before the sole native handback."""
+    ev_withdrawal_reason = reason
     settings = read_car_charging_config(base) or {}
     pending = getattr(base, "car_charging_pending", None)
     receipt = getattr(base, "car_charging_execution", None)
@@ -759,6 +760,10 @@ def _withdraw_for_household(base, reason, attempted=False):
                 reason = None
 
             if reason is not None:
+                report = dict(prior_report or {})
+                report["ev_withdrawal_reason"] = ev_withdrawal_reason
+                report["prior_plan_reason"] = report.get("prior_plan_reason") or report.get("execution_reason")
+                base.car_charging_report = report
                 _report(base, "safety_economics_conflict", False, reason, attempted)
                 base.car_charging_report.update(
                     household_executor="native",
