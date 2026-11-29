@@ -1,0 +1,252 @@
+apps/predbat/userinterface.py
+  s_2b583a8b9e44b7::t_45721e206f53f8 1115
+  s_2b583a8b9e44b7::t_1a0919273fbce3 1113-1114
+.claude/skills/gitnexus-cli/SKILL.md
+  s_2b583a8b9e44b7::t_291553907e948f 8,10,24-25,30-31,35-50,78,82-84,88-90,109
+.claude/skills/gitnexus-debugging/SKILL.md
+  s_2b583a8b9e44b7::t_abc6e9d6eb87a3 16-33,37,49,57,68,76,84,90-92,102,113-116,120,127,129-131
+.claude/skills/gitnexus-exploring/SKILL.md
+  s_2b583a8b9e44b7::t_29ffd3bd083c37 16-27,31,43,50,67,75,81-83,87-88,96,98-100
+.claude/skills/gitnexus-impact-analysis/SKILL.md
+  s_2b583a8b9e44b7::t_f7f30ee564dffd 17-44,48-49,51-52,56,61-62,66-68,87-103,107,112,126,129,136-148,152-155,163,165-167
+.claude/skills/gitnexus-refactoring/SKILL.md
+  s_2b583a8b9e44b7::t_889a6042eaaf3c 16-37,41,55,57,67,79,94,103,117-124,140,145-148,154,157,160,162-164
+AGENTS.md
+  s_2b583a8b9e44b7::t_1ac63bf441431e 147,149,153-157,162-163,165,180-185
+CLAUDE.md
+  s_2b583a8b9e44b7::t_95dcf9ab6afffa 170,174-178,183-184,186,201-206
+README.md
+  s_2b583a8b9e44b7::t_7809e995c39d15 3-6
+apps/predbat/battery_window.py
+  s_2b583a8b9e44b7::t_ee9366cc8e3950 1-97
+apps/predbat/car_charging_arrival.py
+  s_2b583a8b9e44b7::t_07ce006aa24073 1-224
+apps/predbat/car_charging_config.py
+  s_2b583a8b9e44b7::t_2dcdafee01c833 1-116
+apps/predbat/car_charging_execute.py
+  s_2b583a8b9e44b7::t_8b0903fbf273e1 1-1019
+apps/predbat/car_charging_household.py
+  s_2b583a8b9e44b7::t_ccdfce4ecd27ca 1-1340
+apps/predbat/car_charging_measurements.py
+  s_2b583a8b9e44b7::t_3bec3db5015396 1-17
+apps/predbat/car_charging_observation.py
+  s_2b583a8b9e44b7::t_b469c1d8130614 1-147
+apps/predbat/car_charging_plan.py
+  s_2b583a8b9e44b7::t_68c94bd913c261 1-2253
+apps/predbat/car_charging_policy.py
+  s_2b583a8b9e44b7::t_5702bc50849063 1-151
+apps/predbat/car_charging_publish.py
+  s_2b583a8b9e44b7::t_e997abe24e96ef 1-37
+apps/predbat/car_charging_recurring.py
+  s_2b583a8b9e44b7::t_917c87719abb3a 1-553
+apps/predbat/car_charging_replay.py
+  s_2b583a8b9e44b7::t_f5cd4ed5b7c46b 1-103
+apps/predbat/car_charging_solver.py
+  s_2b583a8b9e44b7::t_d9b9d558574986 1-722
+apps/predbat/car_charging_storage.py
+  s_2b583a8b9e44b7::t_a60fd7f273363f 1-42
+apps/predbat/car_charging_view.py
+  s_2b583a8b9e44b7::t_84e3d565767e0c 1-1165
+apps/predbat/compare.py
+  s_2b583a8b9e44b7::t_824adc6e59630b 20,205-213
+apps/predbat/config.py
+  s_2b583a8b9e44b7::t_8c282cb11f0903 100-117,1065-1072,2842,2904-2905,2939-2980
+apps/predbat/const.py
+  s_2b583a8b9e44b7::t_f11bcf117ed9d9 198-199
+apps/predbat/evening_load_forecast.py
+  s_2b583a8b9e44b7::t_5b7eec8f95adcd 1-93
+apps/predbat/execute.py
+  s_2b583a8b9e44b7::t_6de243ff8ba778 700-707
+apps/predbat/fetch.py
+  s_2b583a8b9e44b7::t_75392d8980c277 21-22,24,79,141-152,399-415,420,434-464,2178-2181,2579,2589-2592,2594-2595,2597-2598,2606-2615,2624-2628,2644-2645,2773,2776-2777,2912-2913,2917-2920,3850-3853,4773,4777-4780,4790-4806,4811,4813,4818-4820,4823,4826,4829,4831,4834,4871,4873-4874,4915,4917-4918,4925-4928,4931,4934-4935,4940,4943,4946,4951,4955,4957,4959,4962,4966,4972-4974,4984-4993,4996-4997,5001-5002,5006-5007,5012-5018,5058-5064,5068-5455,5461,5466-5472,5475-5477,5485-5526,5534-5556,5790
+apps/predbat/ha.py
+  s_2b583a8b9e44b7::t_bd3baf0a01dc5d 799,1073,1082-1087,1105-1120,1149,1154
+apps/predbat/inverter.py
+  s_2b583a8b9e44b7::t_7953549415599f 67-70,3443-3572,3580-3582,3589-3594,3702,3709-3712
+apps/predbat/inverter_service_control.py
+  s_2b583a8b9e44b7::t_5b7691f15e317e 1-297
+apps/predbat/output.py
+  s_2b583a8b9e44b7::t_10e1afb98cf1c2 290-296,321,399,1419,1940,1942,1946,2197,3605-3612,3625-3629,3631-3637
+apps/predbat/plan.py
+  s_2b583a8b9e44b7::t_6bacc9ecb15fa3 65,361-366,2510-2544,2896-2904,5885-5910,6215
+apps/predbat/power_readiness.py
+  s_2b583a8b9e44b7::t_17a141ff56c772 1-544
+apps/predbat/predbat.py
+  s_2b583a8b9e44b7::t_2cbbb1d8e7ca60 573-574,1554-1559,1831-1833,1958,1968-1979,2737-2739
+apps/predbat/predheat.py
+  s_2b583a8b9e44b7::t_0888a4b4a54546 22,37-50,136-228,257-258,283-285,300-301,739-746,852-872,926,940,981-1013
+apps/predbat/prediction.py
+  s_2b583a8b9e44b7::t_6ff4f24c718a81 21-22,73-131,168-169,243-244,288,661-664,742-755,911,976-978,1003-1005,1114-1116,1179-1180,1182,1184,1299,1315-1337,1351,1361-1377,1588-1609,1729
+apps/predbat/prediction_kernel.py
+  s_2b583a8b9e44b7::t_8aaedfa7b7cb9e 1037
+apps/predbat/sigenergy.py
+  s_2b583a8b9e44b7::t_7cacb2be80ccfa 673-675
+apps/predbat/storage.py
+  s_2b583a8b9e44b7::t_feffed362d95bb 369-379,560-563
+apps/predbat/tests/car_planning_fixtures.py
+  s_2b583a8b9e44b7::t_efdc9c3efb69f0 1-77
+apps/predbat/tests/test_car_executor_contract.py
+  s_2b583a8b9e44b7::t_8c4674afca00d7 1-105
+apps/predbat/tests/test_car_manual_soc_planning.py
+  s_2b583a8b9e44b7::t_21db2c14116aec 1-185
+apps/predbat/tests/test_car_planning_actual.py
+  s_2b583a8b9e44b7::t_fffd7d5fa70c8b 1-479
+apps/predbat/tests/test_car_planning_applied_view.py
+  s_2b583a8b9e44b7::t_510b2ba1bfbd85 1-898
+apps/predbat/tests/test_car_planning_apply.py
+  s_2b583a8b9e44b7::t_d858410a07f352 1-1168
+apps/predbat/tests/test_car_planning_arrival.py
+  s_2b583a8b9e44b7::t_a52da793d033b3 1-347
+apps/predbat/tests/test_car_planning_authority_matrix.py
+  s_2b583a8b9e44b7::t_7fb2320169a1e6 1-542
+apps/predbat/tests/test_car_planning_battery_windows.py
+  s_2b583a8b9e44b7::t_e225602548cc50 1-248
+apps/predbat/tests/test_car_planning_battery_windows_core.py
+  s_2b583a8b9e44b7::t_feb0cf1890765f 1-866
+apps/predbat/tests/test_car_planning_capabilities.py
+  s_2b583a8b9e44b7::t_e140f95751a4b7 1-397
+apps/predbat/tests/test_car_planning_combined.py
+  s_2b583a8b9e44b7::t_1a6d988064ed54 1-434
+apps/predbat/tests/test_car_planning_config.py
+  s_2b583a8b9e44b7::t_2203da1eed13d3 1-91
+apps/predbat/tests/test_car_planning_core.py
+  s_2b583a8b9e44b7::t_4ee6feab16367e 1-256
+apps/predbat/tests/test_car_planning_economic.py
+  s_2b583a8b9e44b7::t_378c249bf30663 1-616
+apps/predbat/tests/test_car_planning_entrypoints.py
+  s_2b583a8b9e44b7::t_cc37671b015996 1-390
+apps/predbat/tests/test_car_planning_grid_support.py
+  s_2b583a8b9e44b7::t_16a0bd0b7bc555 1-2231
+apps/predbat/tests/test_car_planning_history_bridge.py
+  s_2b583a8b9e44b7::t_58043c2609eece 1-137
+apps/predbat/tests/test_car_planning_limited.py
+  s_2b583a8b9e44b7::t_121d610c2d229b 1-95
+apps/predbat/tests/test_car_planning_measurements.py
+  s_2b583a8b9e44b7::t_4810b53c8d5102 1-142
+apps/predbat/tests/test_car_planning_migration.py
+  s_2b583a8b9e44b7::t_9d061c4fbe7c63 1-130
+apps/predbat/tests/test_car_planning_native.py
+  s_2b583a8b9e44b7::t_012bee71a62ba6 1-797
+apps/predbat/tests/test_car_planning_now.py
+  s_2b583a8b9e44b7::t_152bb41528d309 1-290
+apps/predbat/tests/test_car_planning_partial.py
+  s_2b583a8b9e44b7::t_2e79876ba2661f 1-179
+apps/predbat/tests/test_car_planning_partial_apply.py
+  s_2b583a8b9e44b7::t_4b5f532fc03b0e 1-106
+apps/predbat/tests/test_car_planning_power_matrix.py
+  s_2b583a8b9e44b7::t_76e0f36403ea08 1-436
+apps/predbat/tests/test_car_planning_preferences.py
+  s_2b583a8b9e44b7::t_e84b12eb5769c9 1-280
+apps/predbat/tests/test_car_planning_preview.py
+  s_2b583a8b9e44b7::t_b51dfc74e6494c 1-794
+apps/predbat/tests/test_car_planning_preview_integration.py
+  s_2b583a8b9e44b7::t_4616f3717a937a 1-185
+apps/predbat/tests/test_car_planning_priority.py
+  s_2b583a8b9e44b7::t_dc5f4bf287d941 1-156
+apps/predbat/tests/test_car_planning_publication.py
+  s_2b583a8b9e44b7::t_0806af6ad9da70 1-73
+apps/predbat/tests/test_car_planning_recurring.py
+  s_2b583a8b9e44b7::t_c2e686789ec4d1 1-1528
+apps/predbat/tests/test_car_planning_reference_display.py
+  s_2b583a8b9e44b7::t_fca73e9c49072b 1-85
+apps/predbat/tests/test_car_planning_session.py
+  s_2b583a8b9e44b7::t_00c267b792f6b8 1-218
+apps/predbat/tests/test_car_planning_single_table.py
+  s_2b583a8b9e44b7::t_f5e386709384f3 1-1775
+apps/predbat/tests/test_car_planning_storage.py
+  s_2b583a8b9e44b7::t_afc3532053612b 1-82
+apps/predbat/tests/test_car_planning_targets.py
+  s_2b583a8b9e44b7::t_59e94f6966d334 1-263
+apps/predbat/tests/test_car_planning_template.py
+  s_2b583a8b9e44b7::t_e0026b02e7f6db 1-506
+apps/predbat/tests/test_car_planning_vehicle_policy.py
+  s_2b583a8b9e44b7::t_17b30d9a3deb23 1-207
+apps/predbat/tests/test_cloud_modulation.py
+  s_2b583a8b9e44b7::t_a1f03b03f7a7a9 38,115-213
+apps/predbat/tests/test_core_update_notice.py
+  s_2b583a8b9e44b7::t_9f67d37686a46e 1-84
+apps/predbat/tests/test_deye_solarman_template.py
+  s_2b583a8b9e44b7::t_2450165fe46f05 1-183
+apps/predbat/tests/test_execute.py
+  s_2b583a8b9e44b7::t_ddc7194d273c6e 19-23,2217
+apps/predbat/tests/test_import_limit.py
+  s_2b583a8b9e44b7::t_e541018303aa44 1-366
+apps/predbat/tests/test_load_forecast_history.py
+  s_2b583a8b9e44b7::t_8d5b0a2f2f8316 729-941
+apps/predbat/tests/test_load_forecast_replaces.py
+  s_2b583a8b9e44b7::t_fbcb73e1b4462b 1-483
+apps/predbat/tests/test_plan_compact_strategy.py
+  s_2b583a8b9e44b7::t_7948dadff27d66 1-63
+apps/predbat/tests/test_plan_execute_split.py
+  s_2b583a8b9e44b7::t_e222a94e9e2fd2 871-878
+apps/predbat/tests/test_plan_export_column.py
+  s_2b583a8b9e44b7::t_5f6a009a8e4fbe 1-81
+apps/predbat/tests/test_plan_json_rate_adjust.py
+  s_2b583a8b9e44b7::t_ce4449171e8296 216-217,236-237
+apps/predbat/tests/test_plan_staleness_js.py
+  s_2b583a8b9e44b7::t_ac8097000f122d 49
+apps/predbat/tests/test_plan_table_clarity.py
+  s_2b583a8b9e44b7::t_7f5ad5accefcac 1-187
+apps/predbat/tests/test_power_readiness.py
+  s_2b583a8b9e44b7::t_598bb00335addc 1-1055
+apps/predbat/tests/test_predheat.py
+  s_2b583a8b9e44b7::t_81276d60dd2002 14,28-39,185,192-202,909-1028
+apps/predbat/tests/test_prediction_grid_support.py
+  s_2b583a8b9e44b7::t_2947fce80bdd43 1-199
+apps/predbat/tests/test_service_sequences.py
+  s_2b583a8b9e44b7::t_d948b64d73ef2e 1-300
+apps/predbat/tests/test_set_rate_thresholds.py
+  s_2b583a8b9e44b7::t_7c3fad6f698d2d 1569-1607,1766
+apps/predbat/tests/test_sigenergy.py
+  s_2b583a8b9e44b7::t_45c264c046b61a 1863-1880,7045
+apps/predbat/tests/test_solis_handover.py
+  s_2b583a8b9e44b7::t_c2801be07191d1 184
+apps/predbat/unit_test.py
+  s_2b583a8b9e44b7::t_ea6b93bf6f2fe6 17,27,55,67,81-116,166,291,630-681,739-776,790,831,955,1210
+apps/predbat/web.py
+  s_2b583a8b9e44b7::t_43b49ca150d6c9 2786,2795-2798,2865,2879,2917-2922,2944,3000-3002
+apps/predbat/web_helper.py
+  s_2b583a8b9e44b7::t_de1a8e7ed4d2f5 7181-7296,7307-7320,7326-7340,7352-7353,7377-7381,7387-7390,7406,7411,7431-7434,7447,7478-7493,7518,7556-7557,7568,7572-7577,7590,7639,7669-7670,7690,7699-7705,7735,8274,8276,8300-8303,8306,8456,8458-8461,8471,8474,8485-8486,8493-8496,8523-8524,8548-8553,8559-8561,8604-9457
+coverage/cases/random_results.json
+  s_2b583a8b9e44b7::t_8fdfd7662c26c6 5,11-17,19-22,30-36,38-41,49-51,57-60,68-72,74-79,88-89,91,95-98,106-112,114-117,125-131,134-136,155,163-166,168-169,172-174,182-185,188,190-193,201-207,209-212,231,239-245,248-250,258-264,268-269,277-283,285-288,296-302,304-307,315,318,325-326,334-337,340,343-345,353-356,359,361-364,372-378,380-383
+docs/apps-yaml.md
+  s_2b583a8b9e44b7::t_6f4591dc168841 2027-2056,2442-2443,2464-2487,2732-2781
+docs/car-battery-planning.md
+  s_2b583a8b9e44b7::t_4683b40f0b4db0 1-702
+docs/grid-import-limit.md
+  s_2b583a8b9e44b7::t_8f15bce01e0a26 1-108
+docs/inverter-setup.md
+  s_2b583a8b9e44b7::t_c48166a187c81a 46,2755-2817,3946,4027-4029,4091-4134,4149-4158,4180-4184,4341
+docs/predheat.md
+  s_2b583a8b9e44b7::t_1c07cd766bbac2 225-277,287-292,294,296-303,306-309,311-322
+mkdocs.yml
+  s_2b583a8b9e44b7::t_90a03eeb1b1591 18-19
+templates/deye_solarman.yaml
+  s_2b583a8b9e44b7::t_56bd85646cddee 1-239
+templates/example_chart_predheat.yaml_template
+  s_2b583a8b9e44b7::t_51489a901eb4ce 92-102
+templates/predheat.yaml
+  s_2b583a8b9e44b7::t_a1eee10d9c5238 83,87-102
+tools/debug-journal.md
+  s_2b583a8b9e44b7::t_e17f990e0eb522 11-34,75-80,799
+tools/migrate_car_planning.py
+  s_2b583a8b9e44b7::t_d79ffdf6ffbca7 1-142
+tools/test_car_charging_executor.py
+  s_2b583a8b9e44b7::t_57091b8e110b99 1-259
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "94306e506963221539c6e3fb7bcef7fa1b709d4d",
+  "prompts": {},
+  "sessions": {
+    "s_2b583a8b9e44b7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e908088b1ffenvwTsX4CusPEAS",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
