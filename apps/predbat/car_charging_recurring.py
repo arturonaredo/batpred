@@ -219,7 +219,7 @@ def _acknowledged_recurring_stop(base, settings, record, home, connection, now):
 def _resolve(base, settings, now):
     """Resolve cached observations, reconciling cold home continuity against Recorder if needed."""
     from ha import run_async
-    from car_charging_plan import _number, _parse_entity_timestamp, _parse_soc_raw, _read_entity_state
+    from car_charging_plan import _ev_charging_priority, _number, _parse_entity_timestamp, _parse_soc_raw, _read_entity_state
     from car_charging_observation import valid_connection_state, vehicle_policy, vehicle_state_valid, log_connection_warning
 
     config = settings["recurring_session"]
@@ -498,6 +498,32 @@ def _resolve(base, settings, now):
     if invalid:
         record["invalid"] = invalid
         return unavailable(invalid, end_session=False)
+    grace_minutes = base.args.get("car_charging_deadline_grace_minutes", 0)
+    if type(grace_minutes) is not int or not 0 <= grace_minutes <= 240:
+        raise ValueError("recurring_deadline_grace_invalid")
+    hard_end = departure
+    if grace_minutes and _ev_charging_priority(base) == "asap" and not acknowledged:
+        prior_due = _parse_entity_timestamp(session["departure"], "previous_departure")
+        same_ready_time = prior_due.astimezone(ZoneInfo(base.args["timezone"])).strftime("%H:%M:%S") == base.car_charging_plan_time[0]
+        extending = record.get("deadline_grace_session") == session["identity"] and same_ready_time
+        minimum_minutes = max(0, target - value) * 60 / (rate * efficiency) + 5
+        # An active relay still needs a freshly validated plan. Do not make
+        # today's target disappear at midnight or at the target-time rollover.
+        continuing = relay["state"] == "on" and same_ready_time and not new_session and now < prior_due + timedelta(minutes=grace_minutes)
+        if extending:
+            departure = prior_due
+        elif value < target - 0.002 and continuing:
+            departure = prior_due
+            extending = True
+        elif value < target - 0.002 and minimum_minutes > (departure - now).total_seconds() / 60:
+            extending = True
+        if extending:
+            hard_end = departure + timedelta(minutes=grace_minutes)
+            if now >= hard_end and value < target - 0.002:
+                return unavailable("recurring_deadline_grace_expired", end_session=False)
+            record["deadline_grace_session"] = session["identity"]
+    if hard_end == departure:
+        record.pop("deadline_grace_session", None)
     session["departure"] = departure.isoformat()
     observation = {
         "ev_soc": value,
@@ -529,7 +555,8 @@ def _resolve(base, settings, now):
         "status": "ready",
         "reason": None,
         "identity": session["identity"],
-        "session": {"available_from": session["started_at"], "departure": session["departure"], "soc_kwh": value, "soc_observed_at": soc["last_updated"].isoformat()},
+        "session": {"available_from": session["started_at"], "departure": hard_end.isoformat(), "soc_kwh": value, "soc_observed_at": soc["last_updated"].isoformat()},
+        "ready_at": departure.isoformat(),
         "observation": observation,
         "latest_deadline": record["latest_deadline"],
     }

@@ -447,6 +447,8 @@ def _options(base):
         "self_consumption_first": self_consumption_first,
         "deadline": end_offset,
         "departure_passed": departure <= observed_now,
+        "ready_at": recurring.get("ready_at") if recurring else None,
+        "deadline_grace_active": bool(recurring and recurring.get("ready_at") and recurring["ready_at"] != session["departure"]),
         "house_only": mode == "apply" and departure <= observed_now,
         "planning_reference_at": now.isoformat(),
         "observations_checked_at": observed_now.isoformat(),
@@ -1001,6 +1003,8 @@ def _priority_block_starts(base, options, first, last, duration):
     if priority == "solar":
         return [(start, "solar_surplus_only") for start in starts if all(_solar_surplus_kwh(base, minute) >= ev_step - 1e-9 for minute in range(start, start + duration, PREDICT_STEP))][:12]
     if priority == "asap":
+        if options.get("deadline_grace_active"):
+            return [(start, "earliest_safe_after_target_risk") for start in starts[:12]]
         solar = [start for start in starts if start <= 30 and all(_solar_surplus_kwh(base, minute) >= ev_step - 1e-9 for minute in range(start, start + min(15, duration), PREDICT_STEP))]
         current_rate = base.rate_import[base.minutes_now]
         previous = base.minutes_now - 1
@@ -1757,6 +1761,8 @@ def evaluate_car_charging(base, publish=True):
             "grid_charge_support_w": options["grid_charge_support_w"],
             "ev_charging_priority": options.get("requested_ev_charging_priority", options["ev_charging_priority"]),
             "effective_ev_charging_priority": options["ev_charging_priority"],
+            "ev_ready_at": options.get("ready_at"),
+            "ev_deadline_grace_active": options.get("deadline_grace_active", False),
             "readiness_now_override": options.get("readiness_now_override", False),
             "battery_min_window_minutes": options["battery_min_window_minutes"],
             "forecast_plan_hours": getattr(base, "forecast_plan_hours", 48),

@@ -2956,6 +2956,7 @@ APPS_SCHEMA = {
     "car_charging_allow_stale_soc_preview": {"type": "boolean"},
     "car_charging_control_verified": {"type": "boolean"},
     "car_charging_executor_verified": {"type": "boolean"},
+    "car_charging_deadline_grace_minutes": {"type": "integer", "min": 0, "max": 240},
     "car_charging_plugged_observed_at": {"type": "sensor|sensor_list", "sensor_type": "string", "entries": "num_cars"},
     "car_charging_soc_observed_at": {"type": "sensor|sensor_list", "sensor_type": "string", "entries": "num_cars"},
     "inverter_grid_support": {"type": "dict"},

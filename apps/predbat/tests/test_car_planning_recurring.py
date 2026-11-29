@@ -241,6 +241,48 @@ def test_recurring_cannot_escape_legacy_contradiction(base):
     assert resolve_recurring_session(base, now=base.now_utc)["reason"] == "recurring_legacy_session_requires_reconciliation"
 
 
+def test_recurring_soft_deadline_preserves_bounded_execution_window(base):
+    """A nearly due target does not expire the execution window mid-session."""
+    _, store = recurring_inputs(base)
+    base.args["car_charging_deadline_grace_minutes"] = 240
+    car_settings(base)["ev_charging_priority"] = "asap"
+    due = base.now_utc + timedelta(minutes=5)
+    base.car_charging_plan_time = [due.astimezone(ZoneInfo(base.args["timezone"])).strftime("%H:%M:%S")]
+    first = resolve_recurring_session(base, now=base.now_utc)
+    assert first["status"] == "ready", first
+    assert first["ready_at"] == due.isoformat()
+    hard_end = due + timedelta(hours=4)
+    assert first["session"]["departure"] == hard_end.isoformat()
+    second = resolve_recurring_session(base, now=due + timedelta(seconds=1))
+    assert second["identity"] == first["identity"]
+    assert second["session"]["departure"] == hard_end.isoformat()
+    assert second["latest_deadline"]["departure"] == due.isoformat()
+    assert store.records[("car_charging", "recurring_session")]["session"]["departure"] == due.isoformat()
+    stopped = resolve_recurring_session(base, now=hard_end)
+    assert stopped["reason"] == "recurring_deadline_grace_expired", stopped
+
+
+def test_recurring_soft_deadline_does_not_extend_an_attainable_target_or_override_permission(base):
+    """Preserve an attainable ready time and deny leases after permission is revoked."""
+    recurring_inputs(base)
+    base.args["car_charging_deadline_grace_minutes"] = 240
+    settings = car_settings(base)
+    settings["ev_charging_priority"] = "asap"
+    zone = ZoneInfo(base.args["timezone"])
+    due = base.now_utc + timedelta(hours=4)
+    base.car_charging_plan_time = [due.astimezone(zone).strftime("%H:%M:%S")]
+    result = resolve_recurring_session(base, now=base.now_utc)
+    assert result["status"] == "ready", result
+    assert result["session"]["departure"] == result["ready_at"] == due.isoformat()
+    _set_entity(base, settings["relay_entity"], "on")
+    continuing = resolve_recurring_session(base, now=base.now_utc + timedelta(seconds=1))
+    assert continuing["ready_at"] == due.isoformat()
+    assert continuing["session"]["departure"] == (due + timedelta(hours=4)).isoformat()
+    _set_entity(base, settings["permission_entity"], "off")
+    denied = resolve_recurring_session(base, now=base.now_utc + timedelta(seconds=2))
+    assert denied["reason"] == "permission_not_granted", denied
+
+
 def test_recurring_absent_deadline_is_not_hidden(base):
     """A missed/unverifiable deadline remains visible even when the EV is absent at rollover."""
     recurring_inputs(base)
@@ -1476,6 +1518,8 @@ def run_car_planning_recurring_tests(base):
         test_recurring_stale_full_is_not_observed_completion,
         test_recurring_cannot_escape_legacy_contradiction,
         test_recurring_absent_deadline_is_not_hidden,
+        test_recurring_soft_deadline_preserves_bounded_execution_window,
+        test_recurring_soft_deadline_does_not_extend_an_attainable_target_or_override_permission,
         test_real_cache_force_update_and_gaps,
         test_real_bulk_preserves_only_identical_present_entities,
         test_recurring_observes_between_cycle_unplug_and_charging_states,
