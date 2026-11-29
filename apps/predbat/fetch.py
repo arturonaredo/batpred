@@ -18,7 +18,10 @@ battery temperature, and other sensor inputs. Converts all data to per-minute
 dictionaries for use by the prediction engine.
 """
 
+from car_charging_config import read_car_charging_config
+
 from datetime import datetime, timedelta, timezone
+from math import isfinite
 from utils import (
     average_temperature_minutes,
     battery_temperature_entities,
@@ -73,6 +76,7 @@ from const import (
     BATTERY_RATE_GRID_RETRY_MINUTES,
     BATTERY_RATE_GRID_SCAN_MINUTES,
     BATTERY_RATE_GRID_STORE_EXPIRY_DAYS,
+    IMPORT_LIMIT_DEFAULT_W,
 )
 from predbat_metrics import metrics
 from futurerate import FutureRate
@@ -133,6 +137,18 @@ class Fetch:
     historical load/PV data, battery temperature, car charging energy,
     and other sensor inputs. Converts all data to per-minute dictionaries.
     """
+
+    def fetch_import_limit(self):
+        """Read one finite, non-negative site threshold in W; never coerce bad input to off.
+
+        This first stage accepts a literal YAML number only. Read the raw argument because
+        get_arg with a numeric default coerces invalid values to that default, hiding errors.
+        The generic float schema does not reject lists, booleans or non-finite values.
+        """
+        value = self.args.get("import_limit", IMPORT_LIMIT_DEFAULT_W)
+        if type(value) not in (int, float) or not isfinite(value) or value < 0:
+            raise ValueError("import_limit must be a finite non-negative scalar number in W (0 disables diagnostics)")
+        return float(value)
 
     def get_cloud_factor(self, minutes_now, pv_data, pv_data10):
         """
@@ -380,13 +396,28 @@ class Fetch:
             # one raises - the antiphase the legacy model got from a 1:1 alternation, generalised
             # to an uneven duty cycle.
             phase = n_up if flip else 0
-            for window_start in range(0, self.forecast_minutes, CLOUD_WINDOW_MINUTES):
-                offsets = [minute for minute in range(window_start, min(window_start + CLOUD_WINDOW_MINUTES, self.forecast_minutes), step)]
+            # Forecast offset zero is not necessarily a tariff boundary. Group each complete
+            # prediction bucket by its absolute minute axis so a partial first window ends at the
+            # next half-hour boundary instead of borrowing from the following rate slot. Floor
+            # division also keeps negative historical axes correctly aligned; do not wrap by day,
+            # since the axis can continue across midnight or a DST-length day.
+            windows = {}
+            for minute in range(0, self.forecast_minutes, step):
+                minute_absolute = minute + minutes_now
+                window_index = minute_absolute // CLOUD_WINDOW_MINUTES
+                window_end = (window_index + 1) * CLOUD_WINDOW_MINUTES
+                # A bucket straddling a rate boundary cannot be split without inventing minute-level
+                # forecast precision, so leave it unchanged rather than move energy between slots.
+                if minute_absolute + step > window_end:
+                    continue
+                windows.setdefault(window_index, []).append(minute)
+
+            for offsets in windows.values():
                 ups = [minute for minute in offsets if (((minute + minutes_now) // step) + phase) % period < n_up]
                 downs = [minute for minute in offsets if minute not in ups]
                 if not ups or not downs:
                     continue
-                window_total = sum(values[minute] for minute in offsets)
+                original_values = {minute: values[minute] for minute in offsets}
                 headroom = {minute: max(sum(cloud_ceiling.get(minute + minutes_now + offset, 0.0) for offset in range(step)) - values[minute], 0.0) for minute in ups}
                 want = sum(headroom.values())
                 # Each down step can give back at most what it holds, so the window can never be
@@ -400,18 +431,37 @@ class Fetch:
                 for minute in downs:
                     floor = load_baseline.get(minute + minutes_now, 0.0) if load_baseline else 0.0
                     values[minute] = dp4(values[minute] - borrow * max(values[minute] - floor, 0.0) / room)
-                # dp4 on each step leaves up to half a milliwatt-hour per step unaccounted for.
-                # Push that residual onto the roomiest down step, which recovers the window total on
-                # any window holding meaningful energy - the scenarios are compared against each
-                # other, so a systematic drift in one of them is a bias in the plan, not a rounding
-                # detail. It is not guaranteed: the correction is floored at zero, so a window whose
-                # roomiest down step holds less than the residual keeps the remainder. In practice
-                # that is confined to near-empty dawn and dusk windows and measures around 0.001 kWh
-                # over a 48 hour horizon.
-                drift = sum(values[minute] for minute in offsets) - window_total
-                if drift:
-                    roomiest = max(downs, key=lambda minute: values[minute])
-                    values[roomiest] = dp4(max(values[roomiest] - drift, 0.0))
+                # dp4 rounds each bucket to 0.1 Wh. Correct the signed residual in those same
+                # quanta against the modulation excursion, not by pushing a saturated down-step
+                # below zero (or above its baseline). This makes each absolute rate window exactly
+                # conservative while retaining the original positivity, baseline and ceiling rails.
+                drift_units = sum(round(values[minute] * 10000) - round(original_values[minute] * 10000) for minute in offsets)
+                if drift_units > 0:
+                    candidates = sorted(
+                        (minute for minute in offsets if values[minute] > original_values[minute]),
+                        key=lambda minute: values[minute] - original_values[minute],
+                        reverse=True,
+                    )
+                    for minute in candidates:
+                        available_units = round((values[minute] - original_values[minute]) * 10000)
+                        correction_units = min(drift_units, available_units)
+                        values[minute] = dp4(values[minute] - correction_units / 10000.0)
+                        drift_units -= correction_units
+                        if not drift_units:
+                            break
+                elif drift_units < 0:
+                    candidates = sorted(
+                        (minute for minute in offsets if values[minute] < original_values[minute]),
+                        key=lambda minute: original_values[minute] - values[minute],
+                        reverse=True,
+                    )
+                    for minute in candidates:
+                        available_units = round((original_values[minute] - values[minute]) * 10000)
+                        correction_units = min(-drift_units, available_units)
+                        values[minute] = dp4(values[minute] + correction_units / 10000.0)
+                        drift_units += correction_units
+                        if not drift_units:
+                            break
 
         # Simple divergence model that raises and lowers alternate steps so the planner stops
         # assuming PV exactly blankets load. It is approximately - not exactly - total-preserving:
@@ -2125,6 +2175,10 @@ class Fetch:
                 self.log("Car {} charging is exclusive, will not plan other cars".format(car_n))
                 break
 
+        from car_charging_arrival import prepare_arrival_forecast
+
+        prepare_arrival_forecast(self)
+
     def octopus_smart_control_off(self, car_n, save=True):
         """
         Whether Octopus Smart Control is explicitly switched off for car_n, so its planned dispatches will not happen.
@@ -2522,7 +2576,7 @@ class Fetch:
             "active": active if isinstance(active, str) and active else None,
         }
 
-    def car_manual_soc_mirror(self):
+    def car_manual_soc_mirror(self, managed_cars=None):
         """
         Show a car's sensor SoC in its manual SoC kWh entity when the car is not tracked manually.
 
@@ -2532,14 +2586,32 @@ class Fetch:
         A car with no SoC sensor is left alone: there is no level to show, and writing the 0 it is planned from
         over a car that has only stopped being tracked for now - its switch turned off, or a regular expression
         that did not match at startup - would lose the tracked value for when it is tracked again.
+
+        A car whose SoC is managed by the combined recurring session is also left alone: the level held in
+        car_charging_soc is then the session's provisional figure, not an observed state of charge, and
+        publishing it as the manual SoC would overwrite the user's real value with a placeholder.
         """
+        if managed_cars is None:
+            managed_cars = set()
         for car_n in range(min(self.num_cars, len(self.car_charging_soc))):
+            if car_n in managed_cars:
+                continue
             if car_n < len(self.car_charging_manual_soc) and self.car_charging_manual_soc[car_n]:
                 continue
             if not self.car_arg_configured("car_charging_soc", car_n):
                 continue
             car_postfix = "" if car_n == 0 else "_" + str(car_n)
             self.expose_config("car_charging_manual_soc_kwh" + car_postfix, dp3(self.car_charging_soc[car_n]))
+
+    def car_sensor_soc_kwh(self, car_n):
+        """Keep native percentage SOC by default; convert only explicit car energy inputs."""
+        value = self.get_arg("car_charging_soc", 0.0, index=car_n)
+        unit = self.get_arg("car_charging_soc_unit", "%", index=car_n, indirect=False)
+        if unit == "kWh":
+            return value
+        if unit != "%":
+            raise ValueError("car_charging_soc_unit must be % or kWh")
+        return value * self.car_charging_battery_size[car_n] / 100.0
 
     def fetch_sensor_data_cars(self, save=True):
         """
@@ -2549,6 +2621,11 @@ class Fetch:
         live plan; diagnostics that record state across cycles must be skipped in that case.
         """
 
+        from car_charging_recurring import recurring_enabled
+
+        plan_soc = recurring_enabled(read_car_charging_config(self))
+        # The standing combined policy reads its own SOC after availability checks.
+        # Native zero entries are inactive model placeholders, not observed SOC.
         # Work out current car SoC and limit
         self.car_charging_loss = 1 - float(self.get_arg("car_charging_loss"))
 
@@ -2564,8 +2641,8 @@ class Fetch:
         for car_n in range(self.num_cars):
             if car_n < len(self.car_charging_manual_soc) and self.car_charging_manual_soc[car_n]:
                 self.car_charging_soc[car_n] = self.car_manual_soc_kwh(car_n)
-            else:
-                self.car_charging_soc[car_n] = (self.get_arg("car_charging_soc", 0.0, index=car_n) * self.car_charging_battery_size[car_n]) / 100.0
+            elif not (plan_soc and car_n == 0):
+                self.car_charging_soc[car_n] = self.car_sensor_soc_kwh(car_n)
 
         # Get octopus intelligent slot configuration - could be single value or list for multiple cars
         entity_id_config = self.get_arg("octopus_intelligent_slot", indirect=False)
@@ -2693,11 +2770,11 @@ class Fetch:
                 if size:
                     self.car_charging_battery_size[car_n] = size
                     # Recalculate car SoC now that battery size has been updated from Octopus data
-                    if car_n < len(self.car_charging_manual_soc) and not self.car_charging_manual_soc[car_n]:
-                        self.car_charging_soc[car_n] = (self.get_arg("car_charging_soc", 0.0, index=car_n) * self.car_charging_battery_size[car_n]) / 100.0
-                    elif car_n < len(self.car_charging_manual_soc):
+                    if car_n < len(self.car_charging_manual_soc) and self.car_charging_manual_soc[car_n]:
                         # Clamped again to Octopus's battery size, which can be larger than the configured one
                         self.car_charging_soc[car_n] = self.car_manual_soc_kwh(car_n)
+                    elif not (plan_soc and car_n == 0):
+                        self.car_charging_soc[car_n] = self.car_sensor_soc_kwh(car_n)
                 if rate:
                     # Octopus's figure only ever raises the configured rate, never lowers it. Where Octopus's catalogue
                     # gives the charger more than one power, the component passes on the lowest (catalogue_value(), #5438)
@@ -2832,11 +2909,15 @@ class Fetch:
         # Log final car SoC (initialised before the IOG loop, updated per-car after Octopus battery_size is read)
         if self.num_cars:
             car_charging_limit_percent = [dp1(limit / size * 100) if size else 0 for limit, size in zip(self.car_charging_limit, self.car_charging_battery_size)]
-            self.log("Cars: SoC: {}kWh, Charge limit {}% ({}kWh), plan time {}, battery size {}kWh".format(self.car_charging_soc, car_charging_limit_percent, self.car_charging_limit, self.car_charging_plan_time, self.car_charging_battery_size))
+            displayed_soc = ["combined-managed" if plan_soc and index == 0 else value for index, value in enumerate(self.car_charging_soc)]
+            self.log("Cars: SoC: {}kWh, Charge limit {}% ({}kWh), plan time {}, battery size {}kWh".format(displayed_soc, car_charging_limit_percent, self.car_charging_limit, self.car_charging_plan_time, self.car_charging_battery_size))
 
         # Live plan only, as for car_manual_soc_track() - a compare.py re-run must not publish anything
         if save:
-            self.car_manual_soc_mirror()
+            # A car managed by the combined recurring session holds a provisional SoC, not an observed
+            # one, so it is not mirrored into the manual SoC entity.
+            managed_cars = {0} if plan_soc else set()
+            self.car_manual_soc_mirror(managed_cars=managed_cars)
 
     def octopus_charge_target_is_added(self, entity_id, car_n=0):
         """
@@ -3766,7 +3847,10 @@ class Fetch:
         the tariff's real off-peak price. Mirrors how rate_export_base is already built downstream of
         rate_replicate() on the export side.
         """
-        rate_base, _ = self.rate_replicate(rates.copy(), {}, is_import=True, use_future=True)
+        rate_base, rate_base_replicated = self.rate_replicate(rates.copy(), {}, is_import=True, use_future=True)
+        # Retain which base minutes came from gap filling so optional forecast
+        # adjustments can fail closed instead of treating copied prices as facts.
+        self.rate_import_base_replicated = rate_base_replicated
         rate_min_base, rate_max_base, _, _, _ = self.rate_minmax(rate_base)
         return rate_base, rate_min_base, rate_max_base
 
@@ -4686,13 +4770,14 @@ class Fetch:
         holiday_minutes, _ = minute_data(history[0], history_days, now_utc, "state", "last_updated", backwards=True)
         return holiday_minutes or None
 
-    def sample_load_history_bucket(self, minute_previous, holiday_minutes, max_holiday_index):
+    def sample_load_history_bucket(self, minute_previous, holiday_minutes, max_holiday_index, replacement_mask=None):
         """
         Read one 5-minute load history bucket (minute_previous minutes ago) for the weighted-bucket forecast.
 
-        Returns (sample, holiday_active), or None for a zero (missing-data) bucket - those are skipped entirely
-        so gaps in the history do not drag the estimate down. base_in_raw=False keeps raw at the true measured
-        load so genuine gaps are detected even when a base load is configured (the sample still has it applied).
+        Returns (sample, holiday_active, replaced_energy_removed), or None for a zero (missing-data) bucket - those
+        are skipped entirely so gaps in the history do not drag the estimate down. base_in_raw=False keeps raw at
+        the true measured load so genuine gaps are detected even when a base load is configured (the sample still
+        has it applied).
 
         holiday_active is the holiday state at the moment this individual sample was recorded. A sample older
         than the holiday history we hold is treated as not on holiday, the same default minute_data gives for a
@@ -4702,32 +4787,51 @@ class Fetch:
         sample, raw = self.get_filtered_load_minute(self.load_minutes, minute_previous, historical=False, step=PREDICT_STEP, base_in_raw=False)
         if raw <= 0:
             return None
+        heating_removed = 0.0
+        if replacement_mask:
+            replacements = getattr(self, "__load_forecast_replacements", [])
+            heating_energy = 0.0
+            for replace, replacement in zip(replacement_mask, replacements):
+                if not replace:
+                    continue
+                energy = replacement["energy_minutes"]
+                energy_valid = replacement.get("energy_valid_minutes")
+                active = replacement.get("active_minutes")
+                for offset in range(PREDICT_STEP):
+                    minute = minute_previous + offset
+                    if (energy_valid is None or energy_valid.get(minute, 0) == 1) and (active is None or active.get(minute, 0) == 1):
+                        heating_energy += self.get_from_incrementing(energy, minute)
+            sample_after_replacement = max(sample - heating_energy, self.base_load * PREDICT_STEP / 60.0)
+            heating_removed = max(sample - sample_after_replacement, 0.0)
+            sample = sample_after_replacement
         if holiday_minutes is None or minute_previous > max_holiday_index:
             holiday_active = False
         else:
             holiday_active = holiday_minutes.get(minute_previous, 0) > 0
-        return sample, holiday_active
+        return sample, holiday_active, heating_removed
 
-    def recorded_load_average(self, num_days, holiday_minutes, max_holiday_index):
+    def recorded_load_average(self, num_days, holiday_minutes, max_holiday_index, replacement_mask=None):
         """
         Average 5-minute load over every bucket recorded in the search window, today so far included, kept apart
         by holiday state. Used to fill forecast slots whose time of day has never been recorded (batpred#5548).
 
-        Returns {holiday_active: average kWh per 5 minutes} for each state with at least
-        LOAD_FORECAST_RECORDED_MIN_MINUTES of recorded load, so the first few minutes after an install cannot
-        set the whole forecast on their own.
+        Returns {holiday_active: (average kWh per 5 minutes, average replaced-component kWh)} for each state
+        with at least LOAD_FORECAST_RECORDED_MIN_MINUTES of recorded load, so the first few minutes after an
+        install cannot set the whole forecast on their own.
         """
         totals = {False: 0.0, True: 0.0}
+        removed_totals = {False: 0.0, True: 0.0}
         counts = {False: 0, True: 0}
         for minute_previous in range(0, (num_days + 1) * 24 * 60, PREDICT_STEP):
-            bucket = self.sample_load_history_bucket(minute_previous, holiday_minutes, max_holiday_index)
+            bucket = self.sample_load_history_bucket(minute_previous, holiday_minutes, max_holiday_index, replacement_mask=replacement_mask)
             if bucket is None:
                 continue
-            sample, holiday_active = bucket
+            sample, holiday_active, removed = bucket
             totals[holiday_active] += sample
+            removed_totals[holiday_active] += removed
             counts[holiday_active] += 1
         min_buckets = LOAD_FORECAST_RECORDED_MIN_MINUTES // PREDICT_STEP
-        return {state: totals[state] / counts[state] for state in totals if counts[state] >= min_buckets}
+        return {state: (totals[state] / counts[state], removed_totals[state] / counts[state]) for state in totals if counts[state] >= min_buckets}
 
     def compute_load_forecast_history(self, now_utc):
         """
@@ -4764,7 +4868,10 @@ class Fetch:
 
         Returns a cumulative-from-midnight kWh dict (same format as the ML load forecast), or {} if no data.
         """
+        replacements = getattr(self, "__load_forecast_replacements", [])
         if not self.load_minutes:
+            if replacements:
+                self.log("Load forecast replacement application: status=not_applied reason=raw_house_history_missing accepted_pairs={}".format(len(replacements)))
             return {}
         # Search window comes from max_days_previous (derived from days_previous), bounded by available history.
         # load_minutes_age counts whole 24-hour periods, so it is still 0 at 14:00 for a 20:00 install yesterday;
@@ -4805,50 +4912,66 @@ class Fetch:
         has_history = False
         today_slots = 0
         average_slots = 0
-        recorded_average = None  # built on first use - only slots no previous day covers need it
+        recorded_average = {}  # cached by replacement coverage - only slots no previous day covers need it
         base_step = self.base_load * PREDICT_STEP / 60.0
+        replacement_forward_covered_minutes = 0
+        future_weighted_component_removed = 0.0
         for minute_absolute in range(0, horizon_end, PREDICT_STEP):
             tod = minute_absolute % (24 * 60)  # time of day of this slot
             # Holiday state of the day this slot falls on, not of today. holiday_days_left counts whole days
             # remaining including today and is decremented at midnight, so the day you travel home (and every
             # day after it) is planned against non-holiday history while you are still away.
             slot_holiday = self.holiday_days_left > (minute_absolute // (24 * 60))
+            replacement_mask = tuple(minute_absolute >= self.minutes_now and minute_absolute >= replacement["coverage_start"] and minute_absolute + PREDICT_STEP <= replacement["coverage_end"] for replacement in replacements)
+            replace_this_future_bucket = minute_absolute >= self.minutes_now and any(replacement_mask)
+            if replace_this_future_bucket:
+                replacement_forward_covered_minutes += PREDICT_STEP
             match_total = 0.0
             match_weight = 0.0
+            match_removed_total = 0.0
             all_total = 0.0
             all_weight = 0.0
+            all_removed_total = 0.0
+            weighted_removed = 0.0
             for d in range(1, num_days + 1):
                 # Sample d whole days ago at this slot's time of day. Counting in whole days from today keeps
                 # each day distinct and handles midnight crossings (the slot may be tomorrow or later).
                 minute_previous = (self.minutes_now - tod) + d * 24 * 60
-                bucket = self.sample_load_history_bucket(minute_previous, holiday_minutes, max_holiday_index)
+                bucket = self.sample_load_history_bucket(minute_previous, holiday_minutes, max_holiday_index, replacement_mask=replacement_mask)
                 if bucket is None:
                     continue
-                sample, holiday_active = bucket
+                sample, holiday_active, removed = bucket
                 all_total += sample * day_static_weight[d]
                 all_weight += day_static_weight[d]
+                all_removed_total += removed * day_static_weight[d]
                 if holiday_active == slot_holiday:
                     weight = day_age_weight[d] if slot_holiday else day_static_weight[d]
                     match_total += sample * weight
                     match_weight += weight
+                    match_removed_total += removed * weight
             if all_weight == 0 and tod <= self.minutes_now:
                 # No previous day recorded this time of day, but today already has (new install, batpred#5548).
                 # A time of day still ahead of us today would be a future minute, so it is never read.
-                bucket = self.sample_load_history_bucket(self.minutes_now - tod, holiday_minutes, max_holiday_index)
+                bucket = self.sample_load_history_bucket(self.minutes_now - tod, holiday_minutes, max_holiday_index, replacement_mask=replacement_mask)
                 if bucket is not None:
-                    sample, holiday_active = bucket
+                    sample, holiday_active, removed = bucket
                     all_total, all_weight = sample, 1.0
+                    all_removed_total = removed
                     if holiday_active == slot_holiday:
                         match_total, match_weight = sample, 1.0
+                        match_removed_total = removed
                     today_slots += 1
             if match_weight > 0:
                 per_step[minute_absolute] = match_total / match_weight
+                weighted_removed = match_removed_total / match_weight
                 has_history = True
             elif all_weight > 0:
                 # Nothing in the window shares this slot's holiday state. Rather than leaving holiday mode inert
                 # (a normalised mean cannot express "all of my data is wrong"), fall back to every day scaled by
                 # the assumed holiday ratio - or divided by it when we are home and the whole window was holiday.
-                per_step[minute_absolute] = (all_total / all_weight) * (holiday_load_scaling if slot_holiday else 1.0 / holiday_load_scaling)
+                holiday_scale = holiday_load_scaling if slot_holiday else 1.0 / holiday_load_scaling
+                per_step[minute_absolute] = (all_total / all_weight) * holiday_scale
+                weighted_removed = (all_removed_total / all_weight) * holiday_scale
                 has_history = True
             elif minute_absolute < self.minutes_now:
                 # Elapsed today with nothing recorded (before the install). load_today_comparison counts these as
@@ -4858,23 +4981,40 @@ class Fetch:
             else:
                 # Nothing recorded at this time of day yet: project the average of everything recorded so far,
                 # with the same holiday matching and scaling as above, or base load until there is enough of it.
-                if recorded_average is None:
-                    recorded_average = self.recorded_load_average(num_days, holiday_minutes, max_holiday_index)
-                if slot_holiday in recorded_average:
-                    per_step[minute_absolute] = recorded_average[slot_holiday]
-                elif (not slot_holiday) in recorded_average:
-                    per_step[minute_absolute] = recorded_average[not slot_holiday] * (holiday_load_scaling if slot_holiday else 1.0 / holiday_load_scaling)
+                if replacement_mask not in recorded_average:
+                    recorded_average[replacement_mask] = self.recorded_load_average(num_days, holiday_minutes, max_holiday_index, replacement_mask=replacement_mask)
+                recorded_average_for_mask = recorded_average[replacement_mask]
+                if slot_holiday in recorded_average_for_mask:
+                    per_step[minute_absolute], weighted_removed = recorded_average_for_mask[slot_holiday]
+                elif (not slot_holiday) in recorded_average_for_mask:
+                    holiday_scale = holiday_load_scaling if slot_holiday else 1.0 / holiday_load_scaling
+                    average_sample, average_removed = recorded_average_for_mask[not slot_holiday]
+                    per_step[minute_absolute] = average_sample * holiday_scale
+                    weighted_removed = average_removed * holiday_scale
                 else:
                     per_step[minute_absolute] = base_step
+                    if replace_this_future_bucket:
+                        future_weighted_component_removed += weighted_removed
                     continue
                 has_history = True
                 average_slots += 1
+            if replace_this_future_bucket:
+                future_weighted_component_removed += weighted_removed
 
         if not has_history:
             # Nothing recorded at all - leave the forecast to the days_previous fallback
+            if replacements:
+                self.log("Load forecast replacement application: status=not_applied reason=weighted_house_history_empty accepted_pairs={}".format(len(replacements)))
             return {}
         if today_slots or average_slots:
             self.log("Load forecast: no previous-day history for some times of day, {} slots filled from today's load at the same time and {} from the average of all recorded load".format(today_slots, average_slots))
+
+        if replacements:
+            self.log(
+                "Load forecast replacement application: status=applied mode=weighted_house_history accepted_pairs={} paired_forecast=added future_covered_minutes={} future_weighted_space_heating_removed_kWh={:.4f} future_weighted_component_removed_kWh={:.4f} raw_house_history=unchanged ev_accounting=unchanged".format(
+                    len(replacements), replacement_forward_covered_minutes, future_weighted_component_removed, future_weighted_component_removed
+                )
+            )
 
         # Convert per-step kWh buckets into a cumulative-from-midnight dict, filling every minute by linear
         # interpolation across each 5-minute span so get_from_incrementing(..., backwards=False) reproduces
@@ -4915,28 +5055,426 @@ class Fetch:
 
     def fetch_extra_load_forecast(self, now_utc, ml_forecast=None):
         """
-        Fetch extra load forecast, this is future load data
+        Fetch extra load forecast, this is future load data.
+
+        An optional load_forecast_replaces mapping pairs one exact forecast source with the
+        cumulative energy sensor whose history it replaces. A paired source is accepted only
+        when its forecast and meter histories can be validated. Its forecast is re-anchored at
+        the first covered future minute, so it cannot alter elapsed-day comparisons. Heating
+        history is subtracted later, and only for forward buckets covered by that source.
         """
         load_forecast_final = {}
         load_forecast_array = []
+        load_forecast_replacements = []
+        # The double-underscore key is excluded from debug/MCP state snapshots; it holds live history arrays.
+        setattr(self, "__load_forecast_replacements", load_forecast_replacements)
+
+        entity_ids = self.get_arg("load_forecast", [], indirect=False)
+        if isinstance(entity_ids, str):
+            entity_ids = [entity_ids]
+        if not isinstance(entity_ids, list):
+            entity_ids = []
+
+        source_counts = {}
+        for source in entity_ids:
+            if isinstance(source, str):
+                source_counts[source] = source_counts.get(source, 0) + 1
+
+        replacements_config = self.get_arg("load_forecast_replaces", {}, indirect=False)
+        replacement_specs = {}
+        invalid_replacement_sources = set()
+
+        replacement_fallback_reasons = {}
+
+        def record_replacement_fallback(reason):
+            """Count a non-secret, stable reason for retaining the complete history."""
+            replacement_fallback_reasons[reason] = replacement_fallback_reasons.get(reason, 0) + 1
+
+        if replacements_config is None:
+            replacements_config = {}
+        if not isinstance(replacements_config, dict):
+            self.log("Warn: load_forecast_replaces must be a mapping; paired forecasts will be ignored")
+            record_replacement_fallback("invalid_mapping")
+            replacements_config = {}
+            requested_replacement_pairs = 1
+        else:
+            requested_replacement_pairs = len(replacements_config)
+
+        for source_ref, spec in replacements_config.items():
+            if not isinstance(source_ref, str) or not source_ref:
+                self.log("Warn: Ignoring invalid load_forecast_replaces source key")
+                record_replacement_fallback("invalid_source_key")
+                continue
+            if source_ref not in source_counts:
+                self.log("Warn: load_forecast_replaces source {} is not present in load_forecast; ignoring mapping".format(source_ref))
+                record_replacement_fallback("source_not_listed")
+                continue
+            if source_counts[source_ref] != 1:
+                self.log("Warn: load_forecast source {} is listed more than once; rejecting its replacement to avoid double counting".format(source_ref))
+                invalid_replacement_sources.add(source_ref)
+                record_replacement_fallback("duplicate_forecast_source")
+                continue
+
+            if isinstance(spec, str):
+                energy_entity = spec
+                active_entity = None
+            elif isinstance(spec, dict) and set(spec).issubset({"energy", "active"}):
+                energy_entity = spec.get("energy")
+                active_entity = spec.get("active")
+            else:
+                self.log("Warn: Invalid load_forecast_replaces mapping for {}; expected an energy entity or energy/active mapping".format(source_ref))
+                invalid_replacement_sources.add(source_ref)
+                record_replacement_fallback("invalid_mapping_value")
+                continue
+
+            if not isinstance(energy_entity, str) or not is_entity_id(energy_entity):
+                self.log("Warn: Invalid history energy entity for load forecast replacement {}; ignoring paired source".format(source_ref))
+                invalid_replacement_sources.add(source_ref)
+                record_replacement_fallback("invalid_energy_entity")
+                continue
+            if active_entity is not None and (not isinstance(active_entity, str) or not is_entity_id(active_entity)):
+                self.log("Warn: Invalid active-state entity for load forecast replacement {}; ignoring paired source".format(source_ref))
+                invalid_replacement_sources.add(source_ref)
+                record_replacement_fallback("invalid_active_entity")
+                continue
+            replacement_specs[source_ref] = {"energy_entity": energy_entity, "active_entity": active_entity}
+
+        # A replacement counter must be a separate measurement, not the whole-house series,
+        # an EV meter or iBoost. Sharing one counter between pairs would subtract it twice.
+        def configured_entities(key):
+            """Return configured entity IDs without attributes, including list-valued settings."""
+            value = self.get_arg(key, None, indirect=False)
+            if isinstance(value, str):
+                value = [value]
+            if not isinstance(value, list):
+                return set()
+            return {item.partition("$")[0].lower() for item in value if isinstance(item, str) and is_entity_id(item.partition("$")[0])}
+
+        protected_entities = set()
+        for setting in ("load_today", "car_charging_energy", "iboost_energy_today"):
+            protected_entities.update(configured_entities(setting))
+        energy_source_counts = {}
+        for source_ref, spec in replacement_specs.items():
+            energy_source_counts[spec["energy_entity"].lower()] = energy_source_counts.get(spec["energy_entity"].lower(), 0) + 1
+        for source_ref, spec in replacement_specs.items():
+            if spec["energy_entity"].lower() in protected_entities:
+                self.log("Warn: History energy entity for {} is already used by load_today, EV or iBoost; rejecting replacement".format(source_ref))
+                invalid_replacement_sources.add(source_ref)
+                record_replacement_fallback("counter_overlaps_house_ev_or_iboost")
+            elif energy_source_counts[spec["energy_entity"].lower()] > 1:
+                self.log("Warn: History energy entity for {} is reused by multiple forecast pairs; rejecting those replacements".format(source_ref))
+                invalid_replacement_sources.add(source_ref)
+                record_replacement_fallback("counter_reused_by_multiple_pairs")
+
+        if replacement_specs and (not getattr(self, "load_forecast_history", False) or getattr(self, "load_forecast_only", False)):
+            self.log("Warn: load_forecast_replaces requires days_previous_auto without load_forecast_only; using complete historical load")
+            invalid_replacement_sources.update(replacement_specs)
+            record_replacement_fallback("automatic_history_disabled_or_forecast_only")
+
+        def recorder_rows(history):
+            """Return the single entity's history rows or an empty list for a missing history."""
+            if isinstance(history, list) and history and isinstance(history[0], list):
+                return history[0]
+            return []
+
+        def parse_timestamp(value):
+            """Parse one HA timestamp without discarding recorder precision."""
+            return str2time(str(value))
+
+        required_history_minutes = max(int((self.max_days_previous - 1) * 24 * 60), 24 * 60)
+        # Extra forecasts are fetched before house history and its age are loaded this cycle.
+        # Cover the configured search window; the later sampler will use only available house data.
+        history_days_to_sample = max(self.max_days_previous - 1, 0)
+        sampling_history_minutes = max(
+            required_history_minutes,
+            history_days_to_sample * 24 * 60 + max(int(self.minutes_now), 0) + PREDICT_STEP,
+        )
+        history_array_size = max(self.max_days_previous * 24 * 60 + 2, sampling_history_minutes)
+
+        def fetch_history_energy(entity_id):
+            """Convert the kWh meter and mark only intervals with traceable counter history."""
+            raw = self.get_state_wrapper(entity_id=entity_id, raw=True)
+            attributes = raw.get("attributes", {}) if isinstance(raw, dict) else {}
+            if not isinstance(attributes, dict) or attributes.get("unit_of_measurement") != "kWh":
+                raise ValueError("history counter must declare kWh")
+            try:
+                current_value = float(raw.get("state"))
+            except (TypeError, ValueError):
+                raise ValueError("history counter state is not numeric")
+            if not isfinite(current_value) or current_value < 0:
+                raise ValueError("history counter state is invalid")
+
+            history = self.get_history_wrapper(entity_id=entity_id, days=self.max_days_previous, required=False)
+            rows = recorder_rows(history)
+            if not rows:
+                raise ValueError("history counter has no recorder data")
+            parsed = []
+            for row in rows:
+                if not isinstance(row, dict):
+                    raise ValueError("history counter has an invalid row")
+                try:
+                    updated = parse_timestamp(row.get("last_updated"))
+                except (TypeError, ValueError):
+                    raise ValueError("history counter has an invalid timestamp")
+                row_attributes = row.get("attributes", {})
+                row_unit = row_attributes.get("unit_of_measurement") if isinstance(row_attributes, dict) else None
+                if row_unit not in (None, "kWh"):
+                    raise ValueError("history counter history is not in kWh")
+                value = None
+                state = row.get("state")
+                if state not in (None, "unknown", "unavailable"):
+                    try:
+                        candidate = float(state)
+                    except (TypeError, ValueError):
+                        candidate = float("nan")
+                    if isfinite(candidate) and candidate >= 0:
+                        value = candidate
+                clean_row = None
+                if value is not None:
+                    clean_row = dict(row)
+                    clean_row["state"] = value
+                    clean_row["last_updated"] = updated.isoformat()
+                    clean_row["attributes"] = dict(row_attributes) if isinstance(row_attributes, dict) else {}
+                    clean_row["attributes"]["unit_of_measurement"] = "kWh"
+                parsed.append((updated, clean_row, value))
+            parsed.sort(key=lambda item: item[0])
+            if any(after[0] <= before[0] for before, after in zip(parsed, parsed[1:])):
+                raise ValueError("history counter timestamps are duplicated")
+            valid_rows = [item for item in parsed if item[2] is not None]
+            if not valid_rows:
+                raise ValueError("history counter has no numeric recorder data")
+            if valid_rows[0][0] > now_utc - timedelta(minutes=required_history_minutes):
+                raise ValueError("history counter does not cover the complete automatic-history window")
+            if parsed[-1][2] is None:
+                raise ValueError("history counter ends with an unavailable state")
+            if abs(valid_rows[-1][2] - current_value) > 0.0001:
+                raise ValueError("history counter does not agree with its current state")
+            ordered_rows = [item[1] for item in valid_rows]
+            series, _ = minute_data(
+                ordered_rows,
+                self.max_days_previous,
+                now_utc,
+                "state",
+                "last_updated",
+                backwards=True,
+                smoothing=True,
+                clean_increment=True,
+                required_unit="kWh",
+            )
+            if not series or any(not isfinite(value) or value < 0 for value in series.values()):
+                raise ValueError("history counter could not be converted safely")
+
+            # A recorder state gap makes the counter delta across it temporally ambiguous. Mark that
+            # interval untrusted rather than discarding the whole pair or spreading its delta into
+            # space-heating subtraction. Ordinary adjacent samples and zero-delta periods remain usable.
+            trusted_minutes = set()
+            trusted_minutes.update(range(max(int((now_utc - valid_rows[-1][0]).total_seconds() // 60), 0)))
+            for before, after in zip(parsed, parsed[1:]):
+                if before[2] is None or after[2] is None:
+                    continue
+                if after[0] - before[0] > timedelta(minutes=60) and abs(after[2] - before[2]) > 0.0001:
+                    continue
+                before_index = int((now_utc - before[0]).total_seconds() // 60)
+                after_index = int((now_utc - after[0]).total_seconds() // 60)
+                trusted_minutes.update(range(max(after_index, 0), min(before_index, sampling_history_minutes)))
+
+            trusted_history = {minute: 1.0 for minute in trusted_minutes if 0 <= minute < sampling_history_minutes}
+            trusted_history_minutes = MinuteArray(trusted_history, history_array_size)
+            covered_minutes = sum(1 for minute in trusted_history if minute < required_history_minutes)
+            uncovered_minutes = max(required_history_minutes - covered_minutes, 0)
+            return MinuteArray(series, history_array_size), trusted_history_minutes, covered_minutes, uncovered_minutes
+
+        def fetch_active_history(entity_id):
+            """Convert a binary active-state history; only explicit on minutes permit subtraction."""
+            raw = self.get_state_wrapper(entity_id=entity_id, raw=True)
+            current_state = raw.get("state") if isinstance(raw, dict) else None
+            if not isinstance(current_state, str) or current_state.lower() not in ("on", "off", "unknown", "unavailable"):
+                raise ValueError("active-state sensor has an invalid current state")
+
+            history = self.get_history_wrapper(entity_id=entity_id, days=self.max_days_previous, required=False)
+            rows = recorder_rows(history)
+            if not rows:
+                raise ValueError("active-state sensor has no recorder data")
+            parsed = []
+            for row in rows:
+                if not isinstance(row, dict) or "state" not in row:
+                    raise ValueError("active-state history contains an invalid row")
+                try:
+                    updated = parse_timestamp(row.get("last_updated"))
+                except (TypeError, ValueError):
+                    raise ValueError("active-state history has an invalid timestamp")
+                state = str(row["state"]).lower()
+                if state not in ("on", "off", "unknown", "unavailable"):
+                    raise ValueError("active-state history has an invalid state")
+                # Unknown/unavailable is deliberately inactive: preserve that energy in the
+                # baseline rather than risking the loss of ACS or heating from an uncertain state.
+                active = 1.0 if state == "on" else 0.0
+                parsed.append((updated, active))
+            parsed.sort(key=lambda item: item[0])
+            if any(after[0] <= before[0] for before, after in zip(parsed, parsed[1:])):
+                raise ValueError("active-state history timestamps are duplicated")
+            ambiguous_transition_minutes = {before[0].replace(second=0, microsecond=0) for before, after in zip(parsed, parsed[1:]) if before[0].replace(second=0, microsecond=0) == after[0].replace(second=0, microsecond=0) and before[1] != after[1]}
+            if parsed[0][0] > now_utc - timedelta(minutes=required_history_minutes):
+                raise ValueError("active-state history does not cover the complete automatic-history window")
+            current_active = 1.0 if current_state.lower() == "on" else 0.0
+            if parsed[-1][1] != current_active:
+                raise ValueError("active-state history does not agree with its current state")
+            state_rows = [{"state": state, "last_updated": updated.isoformat()} for updated, state in parsed]
+            series, _ = minute_data(
+                state_rows,
+                self.max_days_previous,
+                now_utc,
+                "state",
+                "last_updated",
+                backwards=True,
+                smoothing=False,
+                clean_increment=False,
+            )
+            if not series or any(value not in (0.0, 1.0) for value in series.values()):
+                raise ValueError("active-state history could not be converted safely")
+            # minute_data intentionally collapses recorder timestamps to minute buckets. If an
+            # on/off transition happened inside one bucket, its energy cannot be attributed safely;
+            # preserve that meter minute instead of treating the final state as active for all of it.
+            oldest_history_minute = parsed[0][0].replace(second=0, microsecond=0)
+            oldest_history_index = int((now_utc - oldest_history_minute).total_seconds() / 60)
+            if parsed[0][0] != oldest_history_minute and parsed[0][1] == 1.0:
+                ambiguous_transition_minutes.add(oldest_history_minute)
+            for minute in range(max(oldest_history_index + 1, 0), min(sampling_history_minutes, len(series))):
+                series[minute] = 0.0
+            for updated in ambiguous_transition_minutes:
+                minute = int((now_utc - updated).total_seconds() / 60)
+                if 0 <= minute < len(series):
+                    series[minute] = 0.0
+            covered_minutes = min(required_history_minutes, max(int((now_utc - parsed[0][0]).total_seconds() // 60), 0))
+            return MinuteArray(series, history_array_size), covered_minutes
+
+        def prepare_replacement(source_ref, data):
+            """Validate a paired source and return its future-only series and history metadata."""
+            spec = replacement_specs[source_ref]
+            entity_id, _, attribute = source_ref.partition("$")
+            raw = self.get_state_wrapper(entity_id=entity_id, raw=True)
+            if not isinstance(raw, dict):
+                raise ValueError("forecast entity state metadata is unavailable")
+            state = raw.get("state")
+            if state is None or str(state).lower() in ("unknown", "unavailable", "none"):
+                raise ValueError("forecast entity is unavailable")
+            raw_attributes = raw.get("attributes", {})
+            if not isinstance(raw_attributes, dict) or raw_attributes.get("unit_of_measurement") != "kWh":
+                raise ValueError("forecast entity must declare kWh")
+            try:
+                published = str2time(str(raw.get("last_updated")))
+            except (TypeError, ValueError):
+                raise ValueError("forecast publication timestamp is unavailable")
+            age = now_utc - published
+            if age > timedelta(minutes=15) or age < -timedelta(minutes=5):
+                raise ValueError("forecast is stale or dated in the future")
+
+            if isinstance(data, dict):
+                data = [{"energy": value, "last_updated": key} for key, value in data.items()]
+            if not isinstance(data, list) or len(data) < 2:
+                raise ValueError("forecast has fewer than two timestamped samples")
+            parsed = []
+            for item in data:
+                if not isinstance(item, dict) or "energy" not in item:
+                    raise ValueError("forecast contains an invalid sample")
+                item_attributes = item.get("attributes", {})
+                item_unit = item_attributes.get("unit_of_measurement") if isinstance(item_attributes, dict) else None
+                if item_unit not in (None, "kWh"):
+                    raise ValueError("forecast sample is not in kWh")
+                if isinstance(item["energy"], bool):
+                    raise ValueError("forecast energy is not numeric")
+                try:
+                    value = float(item["energy"])
+                    updated = parse_timestamp(item.get("last_updated"))
+                except (TypeError, ValueError):
+                    raise ValueError("forecast contains an invalid value or timestamp")
+                if not isfinite(value) or value < 0:
+                    raise ValueError("forecast contains non-finite or negative energy")
+                parsed.append((updated, value))
+            parsed.sort(key=lambda item: item[0])
+            if any(after[0] <= before[0] for before, after in zip(parsed, parsed[1:])):
+                raise ValueError("forecast timestamps are duplicated or unordered")
+            if any(after[1] < before[1] for before, after in zip(parsed, parsed[1:])):
+                raise ValueError("forecast cumulative energy is not monotonic")
+            if any((after[0] - before[0]) > timedelta(minutes=60) for before, after in zip(parsed, parsed[1:])):
+                raise ValueError("forecast has a coverage gap longer than one hour")
+
+            forecast_rows = [{"energy": value, "last_updated": updated.isoformat()} for updated, value in parsed]
+            forecast, _ = minute_data(
+                forecast_rows,
+                self.forecast_days + 1,
+                self.midnight_utc,
+                "energy",
+                "last_updated",
+                backwards=False,
+                clean_increment=False,
+                smoothing=True,
+                divide_by=1.0,
+                scale=1.0,
+                required_unit="kWh",
+            )
+            coverage_start_raw = int((parsed[0][0] - self.midnight_utc).total_seconds() // 60)
+            coverage_end_raw = int((parsed[-1][0] - self.midnight_utc).total_seconds() // 60)
+            coverage_start = int(math.ceil(coverage_start_raw / PREDICT_STEP)) * PREDICT_STEP
+            coverage_end = int(coverage_end_raw // PREDICT_STEP) * PREDICT_STEP
+            anchor = max(coverage_start, self.minutes_now)
+            if coverage_end <= anchor or anchor not in forecast or coverage_end not in forecast:
+                raise ValueError("forecast does not cover a future interval")
+            anchor_value = forecast[anchor]
+            # minute_data pads the exact final timestamp with zero; use the validated
+            # source endpoint instead, otherwise a short forecast resets cumulative load.
+            end_value = parsed[-1][1]
+            for minute in list(forecast):
+                if minute < anchor:
+                    forecast[minute] = 0.0
+                elif minute < coverage_end:
+                    forecast[minute] = max(forecast[minute] - anchor_value, 0.0)
+                else:
+                    forecast[minute] = max(end_value - anchor_value, 0.0)
+
+            energy_minutes, energy_valid_minutes, energy_covered_minutes, energy_uncovered_minutes = fetch_history_energy(spec["energy_entity"])
+            if spec["active_entity"]:
+                active_minutes, active_covered_minutes = fetch_active_history(spec["active_entity"])
+            else:
+                active_minutes, active_covered_minutes = None, 0
+            metadata = {
+                "source": source_ref,
+                "energy_entity": spec["energy_entity"],
+                "active_entity": spec["active_entity"],
+                "energy_minutes": energy_minutes,
+                "energy_valid_minutes": energy_valid_minutes,
+                "active_minutes": active_minutes,
+                "counter_history_covered_minutes": energy_covered_minutes,
+                "counter_history_uncovered_minutes": energy_uncovered_minutes,
+                "active_history_covered_minutes": active_covered_minutes,
+                "coverage_start": coverage_start,
+                "coverage_end": coverage_end,
+                "forecast_age_minutes": age.total_seconds() / 60.0,
+                "future_forecast_covered_minutes": max(coverage_end - max(coverage_start, self.minutes_now), 0),
+            }
+            return forecast, metadata
 
         # Add ML forecast if available
         if ml_forecast:
             load_forecast_array.append(ml_forecast)
 
-        if "load_forecast" in self.args:
-            entity_ids = self.get_arg("load_forecast", indirect=False)
-            if isinstance(entity_ids, str):
-                entity_ids = [entity_ids]
-
+        if entity_ids:
             for entity_id in entity_ids:
                 if not entity_id:
                     self.log("Warn: Unable to fetch load forecast data, check your load_forecast setting in apps.yaml")
                     continue
+                if not isinstance(entity_id, str):
+                    self.log("Warn: Invalid load_forecast source; expected an entity reference")
+                    continue
+
+                if entity_id in invalid_replacement_sources:
+                    self.log("Warn: Skipping paired load forecast {} and retaining complete historical load".format(entity_id))
+                    continue
 
                 attribute = None
-                if "$" in entity_id:
-                    entity_id, attribute = entity_id.split("$")
+                source_ref = entity_id
+                if "$" in source_ref:
+                    entity_id, _, attribute = source_ref.partition("$")
                 try:
                     self.log("Loading extra load forecast from {}, attribute {}".format(entity_id, attribute))
                     data = self.get_state_wrapper(entity_id=entity_id, attribute=attribute)
@@ -4944,33 +5482,77 @@ class Fetch:
                     self.log("Error: Unable to fetch load forecast data from sensor {}, exception {}".format(entity_id, e))
                     data = None
 
-                # Convert format from dict to array
-                if isinstance(data, dict):
-                    data_array = []
-                    for key, value in data.items():
-                        data_array.append({"energy": value, "last_updated": key})
-                    data = data_array
+                if source_ref in replacement_specs:
+                    try:
+                        load_forecast, replacement = prepare_replacement(source_ref, data)
+                        load_forecast_replacements.append(replacement)
+                        self.log(
+                            "Load forecast replacement binding accepted: source={} energy={} active={} forecast_age_minutes={:.1f} counter_history_covered_minutes={} counter_history_uncovered_minutes={} active_history_covered_minutes={} future_forecast_covered_minutes={}".format(
+                                replacement["source"],
+                                replacement["energy_entity"],
+                                replacement["active_entity"] or "none",
+                                replacement["forecast_age_minutes"],
+                                replacement["counter_history_covered_minutes"],
+                                replacement["counter_history_uncovered_minutes"],
+                                replacement["active_history_covered_minutes"],
+                                replacement["future_forecast_covered_minutes"],
+                            )
+                        )
+                    except (KeyError, TypeError, ValueError) as e:
+                        self.log("Warn: Rejecting paired load forecast {}: {}; retaining complete historical load".format(source_ref, e))
+                        record_replacement_fallback(str(e))
+                        continue
+                else:
+                    # Convert format from dict to array
+                    if isinstance(data, dict):
+                        data_array = []
+                        for key, value in data.items():
+                            data_array.append({"energy": value, "last_updated": key})
+                        data = data_array
 
-                # Load data
-                load_forecast, _ = minute_data(
-                    data,
-                    self.forecast_days + 1,
-                    self.midnight_utc,
-                    "energy",
-                    "last_updated",
-                    backwards=False,
-                    clean_increment=False,
-                    smoothing=True,
-                    divide_by=1.0,
-                    scale=1.0,
-                    required_unit="kWh",
-                )
+                    # Load data using the existing, unchanged path for unpaired sources.
+                    load_forecast, _ = minute_data(
+                        data,
+                        self.forecast_days + 1,
+                        self.midnight_utc,
+                        "energy",
+                        "last_updated",
+                        backwards=False,
+                        clean_increment=False,
+                        smoothing=True,
+                        divide_by=1.0,
+                        scale=1.0,
+                        required_unit="kWh",
+                    )
 
                 if load_forecast:
                     self.log("Loaded the load forecast from {} load sensor; from midnight {}kWh to now {}kWh to midnight {}kwh".format(entity_id, load_forecast.get(0, 0), load_forecast.get(self.minutes_now, 0), load_forecast.get(24 * 60, 0)))
                     load_forecast_array.append(load_forecast)
                 else:
                     self.log("Warn: Unable to load the load forecast from {}. Skipping forecast source.".format(entity_id))
+
+        if requested_replacement_pairs:
+            accepted_replacement_pairs = len(load_forecast_replacements)
+            fallback_replacement_pairs = max(requested_replacement_pairs - accepted_replacement_pairs, 0)
+            fallback_summary = ",".join("{}={}".format(reason.replace(" ", "_"), count) for reason, count in sorted(replacement_fallback_reasons.items())) or "none"
+            counter_history_covered_minutes = sum(item["counter_history_covered_minutes"] for item in load_forecast_replacements)
+            counter_history_uncovered_minutes = sum(item["counter_history_uncovered_minutes"] for item in load_forecast_replacements)
+            active_history_covered_minutes = sum(item["active_history_covered_minutes"] for item in load_forecast_replacements)
+            future_forecast_covered_minutes = sum(item["future_forecast_covered_minutes"] for item in load_forecast_replacements)
+            self.log(
+                "Load forecast replacement binding summary: requested_pairs={} accepted_pairs={} fallback_pairs={} counter_history_covered_minutes={} counter_history_uncovered_minutes={} active_history_covered_minutes={} future_forecast_covered_minutes={} fallback_reasons={}".format(
+                    requested_replacement_pairs,
+                    accepted_replacement_pairs,
+                    fallback_replacement_pairs,
+                    counter_history_covered_minutes,
+                    counter_history_uncovered_minutes,
+                    active_history_covered_minutes,
+                    future_forecast_covered_minutes,
+                    fallback_summary,
+                )
+            )
+            if accepted_replacement_pairs == 0:
+                self.log("Load forecast replacement application: status=fallback_full_history accepted_pairs=0 fallback_pairs={} reason={}".format(fallback_replacement_pairs, fallback_summary if fallback_summary != "none" else "no_pair_accepted"))
 
         # Add all the load forecasts together
         for load in load_forecast_array:
@@ -5205,6 +5787,7 @@ class Fetch:
         self.inverter_loss = 1.0 - self.get_arg("inverter_loss")
         self.inverter_hybrid = self.get_arg("inverter_hybrid")
         self.pv_ac_limit = self.get_arg("pv_ac_limit", 0.0) / MINUTE_WATT
+        self.import_limit = self.fetch_import_limit()
         self.inverter_freeze_export_discharge_rate = max(self.get_arg("inverter_freeze_export_discharge_rate", 0.0), 0.0) / MINUTE_WATT
         self.log("Freeze Export discharge rate configured: {:.0f} W".format(self.inverter_freeze_export_discharge_rate * MINUTE_WATT))
         self.base_load = self.get_arg("base_load", 100) / 1000.0

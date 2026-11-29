@@ -570,6 +570,8 @@ class PredBat(hass.Hass, Octopus, Energidataservice, Stromligning, Fetch, Plan, 
         self.current_charge_limit_kwh = 0.0
         self.inverter_limit = 0.0
         self.export_limit = 0.0
+        # Whole-site diagnostic threshold, stored in W (not kWh/minute). 0 disables reporting.
+        self.import_limit = 0.0
         self.charge_limit = []
         self.charge_limit_best = []
         self.charge_window = []
@@ -1549,6 +1551,12 @@ class PredBat(hass.Hass, Octopus, Energidataservice, Stromligning, Fetch, Plan, 
             plan_age = self.now_utc - self.plan_last_updated
             plan_age_minutes = plan_age.total_seconds() / 60.0
             self.log("Plan was last updated on {} and is now {} minutes old".format(self.plan_last_updated, dp1(plan_age_minutes)))
+            # A joint apply calculation stages the current five-minute command,
+            # even when reusing the domestic plan. Refresh the reference before
+            # doing that expensive work, not in a second pass after execution.
+            if self.args.get("car_charging_plan_mode") == "apply" and (plan_age_minutes + RUN_EVERY) > self.calculate_plan_every:
+                self.log("Will recompute the plan as it is invalid for the next joint apply cycle")
+                recompute = True
 
         # Calculate the new plan (or re-use existing)
         recompute = self.calculate_plan(recompute=recompute)
@@ -1820,7 +1828,9 @@ class PredBat(hass.Hass, Octopus, Energidataservice, Stromligning, Fetch, Plan, 
         """
 
         # Notify listeners that plan has been executed (consumed by gateway, plugins, etc.)
-        if self.plugin_system:
+        from car_charging_execute import native_plan_hook_allowed
+
+        if self.plugin_system and native_plan_hook_allowed(self):
             self.plugin_system.call_hooks(
                 "on_plan_executed",
                 charge_windows=self.charge_window_best,
@@ -1945,12 +1955,7 @@ class PredBat(hass.Hass, Octopus, Energidataservice, Stromligning, Fetch, Plan, 
         else:
             self.expose_config("compare_active", False)
 
-        # Free memory
-        if not self.debug_enable:
-            self.load_minutes_step = {}
-            self.load_minutes_step10 = {}
-            self.pv_forecast_minute_step = {}
-            self.pv_forecast_minute10_step = {}
+        self.release_plan_forecasts()
 
         gc.collect()
         # Collecting frees the objects; on glibc the pages stay with the process until trimmed
@@ -1959,6 +1964,18 @@ class PredBat(hass.Hass, Octopus, Energidataservice, Stromligning, Fetch, Plan, 
         # Schedule inverter update for 30 seconds time to allow the inverter to process the changes we just made before we fetch the data again
         # This allows the power flow to update for the user more quickly.
         self.inverter_data_last_fetch = datetime.now() - timedelta(seconds=INVERTER_QUICK_UPDATE_SECONDS) + timedelta(seconds=30)
+
+    def release_plan_forecasts(self):
+        """Keep domestic receipt evidence until revocation; ordinary debug-off cleanup grants no authority."""
+        receipt = getattr(self, "car_charging_execution", None)
+        pending = getattr(self, "car_charging_pending", None)
+        domestic_evidence = isinstance(receipt, dict) and receipt.get("domestic_only") is True and isinstance(pending, dict) and pending.get("domestic_only") is True
+        if self.debug_enable or domestic_evidence:
+            return
+        self.load_minutes_step = {}
+        self.load_minutes_step10 = {}
+        self.pv_forecast_minute_step = {}
+        self.pv_forecast_minute10_step = {}
 
     async def async_download_predbat_version(self, version):
         """
@@ -2717,6 +2734,9 @@ class PredBat(hass.Hass, Octopus, Energidataservice, Stromligning, Fetch, Plan, 
         self.check_entity_refresh()
         self.validate_config_check_retry()
         if not self.prediction_started:
+            from car_charging_execute import refresh_car_charging_lease
+
+            refresh_car_charging_lease(self)
             # A car's charging slots cancelled or resumed by dynamic load - replan now, not in 5 minutes
             self.dynamic_load_car_poll()
             # A car starting or stopping charging - apply or release "Hold for car" now, not in 5 minutes

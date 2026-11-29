@@ -1110,9 +1110,9 @@ class UserInterface:
                         # A skip only applies with auto update off, and clears itself once a newer release than the skipped one appears.
                         auto_update = bool(self.get_arg("auto_update", False))
                         skipped_version = None if auto_update else self.get_skipped_predbat_version()
-                        state = "off"
-                        if item["installed_version"] != latest and latest != skipped_version:
-                            state = "on"
+                        # Discovery already handles stable, beta and unknown builds.
+                        # A different latest stable tag can be older than this build.
+                        state = "on" if value and latest != skipped_version else "off"
                         self.set_state_wrapper(
                             entity_id=entity,
                             state=state,

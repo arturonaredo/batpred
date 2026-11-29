@@ -18,7 +18,8 @@ plans and select the one with the lowest cost metric.
 """
 
 from datetime import timedelta
-from const import KEEP_TARGET_MIN_RATE, PREDICT_STEP, PV_SCENARIO_NOMINAL, PV_SCENARIO_PV10, PV_SCENARIO_PV90, RUN_EVERY, TIME_FORMAT, EXPORT_LIMIT_FREEZE, EXPORT_LIMIT_IDLE, EXPORT_MODE_TARGET, EXPORT_MODE_FREEZE, EXPORT_MODE_IDLE
+import math
+from const import KEEP_TARGET_MIN_RATE, PREDICT_STEP, PV_SCENARIO_NOMINAL, PV_SCENARIO_PV10, PV_SCENARIO_PV90, RUN_EVERY, TIME_FORMAT, EXPORT_LIMIT_FREEZE, EXPORT_LIMIT_IDLE, EXPORT_MODE_TARGET, EXPORT_MODE_FREEZE, EXPORT_MODE_IDLE, MINUTE_WATT
 
 from utils import (
     remove_intersecting_windows,
@@ -69,6 +70,65 @@ def get_total_inverted(battery_draw, pv_dc, pv_ac, inverter_loss, inverter_hybri
     return total_inverted
 
 
+def _read_car_planning_grid_charge_support_w(base):
+    """Validate the internal, default-off shadow flag before constructing any kernel context."""
+    raw = getattr(base, "plan_grid_charge_support_w", 0.0)
+    if isinstance(raw, bool) or not isinstance(raw, (int, float)) or not math.isfinite(raw) or raw < 0:
+        raise ValueError("Invalid combined grid-charge support setpoint")
+    return float(raw)
+
+
+def compute_car_planning_grid_charge_support(
+    support_w,
+    load_kwh,
+    pv_now_kwh,
+    inverter_hybrid,
+    inverter_loss,
+    charge_rate_step,
+    charge_headroom_dc,
+    discharge_rate_now_curve_step,
+    battery_to_min,
+    inverter_limit,
+    step,
+):
+    """Return signed DC battery flow, PV allocation and an intra-step import envelope.
+
+    Energy arguments are kWh per step. PV serves load first; only surplus hybrid
+    PV charges directly on DC. Grid headroom is AC and incurs conversion loss.
+    A charge request may instead supply a deficit, bounded by existing discharge
+    rate, reserve energy and remaining inverter throughput. Average energy cannot
+    hide a reserve reached mid-step: the returned peak includes the unsupported tail.
+    """
+    cap_energy = support_w * step / MINUTE_WATT
+    if inverter_hybrid:
+        pv_for_load_dc = min(pv_now_kwh, load_kwh / inverter_loss, inverter_limit)
+        pv_surplus_dc = max(pv_now_kwh - pv_for_load_dc, 0)
+        grid_load = max(load_kwh - pv_for_load_dc * inverter_loss, 0)
+    else:
+        pv_surplus_dc = 0
+        grid_load = load_kwh - pv_now_kwh
+    deficit_dc = max(grid_load - cap_energy, 0) / inverter_loss
+    peak_energy = 0.0
+    if deficit_dc > 0:
+        conversion_room = max(inverter_limit - (min(pv_now_kwh, inverter_limit) if inverter_hybrid else 0), 0)
+        full_discharge = min(deficit_dc, discharge_rate_now_curve_step, conversion_room)
+        battery_draw = min(full_discharge, battery_to_min)
+        pv_dc = 0.0
+        if battery_to_min < full_discharge - 1e-12:
+            peak_energy = max(grid_load, 0)
+    else:
+        full_charge = min(charge_rate_step, pv_surplus_dc + max(cap_energy - grid_load, 0) * inverter_loss)
+        charge = min(full_charge, max(charge_headroom_dc, 0))
+        battery_draw = -charge
+        pv_dc = min(charge, pv_surplus_dc)
+        if charge > 0 and charge < full_charge - 1e-12:
+            # Charging finishes before the step ends: retain its initial power,
+            # not just the smaller time-averaged energy shown in the normal trace.
+            peak_energy = max(grid_load + max(full_charge - pv_surplus_dc, 0) / inverter_loss, 0)
+    pv_ac = (pv_now_kwh - pv_dc) * (inverter_loss if inverter_hybrid else 1)
+    return battery_draw, pv_dc, pv_ac, peak_energy * MINUTE_WATT / step
+
+
 class Prediction(PredictionBatch):
     """
     Class to hold prediction input and output data and the run function
@@ -105,6 +165,8 @@ class Prediction(PredictionBatch):
         """
         # Set before the kernel context is built below, which copies the table into it
         self.car_cancel = car_cancel
+        self.plan_grid_charge_support_w = _read_car_planning_grid_charge_support_w(base)
+        self.plan_grid_support_import = None
         if base:
             self.minutes_now = base.minutes_now
             self.log = base.log
@@ -178,6 +240,8 @@ class Prediction(PredictionBatch):
             self.inverter_hybrid = base.inverter_hybrid
             self.inverter_limit = base.inverter_limit
             self.export_limit = base.export_limit
+            # Diagnostic only, in W. It does not modify dispatch, costs or candidate selection.
+            self.import_limit = getattr(base, "import_limit", 0.0)
             self.pv_ac_limit = base.pv_ac_limit
             self.battery_rate_min = base.battery_rate_min
             self.battery_rate_max_charge = base.battery_rate_max_charge
@@ -221,7 +285,7 @@ class Prediction(PredictionBatch):
             self.charge_scaling10 = base.charge_scaling10
 
             # C++ prediction kernel context (0 = kernel unavailable, Python engine is used)
-            self.prediction_kernel_enable = getattr(base, "prediction_kernel_enable", False)
+            self.prediction_kernel_enable = getattr(base, "prediction_kernel_enable", False) and not self.plan_grid_charge_support_w
             self.kernel_handle = 0
             if self.prediction_kernel_enable:
                 self.kernel_handle = create_kernel_context(self, static_cache=kernel_static_cache)
@@ -594,6 +658,10 @@ class Prediction(PredictionBatch):
         if pv_scenario in EXPORT_FLOOR_SCENARIOS and export_floor and export_window:
             export_floor_soc = self.nominal_export_end_socs(charge_limit, charge_window, export_window, export_limits, end_record, step)
 
+        # Only saved Python runs report this diagnostic. Clear it even on a cache/kernel return
+        # so a later trial cannot appear to have inherited a successful check of a different plan.
+        self.import_limit_diagnostics = None
+
         # The cache key is only wanted when the cache is actually in play - a saving run always
         # simulates - so it is not computed otherwise. Building it as one tuple hash keeps the
         # per-window hashing in C rather than looping in Python, which matters because this runs on
@@ -671,6 +739,20 @@ class Prediction(PredictionBatch):
         predict_pv_power = {}
         predict_state = {}
         predict_grid_power = {}
+        import_diagnostics = None
+        if save and self.import_limit > 0:
+            import_diagnostics = {
+                "limit_w": self.import_limit,
+                "peak_w": 0.0,
+                "excess_kwh": 0.0,
+                "minutes_over": 0,
+                "first_exceeded": None,
+                "step_minutes": step,
+                "checked_minutes": 0,
+                "start": (self.midnight_utc + timedelta(minutes=self.minutes_now)).strftime(TIME_FORMAT),
+                "end": (self.midnight_utc + timedelta(minutes=self.minutes_now + self.forecast_minutes)).strftime(TIME_FORMAT),
+            }
+        self.plan_grid_support_import = {} if self.plan_grid_charge_support_w else None
         predict_load_power = {}
         predict_iboost = {}
         predict_carbon_g = {}
@@ -826,6 +908,7 @@ class Prediction(PredictionBatch):
         # Simulate each forward minute
         minute = 0
         while minute < self.forecast_minutes:
+            support_peak_w = 0.0
             # Minute yesterday can wrap if days_previous is only 1
             minute_absolute = minute + self.minutes_now
             prev_soc = soc
@@ -890,6 +973,9 @@ class Prediction(PredictionBatch):
             charge_window_n = charge_window_optimised.get(minute_absolute, -1)
             export_window_n = export_window_optimised.get(minute_absolute, -1)
             charge_window_active = charge_window_n >= 0
+            # The opt-in load-first model is active for the whole native charge
+            # window; EV slots and the SOC charge ceiling do not gate support.
+            grid_charge_support_active = bool(self.plan_grid_charge_support_w and charge_window_active)
             export_window_active = export_window_n >= 0
             export_limit_now = export_limits[export_window_n] if export_window_active else IDLE_EXPORT_LIMIT
             export_mode_now = export_mode_of(export_limit_now)
@@ -914,7 +1000,9 @@ class Prediction(PredictionBatch):
 
                 # When set reserve enable is on pretend the reserve is the charge limit minus the
                 # minimum battery rate modelled as it can leak a little
-                if set_reserve_enable and (soc >= charge_limit_n):
+                # Shared support may continue below the charge target, but the
+                # configured reserve remains the hard floor.
+                if set_reserve_enable and (soc >= charge_limit_n) and not grid_charge_support_active:
                     reserve_expected = max(charge_limit_n, reserve)
 
             # Outside the recording window?
@@ -1023,9 +1111,9 @@ class Prediction(PredictionBatch):
                         else:
                             car_load_energy_bypass += car_load_scale / self.car_charging_loss
 
-                        # Model not allowing the car to charge from the battery - applies regardless of
-                        # car_energy_reported_load, which only controls CT-clamp house-load inclusion
-                        if (car_load_scale > 0) and (not self.car_charging_from_battery) and set_charge_window:
+                        # Preserve the native EV battery hold except when the opt-in site support model
+                        # is active; it represents whole-site load sharing, not EV-slot eligibility.
+                        if (car_load_scale > 0) and (not self.car_charging_from_battery) and set_charge_window and not grid_charge_support_active:
                             discharge_rate_now = battery_rate_min  # 0
                             if enable_save_stats:
                                 self.predict_car_hold_best[minute] = True
@@ -1088,11 +1176,12 @@ class Prediction(PredictionBatch):
             # Count load
             load_kwh += load_yesterday + car_gone_kwh
 
-            # Set discharge during charge?
+            # Native charge/deadband settings cannot suppress explicit shared
+            # support; its rate, inverter and reserve bounds remain below.
             if charge_window_active:
-                if not set_discharge_during_charge:
+                if not set_discharge_during_charge and not grid_charge_support_active:
                     discharge_rate_now = battery_rate_min
-                elif set_charge_window and soc >= charge_limit_n and (abs(calc_percent_limit(soc, soc_max) - calc_percent_limit(charge_limit_n, soc_max)) <= 1.0):
+                elif set_charge_window and soc >= charge_limit_n and (abs(calc_percent_limit(soc, soc_max) - calc_percent_limit(charge_limit_n, soc_max)) <= 1.0) and not grid_charge_support_active:
                     discharge_rate_now = battery_rate_min
 
             # Current real charge rate
@@ -1207,7 +1296,7 @@ class Prediction(PredictionBatch):
 
                 # Once force discharge starts the four hour rule is disabled
                 four_hour_rule = False
-            elif charge_window_active and soc < charge_limit_n:
+            elif charge_window_active and (soc < charge_limit_n or grid_charge_support_active):
                 # Charge enable
                 # Only tune charge rate on final plan not every simulation
                 if inverter_hybrid and (battery_rate_max_charge_dc > battery_rate_max_charge):
@@ -1223,24 +1312,29 @@ class Prediction(PredictionBatch):
                     window_end_step = min(max(((charge_window[charge_window_n]["end"] - self.minutes_now) // step) * step, minute), self.forecast_minutes)
                     pv_window_kwh = pv_remaining_kwh.get(minute, 0.0) - pv_remaining_kwh.get(window_end_step, 0.0)
 
-                charge_rate_now, charge_rate_now_curve = find_charge_rate(
-                    minute_absolute,
-                    soc,
-                    charge_window[charge_window_n],
-                    charge_limit_n,
-                    battery_rate_max_charge_combined,
-                    soc_max,
-                    charge_rate_curve,
-                    set_charge_low_power,
-                    self.charge_low_power_margin,
-                    battery_rate_min,
-                    battery_rate_max_scaling,
-                    battery_loss,
-                    None,
-                    pv_window_kwh=pv_window_kwh,
-                    low_power_pv_threshold_w=self.low_power_pv_threshold_w,
-                    solar_full_rate=self.set_charge_low_power_solar_full_rate,
-                )
+                if soc < charge_limit_n:
+                    charge_rate_now, charge_rate_now_curve = find_charge_rate(
+                        minute_absolute,
+                        soc,
+                        charge_window[charge_window_n],
+                        charge_limit_n,
+                        battery_rate_max_charge_combined,
+                        soc_max,
+                        charge_rate_curve,
+                        set_charge_low_power,
+                        self.charge_low_power_margin,
+                        battery_rate_min,
+                        battery_rate_max_scaling,
+                        battery_loss,
+                        None,
+                        pv_window_kwh=pv_window_kwh,
+                        low_power_pv_threshold_w=self.low_power_pv_threshold_w,
+                        solar_full_rate=self.set_charge_low_power_solar_full_rate,
+                    )
+                else:
+                    # The target ends charging but does not disable opt-in support
+                    # for the home's load during the remainder of this charge window.
+                    charge_rate_now, charge_rate_now_curve = 0, 0
                 charge_rate_now_curve_step = charge_rate_now_curve * step
 
                 battery_draw = -max(min(charge_rate_now_curve_step, max(charge_limit_n - soc, pv_now)), 0, -battery_to_max)
@@ -1254,7 +1348,7 @@ class Prediction(PredictionBatch):
                     pv_dc = 0
                 pv_ac = (pv_now - pv_dc) * inverter_loss_ac
 
-                if (charge_limit_n - soc) < (charge_rate_now_curve_step):
+                if soc < charge_limit_n and (charge_limit_n - soc) < (charge_rate_now_curve_step):
                     # The battery will hit the charge limit in this period, so if the charge was spread over the period
                     # it could be done from solar, but in reality it will be full rate and then stop meaning the solar
                     # won't cover it and it will likely create an import.
@@ -1264,6 +1358,23 @@ class Prediction(PredictionBatch):
                         pv_in_period = pv_compare / step * charge_time_remains
                         potential_import = min((charge_rate_now_curve * charge_time_remains) - pv_in_period, (charge_limit_n - soc))
                         metric_keep += max(potential_import * import_rate, 0)
+
+                # Explicit shadow-only physics; no flag is placed on the live base.
+                if grid_charge_support_active:
+                    battery_draw, pv_dc, pv_ac, support_peak_w = compute_car_planning_grid_charge_support(
+                        self.plan_grid_charge_support_w,
+                        load_yesterday,
+                        pv_now,
+                        inverter_hybrid,
+                        inverter_loss,
+                        charge_rate_now_curve_step,
+                        max(min(charge_limit_n, soc_max) - soc, 0) / battery_loss,
+                        discharge_rate_now_curve_step,
+                        battery_to_min,
+                        inverter_limit,
+                        step,
+                    )
+                    battery_state = "f+" if battery_draw < 0 else "f/" if battery_draw > 0 else "f~"
             else:
                 # ECO Mode.
                 #
@@ -1474,6 +1585,28 @@ class Prediction(PredictionBatch):
                 # The car in a dispatch that has gone away is met by the grid (or PV surplus), never the battery
                 diff += car_gone_kwh
 
+            # Observe the raw whole-site AC balance, before presentation rounding. Do not clamp
+            # grid demand, invent battery discharge, or change a candidate's cost. This covers the
+            # full displayed forecast, including steps after the optimiser's end_record boundary.
+            if import_diagnostics is not None:
+                # A modelled car outside the house CT is absent from diff; it still shares the
+                # grid connection. Net it against any surplus, without counting metered cars twice.
+                import_w = max(diff + car_load_energy_bypass, 0.0) * MINUTE_WATT / step
+                import_diagnostics["peak_w"] = max(import_diagnostics["peak_w"], import_w)
+                import_diagnostics["checked_minutes"] += step
+                if import_w - self.import_limit > 1e-6:
+                    import_diagnostics["excess_kwh"] += (import_w - self.import_limit) * step / MINUTE_WATT
+                    import_diagnostics["minutes_over"] += step
+                    if import_diagnostics["first_exceeded"] is None:
+                        import_diagnostics["first_exceeded"] = stamp
+            if self.plan_grid_support_import is not None:
+                # Raw whole-horizon evidence, including the intra-step boundary peak.
+                # Keep the cost/energy trace unchanged rather than replacing it with
+                # worst-case power. The optional import diagnostics remain independent.
+                average_w = max(diff + car_load_energy_bypass, 0) * MINUTE_WATT / step
+                peak_w = max(average_w, support_peak_w + (car_gone_kwh + car_load_energy_bypass) * MINUTE_WATT / step)
+                self.plan_grid_support_import[minute] = (average_w, peak_w)
+
             # Metric keep - pretend the battery is empty and you have to import instead of using the battery
             if best_soc_keep > 0 and soc <= best_soc_keep:
                 # A manual or alert floor still costs something to miss at a free or negative rate (#5162)
@@ -1593,6 +1726,7 @@ class Prediction(PredictionBatch):
             minute += step
 
         hours_left = minute_left / 60.0
+        self.import_limit_diagnostics = import_diagnostics
         if self.debug_enable or save:
             self.hours_left = hours_left
             self.final_car_soc = final_car_soc
