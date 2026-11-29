@@ -2380,7 +2380,8 @@ class UserInterface:
             entities = [entities]
 
         # The entity id carries the configured prefix (update.<prefix>_version), so match the config item's own entity
-        version_entity = self.config_index.get("version", {}).get("entity")
+        version_item = self.config_index.get("version", {})
+        version_entity = version_item.get("entity")
         if not version_entity or version_entity not in entities:
             return
 
@@ -2394,13 +2395,13 @@ class UserInterface:
             latest = self.releases.get("latest", None)
             if self.get_arg("auto_update", False):
                 self.log("Requested to skip Predbat version {}, but auto update is on, so it can't be skipped".format(latest))
-            elif not latest or latest == "Unknown" or latest == THIS_VERSION:
+            elif not version_item.get("value") or not latest or latest == "Unknown" or latest == THIS_VERSION:
                 self.log("Requested to skip the Predbat update, but there is no newer version to skip")
             else:
                 self.log("Skipping Predbat version {}, it will be offered again once a newer version is released".format(latest))
                 await self.async_set_skipped_predbat_version(latest)
-                self.expose_config("version", False, force=True)
+                self.expose_config("version", version_item.get("value"), force=True)
         elif service == "clear_skipped":
             self.log("Cleared the skipped Predbat version")
             await self.async_set_skipped_predbat_version(None)
-            self.expose_config("version", False, force=True)
+            self.expose_config("version", version_item.get("value"), force=True)
