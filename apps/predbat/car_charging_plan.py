@@ -2117,7 +2117,8 @@ def evaluate_car_charging(base, publish=True):
                     partial_base = copy(model_base)
                     partial_base.car_charging_limit = list(model_base.car_charging_limit)
                     partial_base.car_charging_limit[0] = planning_target
-                    continuous, report["partial_continuous_block_attempts"] = _continuous_grid_support_shadow(partial_base, options)
+                    continuous, partial_block_attempts = _continuous_grid_support_shadow(partial_base, options)
+                    report["partial_continuous_block_attempts"] = [{key: value for key, value in attempt.items() if key != "_candidate"} for attempt in partial_block_attempts]
                     if continuous is not None:
                         result, slots, windows, checks = continuous
                         delivered = min(check["final_ev_kwh"] for check in checks.values())

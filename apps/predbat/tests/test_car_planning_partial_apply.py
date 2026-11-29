@@ -4,6 +4,7 @@ from tests.car_planning_fixtures import car_settings
 
 from copy import deepcopy
 from datetime import timedelta
+import json
 from unittest.mock import patch
 
 from car_charging_execute import execute_car_charging_plan, publish_car_charging_slot
@@ -40,7 +41,11 @@ def test_partial_replay_dispatch_and_expiry(base):
     assert build_car_charging_plan_view({}, base.car_charging_report, now=base.now_utc)["plan_execution"] is True
     text = render_car_charging_preview(base.car_charging_report, None, now=base.now_utc)
     assert " / 100.0% requested" in text and "Simulation only" not in text
-    assert base.dashboard_values["binary_sensor." + base.prefix + "_car_charging_slot"]["state"] == "on"
+    slot = base.dashboard_values["binary_sensor." + base.prefix + "_car_charging_slot"]
+    assert slot["state"] == "on"
+    assert any(attempt.get("selected") for attempt in slot["attributes"]["plan"]["partial_continuous_block_attempts"])
+    # HA's REST transport JSON-encodes the complete entity before sending the lease.
+    json.dumps(slot["attributes"], allow_nan=False)
     assert all(service in ("number/set_value", "select/select_option") for service, _ in writes)
     count = len(writes)
     with patch("car_charging_plan._observation_clock", return_value=base.now_utc + timedelta(seconds=301)):
