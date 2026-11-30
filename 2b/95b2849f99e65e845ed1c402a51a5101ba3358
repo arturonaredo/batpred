@@ -1,0 +1,261 @@
+docs/car-battery-planning.md
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-702
+apps/predbat/tests/test_car_planning_native.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-797
+apps/predbat/car_charging_plan.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-2259
+apps/predbat/tests/test_car_planning_applied_view.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-898
+apps/predbat/tests/test_car_planning_economic.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-616
+apps/predbat/battery_window.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-97
+apps/predbat/inverter.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 67-70,3446-3575,3583-3585,3592-3597,3705,3712-3715
+apps/predbat/car_charging_arrival.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-224
+apps/predbat/tests/test_execute.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 19-23,2219
+apps/predbat/car_charging_observation.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-147
+apps/predbat/tests/test_car_planning_history_bridge.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-137
+apps/predbat/tests/test_predheat.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 14,28-39,185,192-202,909-1028
+docs/inverter-setup.md
+  s_edd779f97c5d28::t_7dcdd2e6350578 46,2755-2817,3956,4037-4039,4101-4144,4159-4168,4190-4194,4351
+apps/predbat/power_readiness.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-544
+apps/predbat/tests/test_car_planning_recurring.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-1572
+tools/test_car_charging_executor.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-259
+apps/predbat/tests/test_car_planning_core.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-256
+apps/predbat/predbat.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 573-574,1557-1562,1834-1836,1961,1971-1982,2740-2742
+apps/predbat/tests/test_plan_table_clarity.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-187
+apps/predbat/tests/test_car_planning_partial_apply.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-106
+apps/predbat/tests/test_deye_solarman_template.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-183
+apps/predbat/car_charging_publish.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-37
+apps/predbat/car_charging_config.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-116
+apps/predbat/tests/test_car_planning_priority.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-156
+apps/predbat/tests/test_plan_export_column.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-81
+apps/predbat/tests/test_car_planning_limited.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-95
+README.md
+  s_edd779f97c5d28::t_7dcdd2e6350578 3-6
+apps/predbat/tests/test_car_planning_storage.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-82
+apps/predbat/output.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 290-296,321,399,1419,1940,1942,1946,2197,3605-3612,3625-3629,3631-3637
+docs/apps-yaml.md
+  s_edd779f97c5d28::t_7dcdd2e6350578 2027-2056,2442-2443,2464-2487,2756-2804
+  s_edd779f97c5d28::t_bd054d79b81a24 2805
+apps/predbat/prediction_kernel.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1041
+apps/predbat/tests/test_car_manual_soc_planning.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-185
+apps/predbat/tests/test_car_planning_grid_support.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-2231
+apps/predbat/tests/test_car_planning_publication.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-73
+apps/predbat/tests/test_plan_compact_strategy.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-63
+.claude/skills/gitnexus-cli/SKILL.md
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-110
+apps/predbat/car_charging_execute.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-1019
+apps/predbat/tests/test_load_forecast_history.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 729-941
+apps/predbat/tests/test_car_planning_preview_integration.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-185
+apps/predbat/car_charging_household.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-1340
+apps/predbat/tests/test_car_planning_combined.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-434
+apps/predbat/tests/test_car_planning_now.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-290
+apps/predbat/tests/test_car_planning_preferences.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-280
+.claude/skills/gitnexus-exploring/SKILL.md
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-100
+apps/predbat/fetch.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 21-22,24,79,141-152,399-415,420,434-464,2178-2181,2579,2589-2592,2594-2595,2597-2598,2606-2615,2624-2628,2644-2645,2773,2776-2777,2912-2913,2917-2920,3850-3853,4773,4777-4780,4790-4806,4811,4813,4818-4820,4823,4826,4829,4831,4834,4871,4873-4874,4915,4917-4918,4925-4928,4931,4934-4935,4940,4943,4946,4951,4955,4957,4959,4962,4966,4972-4974,4984-4993,4996-4997,5001-5002,5006-5007,5012-5018,5058-5064,5068-5455,5461,5466-5472,5475-5477,5485-5526,5534-5556,5790
+apps/predbat/prediction.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 21-22,79-137,174-175,249-250,295,668-671,749-762,925,991-993,1018-1020,1132-1134,1197-1198,1200,1202,1317,1333-1355,1369,1379-1395,1613-1634,1754
+apps/predbat/tests/test_car_planning_capabilities.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-397
+apps/predbat/tests/test_import_limit.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-366
+apps/predbat/tests/test_load_forecast_replaces.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-483
+apps/predbat/car_charging_recurring.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-580
+apps/predbat/userinterface.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1113-1115,2383-2384,2398,2403,2407
+apps/predbat/tests/test_car_planning_battery_windows.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-248
+CLAUDE.md
+  s_edd779f97c5d28::t_7dcdd2e6350578 170,174-178,183-184,186,201-206
+AGENTS.md
+  s_edd779f97c5d28::t_7dcdd2e6350578 147,149,153-157,162-163,165,180-185
+apps/predbat/tests/test_car_planning_preview.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-794
+apps/predbat/execute.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 700-707
+apps/predbat/tests/test_car_planning_vehicle_policy.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-207
+apps/predbat/ha.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 799,1073,1082-1087,1105-1120,1149,1154
+templates/predheat.yaml
+  s_edd779f97c5d28::t_7dcdd2e6350578 83,87-101
+  s_edd779f97c5d28::t_22fa4b71aec676 102
+apps/predbat/car_charging_view.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-1165
+apps/predbat/tests/test_car_planning_migration.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-130
+apps/predbat/tests/test_core_update_notice.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-84
+apps/predbat/config.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 100-117,1065-1072,2845,2907-2908,2942-2984
+templates/deye_solarman.yaml
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-239
+apps/predbat/tests/test_plan_json_rate_adjust.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 216-217,236-237
+apps/predbat/tests/test_car_planning_actual.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-479
+apps/predbat/tests/test_power_readiness.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-1055
+apps/predbat/tests/test_download.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 2000,2002,2071,2077
+apps/predbat/tests/test_car_planning_targets.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-263
+apps/predbat/tests/test_car_executor_contract.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-105
+docs/predheat.md
+  s_edd779f97c5d28::t_7dcdd2e6350578 225-277,287-292,294,296-303,306-309,311-322
+coverage/cases/random_results.json
+  s_edd779f97c5d28::t_7dcdd2e6350578 5,11-17,19-22,30-36,38-41,49-51,57-60,68-72,74-79,88-89,91,95-98,106-112,114-117,125-131,134-136,155,163-166,168-169,172-174,182-185,188,190-193,201-207,209-212,231,239-245,248-250,258-264,268-269,277-283,285-288,296-302,304-307,315,318,325-326,334-337,340,343-345,353-356,359,361-364,372-378,380-383
+apps/predbat/storage.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 369-379,560-562
+  s_edd779f97c5d28::t_ddc0ed9d309b61 563
+apps/predbat/tests/test_car_planning_entrypoints.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-390
+apps/predbat/tests/test_car_planning_partial.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-179
+apps/predbat/tests/test_car_planning_session.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-218
+.claude/skills/gitnexus-impact-analysis/SKILL.md
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-167
+apps/predbat/tests/test_plan_execute_split.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 871-878
+apps/predbat/web.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 2787,2796-2799,2866,2880,2918-2923,2945,3001-3003
+apps/predbat/tests/test_car_planning_config.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-91
+apps/predbat/tests/test_car_planning_measurements.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-142
+tools/debug-journal.md
+  s_edd779f97c5d28::t_7dcdd2e6350578 11-34,75-80,804
+docs/grid-import-limit.md
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-108
+apps/predbat/tests/test_prediction_grid_support.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-199
+apps/predbat/tests/test_car_planning_template.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-506
+apps/predbat/car_charging_solver.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-722
+apps/predbat/tests/test_plan_staleness_js.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 49
+apps/predbat/inverter_service_control.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-297
+apps/predbat/compare.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 20,205-213
+.claude/skills/gitnexus-debugging/SKILL.md
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-131
+apps/predbat/predheat.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 22,37-50,136-228,257-258,283-285,300-301,739-746,852-872,926,940,981-1013
+apps/predbat/car_charging_measurements.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-17
+apps/predbat/tests/test_car_planning_power_matrix.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-436
+.cspell/custom-dictionary-workspace.txt
+  s_edd779f97c5d28::t_7dcdd2e6350578 5-6,9,26,34,72,85,90,93,99,104,126,135,137,139-140,143,149,157,162,178,187,194-197,201-202,208-209,217-218,220,231,246,250,266-268,282,286-292,295,308,310,314,319,326,330-331,350-351,387,400,414,420,432,435,438,440,445-447,449-451,457,468,498-499,506-507,539,573-574,584-585,604-605,613-617,628,640,651,689,703,706-709,722-723,751,753,755,762,764,771-773,777,799-800,837,870,872,881-882,888,927,960,980-982,986,991,993-994,998
+apps/predbat/tests/test_sigenergy.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1863-1880,7045
+apps/predbat/car_charging_policy.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-151
+apps/predbat/sigenergy.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 673-675
+apps/predbat/tests/test_car_planning_battery_windows_core.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-866
+apps/predbat/tests/test_car_planning_authority_matrix.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-542
+templates/example_chart_predheat.yaml_template
+  s_edd779f97c5d28::t_7dcdd2e6350578 93-102
+  s_edd779f97c5d28::t_062e9c3538e565 92
+apps/predbat/evening_load_forecast.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-93
+.claude/skills/gitnexus-refactoring/SKILL.md
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-164
+apps/predbat/web_helper.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 7181-7296,7307-7320,7326-7340,7352-7353,7377-7381,7387-7390,7406,7411,7431-7434,7447,7478-7493,7518,7556-7557,7568,7572-7577,7590,7639,7669-7670,7690,7699-7705,7735,8274,8276,8300-8303,8306,8456,8458-8461,8471,8474,8485-8486,8493-8496,8523-8524,8548-8553,8559-8561,8604-9452
+  s_edd779f97c5d28::t_3fdb0af475d86e 9453-9457
+apps/predbat/car_charging_storage.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-42
+apps/predbat/tests/test_set_rate_thresholds.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1569-1607,1766
+tools/migrate_car_planning.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-142
+apps/predbat/const.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 202-203
+apps/predbat/tests/test_car_planning_reference_display.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-85
+apps/predbat/tests/test_solis_handover.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 184
+.claude/skills/gitnexus-guide/SKILL.md
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-138
+mkdocs.yml
+  s_edd779f97c5d28::t_7dcdd2e6350578 18-19
+apps/predbat/car_charging_replay.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-103
+apps/predbat/tests/test_car_planning_arrival.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-347
+apps/predbat/tests/car_planning_fixtures.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-77
+apps/predbat/tests/test_car_planning_single_table.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-1775
+apps/predbat/tests/test_service_sequences.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-300
+apps/predbat/plan.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 66,362-367,2586-2620,2972-2980,5998-6023,6328
+apps/predbat/tests/test_cloud_modulation.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 38,115-209
+  s_edd779f97c5d28::t_a7ec4bdf717c25 210-213
+apps/predbat/tests/test_car_planning_apply.py
+  s_edd779f97c5d28::t_7dcdd2e6350578 1-1168
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2b95b2849f99e65e845ed1c402a51a5101ba3358",
+  "prompts": {},
+  "sessions": {
+    "s_edd779f97c5d28": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_de5a26a89ffehXgCge9BxdHCu6",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
