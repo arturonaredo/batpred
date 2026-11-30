@@ -1,0 +1,544 @@
+"""Opt-in cheap-period energy readiness, never a raised physical safety reserve.
+
+The policy requests ordinary shared charge targets so cheap grid energy supplies
+normal loads and the battery remains usable for demand above the import setting.
+All resulting controls still require complete independent native safety replay.
+"""
+
+from copy import copy, deepcopy
+from dataclasses import is_dataclass, replace
+import math
+from types import SimpleNamespace
+
+
+def readiness_settings(base):
+    """Validate explicit policy settings in native minor-currency and percentage units."""
+    raw = getattr(base, "args", {}).get("battery_power_readiness")
+    if raw is None:
+        return {"enabled": False}
+    defaults = {"enabled": False, "auto_ev_now": False, "target_soc_percent": 35, "maximum_soc_percent": 60, "minimum_cheap_minutes": 360, "cheap_price_ceiling": 10.0, "daily_energy_margin_kwh": 0.0}
+    if not isinstance(raw, dict) or set(raw) - set(defaults):
+        raise ValueError("Invalid power readiness settings")
+    settings = {**defaults, **raw}
+    if type(settings["enabled"]) is not bool or type(settings["auto_ev_now"]) is not bool:
+        raise ValueError("Invalid power readiness enable flag")
+    for name, low, high in (("target_soc_percent", 1, 95), ("maximum_soc_percent", 1, 95), ("minimum_cheap_minutes", 30, 2880), ("cheap_price_ceiling", -1000, 1000), ("daily_energy_margin_kwh", 0, 10)):
+        value = settings[name]
+        if type(value) not in (int, float) or not math.isfinite(value) or not low <= value <= high:
+            raise ValueError("Invalid power readiness " + name)
+    if settings["maximum_soc_percent"] < settings["target_soc_percent"] or settings["minimum_cheap_minutes"] % 5:
+        raise ValueError("Invalid power readiness bounds")
+    if any(settings[name] != int(settings[name]) for name in ("target_soc_percent", "maximum_soc_percent")):
+        raise ValueError("Power readiness targets require whole percentages")
+    return settings
+
+
+def readiness_enabled(base):
+    """Return only the explicit service opt-in, without inferring authority from tariffs."""
+    return readiness_settings(base)["enabled"]
+
+
+def cheap_readiness_periods(base, slots, minimum=None):
+    """Share strict below-ceiling tariff eligibility between domestic targets and temporary EV priority."""
+    settings = readiness_settings(base)
+    if not settings["enabled"]:
+        return []
+    minimum = max(settings["minimum_cheap_minutes"], minimum or 0)
+    prices = []
+    for slot in slots:
+        values = [base.rate_import.get(base.minutes_now + slot.start_min + offset) for offset in range(slot.duration_min)]
+        if any(type(value) not in (int, float) or not math.isfinite(value) for value in values):
+            raise ValueError("Incomplete power readiness rates")
+        prices.append(sum(values) / slot.duration_min)
+    if any(type(price) not in (int, float) or not math.isfinite(price) for price in prices):
+        raise ValueError("Invalid power readiness rates")
+    # This is a power-availability service: a brief cheaper opportunity later
+    # cannot erase a long band that is already below the user's cheap ceiling.
+    threshold = settings["cheap_price_ceiling"]
+    periods = []
+    index = 0
+    while index < len(slots):
+        if prices[index] >= threshold:
+            index += 1
+            continue
+        first = index
+        while index < len(slots) and prices[index] < threshold:
+            index += 1
+        start = base.minutes_now + slots[first].start_min
+        end = base.minutes_now + slots[index - 1].start_min + slots[index - 1].duration_min
+        observed_prior_minutes = 0
+        if first == 0:
+            for minute in range(start - 5, start - int(minimum) - 1, -5):
+                price = base.rate_import.get(minute)
+                if type(price) not in (int, float) or not math.isfinite(price) or price >= threshold:
+                    break
+                observed_prior_minutes += 5
+        if end - start + observed_prior_minutes < minimum:
+            continue
+        periods.append({"first": first, "stop": index, "start": start, "end": end})
+    return periods
+
+
+def current_readiness_period(base, observed_now, minimum=None):
+    """Require a known qualifying cheap band covering the actual wall-clock observation."""
+    slots = [SimpleNamespace(start_min=minute, duration_min=5) for minute in range(0, base.forecast_minutes, 5)]
+    periods = cheap_readiness_periods(base, slots, minimum)
+    minute = (observed_now - base.midnight_utc).total_seconds() / 60
+    return next((period for period in periods if period["start"] <= minute < period["end"]), None)
+
+
+def _published_rate(base, minute):
+    """Return a base-tariff value only when its published provenance is complete."""
+    rates = getattr(base, "rate_import_base", None)
+    replicated = getattr(base, "rate_import_replicated", None)
+    if not isinstance(rates, dict) or not isinstance(replicated, dict):
+        return None
+    value = rates.get(minute)
+    if type(value) not in (int, float) or not math.isfinite(value) or minute in replicated:
+        return None
+    return value
+
+
+def _published_cheap_start(base, slots, after, settings):
+    """Find the next complete qualifying base-tariff band without extrapolation."""
+    expected = after
+    run_start = None
+    run_minutes = 0
+    for slot in slots:
+        start = base.minutes_now + slot.start_min
+        end = start + slot.duration_min
+        if end <= after:
+            continue
+        if start < after or start != expected or slot.duration_min != 5:
+            return None, "published_coverage_gap"
+        prices = [_published_rate(base, minute) for minute in range(start, end)]
+        if any(price is None for price in prices):
+            return None, "published_coverage_gap"
+        if sum(prices) / len(prices) < settings["cheap_price_ceiling"]:
+            if run_start is None:
+                run_start = start
+                run_minutes = 0
+            run_minutes += slot.duration_min
+            if run_minutes >= settings["minimum_cheap_minutes"]:
+                return run_start, "published"
+        else:
+            run_start = None
+            run_minutes = 0
+        expected = end
+    return None, "next_cheap_not_in_horizon"
+
+
+def _published_cheap_span(base, start, end, settings):
+    """Require the active readiness interval itself to be a published cheap base-tariff band."""
+    for step_start in range(start, end, 5):
+        prices = [_published_rate(base, minute) for minute in range(step_start, step_start + 5)]
+        if any(price is None for price in prices):
+            return False, "published_coverage_gap"
+        if sum(prices) / len(prices) >= settings["cheap_price_ceiling"]:
+            return False, "current_cheap_not_published"
+    return True, "published"
+
+
+def readiness_ev_priority(base, requested, mode, observed_now):
+    """Temporarily prefer an immediate safe start without writing or losing the requested selector."""
+    settings = readiness_settings(base)
+    if mode != "apply" or requested not in ("cost", "asap") or not settings["enabled"] or not settings["auto_ev_now"]:
+        return requested
+    try:
+        return "now" if current_readiness_period(base, observed_now, minimum=360) else requested
+    except (ValueError, KeyError, AttributeError, TypeError):
+        return requested
+
+
+def readiness_profile(base, options, result, slots):
+    """Derive cheap intervals, peak support targets, and next-window daily energy need."""
+    settings = readiness_settings(base)
+    inactive = {"active": False, "periods": []}
+    if not settings["enabled"]:
+        return inactive
+    if options.get("control_model") != "deye_solarman" or not options.get("grid_charge_support_w"):
+        raise ValueError("Power readiness requires shared grid support")
+    if not slots or len(result.actions) != len(slots):
+        raise ValueError("Incomplete power readiness action timeline")
+    periods = []
+    for period in cheap_readiness_periods(base, slots):
+        first, index, start, end = (period[name] for name in ("first", "stop", "start", "end"))
+        debt = maximum_debt = 0.0
+        discharge_efficiency = base.inverter_loss * base.battery_loss_discharge
+        charge_efficiency = base.inverter_loss * base.battery_loss
+        if not 0 < discharge_efficiency <= 1 or not 0 < charge_efficiency <= 1:
+            raise ValueError("Invalid power readiness efficiencies")
+        for slot, action in zip(slots[first:index], result.actions[first:index]):
+            minute = slot.start_min
+            duration = slot.duration_min
+            house = max(base.load_minutes_step[minute], base.load_minutes_step10[minute])
+            pv = min(base.pv_forecast_minute_step[minute], base.pv_forecast_minute10_step[minute]) * base.inverter_loss
+            pv = min(pv, base.inverter_limit * duration)
+            ev = base.car_charging_rate[0] * duration / 60 if action.ev_action == "on" else 0
+            headroom = options["grid_charge_support_w"] * duration / 60000 - (house + ev - pv)
+            draw = -headroom / discharge_efficiency if headroom < 0 else -min(headroom * charge_efficiency, base.battery_rate_max_charge * duration)
+            debt = max(0.0, debt + draw)
+            maximum_debt = max(maximum_debt, debt)
+        peak_required_kwh = base.reserve + maximum_debt * 1.1
+        peak_required_percent = math.ceil(peak_required_kwh * 100 / base.soc_max - 1e-9)
+        safety_target_percent = math.ceil(base.reserve * 100 / base.soc_max) + 1
+        configured_target_kwh = base.soc_max * settings["target_soc_percent"] / 100
+        peak_policy_requirement_kwh = max(
+            configured_target_kwh,
+            min(peak_required_kwh, base.soc_max * settings["maximum_soc_percent"] / 100),
+        )
+        peak_target = min(
+            settings["maximum_soc_percent"],
+            max(
+                settings["target_soc_percent"],
+                math.ceil(peak_policy_requirement_kwh * 100 / base.soc_max - 1e-9),
+                safety_target_percent,
+            ),
+        )
+        peak_target_kwh = base.soc_max * peak_target / 100
+        required_kwh = peak_required_kwh
+        daily_margin = settings["daily_energy_margin_kwh"]
+        margin_status = "disabled" if daily_margin == 0 else "not_evaluated"
+        next_cheap_start = None
+        margin_stored = 0.0
+        margin_applied = 0.0
+        margin_shortfall = 0.0
+        forecast_energy = 0.0
+        daily_requirement_kwh = None
+        margin_target_eligible = False
+        if daily_margin > 0:
+            published_current, current_status = _published_cheap_span(base, start, end, settings)
+            if not published_current:
+                margin_status = current_status
+                margin_shortfall = daily_margin
+            else:
+                next_cheap_start, margin_status = _published_cheap_start(base, slots, end, settings)
+                if next_cheap_start is None:
+                    margin_shortfall = daily_margin
+                else:
+                    margin_stored = daily_margin / discharge_efficiency
+                    future_debt = future_peak_debt = 0.0
+                    expected_future_start = end
+                    for slot, action in zip(slots[index:], result.actions[index:]):
+                        slot_start = base.minutes_now + slot.start_min
+                        slot_end = slot_start + slot.duration_min
+                        if slot_start >= next_cheap_start:
+                            break
+                        if slot_start != expected_future_start or slot_end > next_cheap_start:
+                            margin_status = "forecast_coverage_gap"
+                            next_cheap_start = None
+                            break
+                        minute = slot.start_min
+                        duration = slot.duration_min
+                        house = max(base.load_minutes_step[minute], base.load_minutes_step10[minute])
+                        pv = min(base.pv_forecast_minute_step[minute], base.pv_forecast_minute10_step[minute]) * base.inverter_loss
+                        pv = min(pv, base.inverter_limit * duration)
+                        ev = base.car_charging_rate[0] * duration / 60 if action.ev_action == "on" else 0
+                        net_load = house + ev - pv
+                        if net_load > 0:
+                            future_debt += net_load / discharge_efficiency
+                        elif net_load < 0:
+                            solar_charge = min(-net_load * charge_efficiency, base.battery_rate_max_charge * duration)
+                            future_debt = max(0.0, future_debt - solar_charge)
+                        future_peak_debt = max(future_peak_debt, future_debt)
+                        expected_future_start = slot_end
+                    if next_cheap_start is not None and expected_future_start != next_cheap_start:
+                        margin_status = "forecast_coverage_gap"
+                        next_cheap_start = None
+                    if next_cheap_start is not None:
+                        forecast_energy = future_peak_debt
+                        daily_requirement_kwh = base.reserve + future_peak_debt * 1.1
+                        required_without_margin_kwh = max(peak_policy_requirement_kwh, daily_requirement_kwh)
+                        required_kwh = required_without_margin_kwh + margin_stored
+                        available_margin = max(0.0, base.soc_max - required_without_margin_kwh) * discharge_efficiency
+                        margin_applied = min(daily_margin, available_margin)
+                        margin_shortfall = max(0.0, daily_margin - margin_applied)
+                        margin_target_eligible = True
+                    else:
+                        forecast_energy = 0.0
+                        margin_stored = 0.0
+                        margin_shortfall = daily_margin
+        else:
+            forecast_energy = 0.0
+        if margin_target_eligible:
+            target = min(100, max(peak_target, math.ceil(required_kwh * 100 / base.soc_max - 1e-9)))
+        else:
+            target = peak_target
+        if target <= math.ceil(base.reserve * 100 / base.soc_max):
+            raise ValueError("Readiness target cannot be represented above safety reserve")
+        target_soc_kwh = base.soc_max * target / 100
+        peak_target_capped = peak_required_percent > settings["maximum_soc_percent"]
+        target_capped = required_kwh > base.soc_max if margin_target_eligible else peak_target_capped
+        periods.append(
+            {
+                "start": start,
+                "end": end,
+                "target_soc_percent": math.ceil(target),
+                "forecast_peak_energy_kwh": maximum_debt,
+                "peak_required_soc_kwh": peak_required_kwh,
+                "peak_target_soc_percent": peak_target,
+                "peak_target_capped": peak_target_capped,
+                "peak_target_shortfall_kwh": max(0.0, peak_required_kwh - peak_target_kwh),
+                "target_capped": target_capped,
+                "required_soc_kwh": required_kwh,
+                "next_cheap_start_minute": next_cheap_start,
+                "daily_energy_margin_status": margin_status,
+                "daily_energy_margin_requested_kwh": daily_margin,
+                "daily_energy_margin_applied_kwh": margin_applied,
+                "daily_energy_margin_stored_kwh": margin_stored,
+                "daily_energy_margin_shortfall_kwh": margin_shortfall,
+                "forecast_energy_to_next_cheap_kwh": forecast_energy,
+                "daily_energy_requirement_kwh": daily_requirement_kwh,
+                "target_shortfall_kwh": max(0.0, required_kwh - target_soc_kwh),
+            }
+        )
+    if not periods:
+        return inactive
+    return {
+        "active": True,
+        "target_soc_percent": max(period["target_soc_percent"] for period in periods),
+        "periods": periods,
+        "cheap_threshold": settings["cheap_price_ceiling"],
+        "minimum_cheap_minutes": settings["minimum_cheap_minutes"],
+        "daily_energy_margin_kwh": settings["daily_energy_margin_kwh"],
+        "physical_reserve_unchanged_kwh": base.reserve,
+        "buffer_usable_for_peak_support": True,
+        "cost_basis": "explicit_power_availability_service_not_measured_energy_savings",
+        "solver_flow_estimates_pre_policy": True,
+    }
+
+
+def prepare_candidate(base, options, result, slots, windows=None, service_target_percent=None):
+    """Overlay the same independent readiness targets on candidate or reference controls."""
+    profile = readiness_profile(base, options, result, slots)
+    if not profile["active"]:
+        return result
+    if service_target_percent is not None:
+        settings = readiness_settings(base)
+        daily_target_authorized = settings["daily_energy_margin_kwh"] > 0 and any(period.get("daily_energy_margin_status") == "published" for period in profile["periods"])
+        maximum_target = 100 if daily_target_authorized else settings["maximum_soc_percent"]
+        if type(service_target_percent) is not int or not settings["target_soc_percent"] <= service_target_percent <= maximum_target:
+            raise ValueError("Readiness replay target exceeds authorised bounds")
+        if options.get("house_only") is not True or any(action.ev_action != "off" for action in result.actions):
+            raise ValueError("Readiness replay target requires an OFF-EV household service")
+        for period in profile["periods"]:
+            period["target_soc_percent"] = max(period["target_soc_percent"], service_target_percent)
+        profile["target_soc_percent"] = max(period["target_soc_percent"] for period in profile["periods"])
+    from car_charging_plan import _native_windows, _solver_charge_run_limits
+    from battery_window import commands_respect_windows
+
+    if windows is None:
+        windows = _native_windows(base, result, slots)
+        limits = _solver_charge_run_limits(base, result, slots)
+        windows = (windows[0], windows[1], limits)
+    ev_windows, inherited_windows, inherited_limits = deepcopy(windows)
+    actions, charge_windows, charge_limits, commands = [], [], [], []
+    for slot, action in zip(slots, result.actions):
+        start = base.minutes_now + slot.start_min
+        end = start + slot.duration_min
+        target = next((limit for window, limit in zip(inherited_windows, inherited_limits) if window["start"] <= start and end <= window["end"]), 0)
+        requested = next((period["target_soc_percent"] for period in profile["periods"] if period["start"] <= start and end <= period["end"]), 0)
+        # Existing mode commitments and solar-only EV supply remain authoritative.
+        committed = slot.start_min < options.get("initial_window_remaining_minutes", 0) and options.get("initial_window_mode") != "charge"
+        solar_ev = options.get("ev_charging_priority") == "solar" and action.ev_action == "on"
+        mode = action.battery_mode
+        if requested and not committed and not solar_ev:
+            if "charge" not in getattr(slot, "allowed_battery_modes", ("demand", "charge")):
+                raise ValueError("Power readiness conflicts with explicit manual battery mode")
+            mode = "charge"
+            target = max(target, base.soc_max * requested / 100)
+        new_action = replace(action, battery_mode=mode) if is_dataclass(action) else copy(action)
+        if not is_dataclass(action):
+            new_action.battery_mode = mode
+        actions.append(new_action)
+        if mode in ("charge", "hold"):
+            if charge_windows and charge_windows[-1]["end"] == start and charge_limits[-1] == target and charge_windows[-1]["average"] == slot.import_price:
+                charge_windows[-1]["end"] = end
+            else:
+                charge_windows.append({"start": start, "end": end, "average": slot.import_price})
+                charge_limits.append(target)
+        commands.append({"start": start, "end": end, "target_soc": round(target * 100 / base.soc_max) if mode == "charge" else 0, "freeze": mode == "hold", "power_w": None, "ev_on": action.ev_action == "on"})
+    if not commands_respect_windows(commands, options.get("battery_min_window_minutes", 5), options.get("initial_window_mode"), options.get("initial_window_remaining_minutes", 0)):
+        raise ValueError("Power readiness violates battery mode commitment")
+    prepared = SimpleNamespace(**{**vars(result), "actions": tuple(actions)})
+    prepared.power_readiness = profile
+    prepared.native_policy_windows = (ev_windows, charge_windows, charge_limits)
+    return prepared
+
+
+def continuous_charge_windows(base, options, result, slots, windows):
+    """Propose constant same-price readiness targets, never grant replay or execution authority."""
+    unchanged = {"changed": False, "reason": "not_eligible"}
+    settings = readiness_settings(base)
+    profile = getattr(result, "power_readiness", {})
+    if (
+        not settings.get("enabled")
+        or not isinstance(profile, dict)
+        or not profile.get("active")
+        or options.get("ev_charging_priority") not in ("cost", "now", "asap", "solar")
+        or options.get("control_model") != "deye_solarman"
+        or not options.get("grid_charge_support_w")
+    ):
+        return windows, unchanged
+    if len(getattr(result, "actions", ())) != len(slots) or not slots or len(windows) != 3 or len(windows[1]) != len(windows[2]):
+        return windows, {**unchanged, "reason": "incomplete_timeline"}
+    previous_end = slots[0].start_min
+    targets, active, covered, keys = [], [], [0] * len(windows[1]), []
+    for slot, action in zip(slots, result.actions):
+        if slot.start_min != previous_end or slot.duration_min != 5 or action.slot_index != slot.index:
+            return windows, {**unchanged, "reason": "incomplete_timeline"}
+        previous_end = slot.start_min + slot.duration_min
+        start, end = base.minutes_now + slot.start_min, base.minutes_now + previous_end
+        matches = [i for i, window in enumerate(windows[1]) if window["start"] < end and window["end"] > start]
+        if len(matches) > 1 or any(not windows[1][i]["start"] <= start < end <= windows[1][i]["end"] for i in matches):
+            return windows, {**unchanged, "reason": "ambiguous_native_windows"}
+        index = matches[0] if matches else None
+        target = windows[2][index] if index is not None else None
+        if index is not None:
+            if type(target) not in (int, float) or not math.isfinite(target) or not 0 <= target <= base.soc_max:
+                return windows, {**unchanged, "reason": "invalid_target"}
+            covered[index] += slot.duration_min
+        active.append(index)
+        targets.append(target)
+        period = next((i for i, p in enumerate(profile.get("periods", [])) if p["start"] <= start < end <= p["end"]), None)
+        price = slot.import_price
+        eligible = period is not None and index is not None and action.battery_mode == "charge" and "charge" in getattr(slot, "allowed_battery_modes", ("demand", "charge"))
+        eligible = eligible and type(price) in (int, float) and math.isfinite(price) and price < settings["cheap_price_ceiling"] and windows[1][index]["average"] == price
+        keys.append((period, price) if eligible else None)
+    if any(minutes != window["end"] - window["start"] for minutes, window in zip(covered, windows[1])):
+        return windows, {**unchanged, "reason": "incomplete_native_windows"}
+    proposed, changes_before, changes_after, groups = list(targets), 0, 0, 0
+    first = 0
+    while first < len(slots):
+        stop = first + 1
+        while keys[first] is not None and stop < len(slots) and keys[stop] == keys[first]:
+            stop += 1
+        original = targets[first:stop]
+        if keys[first] is not None and any(right < left - 1e-9 for left, right in zip(original, original[1:])):
+            proposed[first:stop] = [max(original)] * len(original)
+            changes_before += sum(abs(right - left) > 1e-9 for left, right in zip(original, original[1:]))
+            groups += 1
+        first = stop
+    if not groups:
+        return windows, {**unchanged, "reason": "no_target_drops"}
+    new_windows, new_limits = [], []
+    for slot, index, target in zip(slots, active, proposed):
+        if index is None:
+            continue
+        start = base.minutes_now + slot.start_min
+        price = windows[1][index]["average"]
+        if new_windows and new_windows[-1]["end"] == start and new_windows[-1]["average"] == price and new_limits[-1] == target:
+            new_windows[-1]["end"] = start + slot.duration_min
+        else:
+            new_windows.append({"start": start, "end": start + slot.duration_min, "average": price})
+            new_limits.append(target)
+    return (deepcopy(windows[0]), new_windows, new_limits), {
+        "changed": True,
+        "same_price_groups": groups,
+        "target_changes_before": changes_before,
+        "target_changes_after": changes_after,
+        "maximum_existing_target_preserved": True,
+        "ev_schedule_unchanged": True,
+    }
+
+
+def readiness_input_fingerprint(base):
+    """Bind a domestic service to actual tariff and forecast inputs while SOC is independently replayed."""
+    import hashlib
+    import json
+
+    offsets = range(0, base.forecast_minutes, 5)
+    payload = {
+        "settings": readiness_settings(base),
+        "minutes_now": base.minutes_now,
+        "forecast_minutes": base.forecast_minutes,
+        "rates": [base.rate_import.get(minute) for minute in range(base.minutes_now - int(readiness_settings(base).get("minimum_cheap_minutes", 360)), base.minutes_now + base.forecast_minutes)],
+        "forecasts": {name: [getattr(base, name).get(offset) for offset in offsets] for name in ("load_minutes_step", "load_minutes_step10", "pv_forecast_minute_step", "pv_forecast_minute10_step")},
+    }
+    return hashlib.sha256(json.dumps(payload, sort_keys=True, allow_nan=False).encode()).hexdigest()
+
+
+def stage_household_readiness(base, options, slots, unavailable_reason):
+    """Stage an explicitly authorised OFF-EV power service without pretending it is an energy saving."""
+    from car_charging_plan import _candidate_commands, _replay_candidate
+    from car_charging_household import _native_adjusted_cost, _paired_passed, _plan_report, _public_checks
+    from car_charging_execute import command_fingerprint, execution_fingerprint
+
+    actions = tuple(SimpleNamespace(slot_index=slot.index, battery_mode="demand", ev_action="off", discharge_limit_kw=None) for slot in slots)
+    seed = SimpleNamespace(status="power_readiness_service", actions=actions, total_cost=None)
+    result = prepare_candidate(base, options, seed, slots, ([], [], []))
+    if not getattr(result, "power_readiness", {}).get("active"):
+        return None
+    windows, checks = _replay_candidate(base, options, result, slots)
+    attempts = [
+        {
+            "target_soc_percent": result.power_readiness["target_soc_percent"],
+            "paired_safe": _paired_passed(checks, base.forecast_minutes),
+            "target_achieved": all(check.get("readiness_target_achieved", True) for check in checks.values()),
+            "target_shortfall_kwh": max((check.get("readiness_target_shortfall_kwh", 0.0) for check in checks.values()), default=0.0),
+        }
+    ]
+    if not attempts[-1]["paired_safe"] and options.get("house_only") is True:
+        initial_target = result.power_readiness["target_soc_percent"]
+        settings = readiness_settings(base)
+        daily_target_authorized = settings["daily_energy_margin_kwh"] > 0 and any(period.get("daily_energy_margin_status") == "published" for period in result.power_readiness["periods"])
+        maximum = 100 if daily_target_authorized else settings["maximum_soc_percent"]
+        # Search only more stored energy inside the same eligible cheap bands.
+        # Every trial keeps EV OFF and Demand outside those bands: no tariff
+        # optimiser, new expensive charge window or reduced replay horizon.
+        targets = list(range(initial_target + 5, maximum, 5)) + ([maximum] if maximum > initial_target else [])
+        for target in targets:
+            result = prepare_candidate(base, options, seed, slots, ([], [], []), service_target_percent=target)
+            windows, checks = _replay_candidate(base, options, result, slots)
+            attempts.append(
+                {
+                    "target_soc_percent": target,
+                    "paired_safe": _paired_passed(checks, base.forecast_minutes),
+                    "target_achieved": all(check.get("readiness_target_achieved", True) for check in checks.values()),
+                    "target_shortfall_kwh": max((check.get("readiness_target_shortfall_kwh", 0.0) for check in checks.values()), default=0.0),
+                }
+            )
+            if attempts[-1]["paired_safe"]:
+                break
+    if not _paired_passed(checks, base.forecast_minutes):
+        return _plan_report(base, "power_readiness_native_replay_failed", native_checks=_public_checks(checks), power_readiness=result.power_readiness, power_readiness_target_attempts=attempts)
+    costs = _native_adjusted_cost(base, checks)
+    if costs is None:
+        return _plan_report(base, "power_readiness_costs_unavailable")
+    commands = _candidate_commands(base, result, slots, windows)
+    report = _plan_report(
+        base,
+        unavailable_reason,
+        status="candidate",
+        household_executor="grid_charge_support",
+        power_readiness_service=True,
+        power_readiness_target_attempts=attempts,
+        power_readiness=deepcopy(result.power_readiness),
+        battery_plan_improvement=False,
+        service_costs=costs,
+        cost_convention="explicit_power_availability_service_paired_native_cost_not_claimed_savings",
+        control_model="deye_solarman",
+        grid_charge_support_w=options["grid_charge_support_w"],
+        import_limit_w=options["import_limit_w"],
+        battery_min_window_minutes=options["battery_min_window_minutes"],
+        proposed_charge_windows=deepcopy(windows[1]),
+        proposed_charge_limits=deepcopy(windows[2]),
+        native_checks=_public_checks(checks),
+        apply_candidate_staged=True,
+        execution_blockers=[],
+        hardware_confirmed=False,
+    )
+    base.car_charging_pending = {
+        "domestic_only": True,
+        "readiness_service": True,
+        "readiness_input_fingerprint": readiness_input_fingerprint(base),
+        "report": deepcopy(report),
+        "options": deepcopy(options),
+        "commands": commands,
+        "ev_windows": [],
+        "initial_battery_soc_kwh": base.soc_kw,
+        "fingerprint": execution_fingerprint(base),
+        "command_fingerprint": command_fingerprint(commands),
+        "replay_inputs": deepcopy((result, slots, windows)),
+    }
+    return report

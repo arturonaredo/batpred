@@ -1860,6 +1860,24 @@ def test_sigenergy_oauth_needs_reauth_stops_refreshing(my_predbat):
     return failed
 
 
+def test_sigenergy_oauth_needs_reauth_withholds_held_token(my_predbat):
+    """needs_reauth must stop even a still-unexpired token from being handed to REST or MQTT callers."""
+    api, calls = _oauth_sigenergy_api([{"success": False, "error": "needs_reauth"}])
+    api.access_token = "held"
+    api.token_hash = "h-held"
+    api.token_expires_at = OAUTH_CLOCK_WALL + 10 * 60
+    clock = VirtualClock()
+
+    with _api_clock(api, clock), patch("sigenergy.random.random", return_value=0.0), patch("sigenergy.aiohttp.ClientSession", _no_login_session):
+        assert run_async_real(api.get_access_token()) is None, "a token held before needs_reauth must not be returned"
+        assert api.oauth_failed and api.oauth_failed_reason == "needs_reauth"
+        assert api._oauth_token_usable() is None, "the shared usability gate must reject the held token"
+        assert run_async_real(api._oauth_after_401("another-token")) is None, "a concurrent 401 path must not hand it out either"
+
+    assert len(calls) == 1, "needs_reauth is terminal, got {} refresh calls".format(len(calls))
+    return False
+
+
 def test_sigenergy_oauth_near_expiry_answer_holds_off(my_predbat):
     """A refresh answered with a token already inside the refresh window is used, and not asked again until the cooldown has passed."""
     failed = False
@@ -7024,6 +7042,7 @@ def run_sigenergy_tests(my_predbat):
         ("oauth_throttled_renewal_keeps_held_token", test_sigenergy_oauth_throttled_renewal_keeps_held_token),
         ("oauth_expired_held_token_not_used", test_sigenergy_oauth_expired_held_token_not_used),
         ("oauth_needs_reauth_stops_refreshing", test_sigenergy_oauth_needs_reauth_stops_refreshing),
+        ("oauth_needs_reauth_withholds_held_token", test_sigenergy_oauth_needs_reauth_withholds_held_token),
         ("oauth_near_expiry_answer_holds_off", test_sigenergy_oauth_near_expiry_answer_holds_off),
         ("app_secret_optional_in_component_args", test_sigenergy_app_secret_optional_in_component_args),
         ("listener_waits_out_login_cooldown", test_sigenergy_listener_waits_out_login_cooldown),

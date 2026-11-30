@@ -222,6 +222,59 @@ Predheat will fill in the gaps between the points provided.
 
 IMPORTANT: The weather compensation curve must have a low value of -20 degrees C and a high value of 20 degrees C. You can have whatever other points you want between the upper and lower bounds and Predheat will fill in the gaps, but if you don't have -20 and 20 Predheat will error when it tries to calculate the weather-adjusted flow temperature.
 
+#### Bounded target-aware empirical flow model
+
+As an alternative to the outdoor-only `weather_compensation` table, an optional
+`weather_compensation_model` mapping can predict flow temperature from both the
+forecast outdoor temperature and Predheat's future room target. When a valid
+mapping is configured it takes precedence over `weather_compensation`; otherwise
+Predheat keeps using the existing table, or the fixed `flow_temp` setting if no
+table is configured. Omitting the mapping preserves the existing prediction
+path.
+
+The mapping must contain exactly these numeric fields:
+
+| Field | Meaning |
+| --- | --- |
+| `flow_reference` | Flow temperature at both reference temperatures, °C |
+| `external_reference` | Outdoor reference temperature, °C |
+| `external_coefficient` | Flow-temperature change per outdoor degree |
+| `target_reference` | Room-target reference temperature, °C |
+| `target_coefficient` | Flow-temperature change per target degree |
+| `min_flow` | Positive lower flow-temperature floor, °C |
+| `external_min`, `external_max` | Trained outdoor-temperature bounds, °C |
+| `target_min`, `target_max` | Trained room-target bounds, °C |
+
+The prediction is `max(min_flow, flow_reference + external_coefficient *
+(external_temperature - external_reference) + target_coefficient * (room_target - target_reference))`.
+Both inputs are clamped to their configured trained bounds before evaluation:
+outside the range the model holds at the nearest edge and does not extrapolate.
+`predheat.flow_temp` publishes the flow-temperature series actually used by the
+simulation (the existing `predheat.heat_to_temp` remains the room target). Its
+attributes identify the selected model/source, the bounds, and separate counts
+of forecast minutes clamped for outdoor temperature and room target. The series
+is sampled every ten minutes, like the other Predheat prediction charts.
+
+This is an opt-in forecast model, not a command to the boiler or heat pump and
+not evidence that weather outside the training bounds has been validated. The
+parameters are system-specific; do not copy example values as a calibration.
+For example, the following generic values show the required shape only:
+
+```yaml
+  predheat:
+    weather_compensation_model:
+      flow_reference: 35.0
+      external_reference: 10.0
+      external_coefficient: -1.5
+      target_reference: 20.0
+      target_coefficient: 2.0
+      min_flow: 25.0
+      external_min: 0.0
+      external_max: 15.0
+      target_min: 18.0
+      target_max: 22.0
+```
+
 ### Link Predheat to Predbat
 
 Add a **load_forecast** entry in `apps.yaml` to configure Predbat to use the [Predheat load forecast](apps-yaml.md#load-forecast):
@@ -231,13 +284,39 @@ Add a **load_forecast** entry in `apps.yaml` to configure Predbat to use the [Pr
     - predheat.heat_energy$external
 ```
 
-### Exclude Heat Pump load
+### Replace space-heating history with the Predheat forecast
 
-If your **load_today** sensor in `apps.yaml` already contains your heat pump load then when Predbat forecasts your house load, the heat pump load will be double counted - once from historical house load data, and once from the Predheat forecast.
+If the `load_today` sensor includes space-heating energy, adding the Predheat forecast without replacing that
+component would count it twice. Use `load_forecast_replaces` to pair the forecast with the existing heating energy
+counter. Keep `load_today` pointed at the original whole-house sensor; this feature does not alter raw load or
+cost accounting.
 
-To resolve this you need to use **car_charging_energy** to [exclude heat pump load](car-charging.md#filtering-car-charging-energy-from-house-load) from the historical house load energy. e.g.:
+If the counter measures only space heating:
 
 ```yaml
-  car_charging_energy:
-    - 'sensor.ashp_energy_today'
+  load_forecast:
+    - predheat.heat_energy$external
+  load_forecast_replaces:
+    predheat.heat_energy$external: sensor.space_heating_energy_total
 ```
+
+If the counter also includes hot water or other use, add the history of the actual space-heating active state:
+
+```yaml
+  load_forecast_replaces:
+    predheat.heat_energy$external:
+      energy: sensor.heating_energy_total
+      active: binary_sensor.space_heating_active
+```
+
+Only samples recorded while the active sensor was `on` are subtracted. `off`, `unknown`, and unavailable periods
+stay in the historical base, intentionally preferring possible over-prediction to removing ACS or uncertain
+energy. An isolated unavailable interval in the energy counter keeps the original whole-house load for only the
+affected buckets; the rest of the traceable history can still be replaced. A stale/invalid forecast, short active
+history, or counter inconsistency keeps the complete historical load. Automatic history (`days_previous_auto`)
+must be enabled, and configured `load_forecast_only` must be false when extra forecasts are fetched (Predbat may
+set its runtime flag true later after building the weighted-history forecast). See
+[Load Forecast](apps-yaml.md#replace-a-component-of-the-historical-load-with-its-forecast) for freshness,
+coverage, and history requirements.
+
+Do not use `car_charging_energy` for heating: that setting affects EV load filtering and vehicle accounting.

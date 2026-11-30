@@ -17,7 +17,7 @@ import os
 import math
 from datetime import datetime
 from const import MINUTE_WATT
-from utils import dp0, dp2
+from utils import PackedRates, dp0, dp2
 from axle import load_axle_slot
 import yaml
 import copy
@@ -202,8 +202,15 @@ class Compare:
         pb.rate_high_threshold = 0
 
         # Reset rates to base
-        pb.rate_import = copy.deepcopy(rate_import_base)
-        pb.rate_export = copy.deepcopy(rate_export_base)
+        # Comparisons replicate and sort these tables in place. Live fetch cycles may already have
+        # packed them into the read-only representation, whose unpack() returns an independent dict.
+        # Keep the existing deep-copy isolation for ordinary mutable rate dictionaries.
+        pb.rate_import = PackedRates.unpack(rate_import_base)
+        if pb.rate_import is rate_import_base:
+            pb.rate_import = copy.deepcopy(rate_import_base)
+        pb.rate_export = PackedRates.unpack(rate_export_base)
+        if pb.rate_export is rate_export_base:
+            pb.rate_export = copy.deepcopy(rate_export_base)
         # Both sides start as the live cycle's rates. Each branch below that installs this tariff's own
         # rates for a side records it here, so the checks further down don't depend on object identity
         # (which a copying rate_replicate() or rate source would silently break)

@@ -1997,9 +1997,9 @@ def _test_update_entity_skip(my_predbat):
         entries = [(state, attributes) for entity, state, attributes in published if entity == entity_id]
         return entries[-1] if entries else (None, {})
 
-    def publish():
+    def publish(available=True):
         """Republish the update entity and return its last (state, attributes)."""
-        my_predbat.expose_config("version", False, force=True)
+        my_predbat.expose_config("version", available, force=True)
         return last()
 
     def call(service, target=entity_id):
@@ -2068,11 +2068,13 @@ def _test_update_entity_skip(my_predbat):
 
             # Nothing to skip when already on the latest release
             my_predbat.releases = {"latest": THIS_VERSION, "latest_body": "Notes"}
+            assert publish(False)[0] == "off"
             call("skip")
             assert my_predbat.predbat_skipped_version is None, "skip with no newer release should be ignored"
 
             # Another integration's update entity is left alone
             my_predbat.releases = {"latest": newer, "latest_body": "Notes"}
+            assert publish()[0] == "on"
             call("skip", target="update.other")
             assert my_predbat.predbat_skipped_version is None, "skip for another entity should be ignored"
 

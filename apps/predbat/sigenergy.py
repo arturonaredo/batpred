@@ -670,7 +670,9 @@ class SigenergyAPI(ComponentBase, OAuthMixin):
         self.log("Warn: SigenergyAPI: The OAuth refresh service gave no fresh token - asking again in {:.0f}s".format(wait))
 
     def _oauth_token_usable(self):
-        """The held oauth token, unless it was refused with 401 or has reached its expiry (UNIX time in oauth mode)."""
+        """The held oauth token, unless re-auth is required, it was refused with 401, or it has expired."""
+        if self._oauth_needs_reauth():
+            return None
         token = self.access_token
         if token and token != self._oauth_rejected_token and self.token_expires_at and self.wall_time() < self.token_expires_at:
             return token
