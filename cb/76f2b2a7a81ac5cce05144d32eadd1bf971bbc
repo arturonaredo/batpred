@@ -1,0 +1,39 @@
+apps/predbat/car_charging_household.py
+  s_edd779f97c5d28::t_611d43e333b44a 13
+  s_edd779f97c5d28::t_ae7ffd17d6fbad 1049
+  s_edd779f97c5d28::t_46f658f87c1ab6 1065
+apps/predbat/tests/test_car_planning_battery_windows.py
+  s_edd779f97c5d28::t_c723346c7433ff 172-174
+apps/predbat/tests/test_car_planning_recurring.py
+  s_edd779f97c5d28::t_5f84a95a272c65 927,931-932,939-942,976-980
+  s_edd779f97c5d28::t_10ef6df8c32860 187-200,202-206,1564
+  s_edd779f97c5d28::t_13eb4eedf7461c 201
+apps/predbat/tests/test_car_planning_actual.py
+  s_edd779f97c5d28::t_307383d93b5879 287,289-292,299-303
+  s_edd779f97c5d28::t_10ef6df8c32860 309-335,505
+apps/predbat/tests/test_car_planning_grid_support.py
+  s_edd779f97c5d28::t_10ef6df8c32860 1530-1553
+  s_edd779f97c5d28::t_554b98228b9263 2238
+apps/predbat/tests/test_car_planning_authority_matrix.py
+  s_edd779f97c5d28::t_c723346c7433ff 292-293,304-305
+  s_edd779f97c5d28::t_97de79d9d69d7b 279
+apps/predbat/car_charging_execute.py
+  s_edd779f97c5d28::t_307383d93b5879 355,374
+  s_edd779f97c5d28::t_611d43e333b44a 373,375
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cb76f2b2a7a81ac5cce05144d32eadd1bf971bbc",
+  "prompts": {},
+  "sessions": {
+    "s_edd779f97c5d28": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_de5a26a89ffehXgCge9BxdHCu6",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
