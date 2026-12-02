@@ -1,0 +1,26 @@
+apps/predbat/tests/test_ge_cloud.py
+  s_edd779f97c5d28::t_daf821fd6d00d8 443,9084-9113
+  s_edd779f97c5d28::t_a3b086bc42100f 9129-9131,9134,9142-9149,9156
+  s_edd779f97c5d28::t_1426599b2057ed 9132-9133
+  s_edd779f97c5d28::t_2236a8fec16c16 9119-9120,9154-9155
+  s_edd779f97c5d28::t_f4f91c9cf4bc8c 9114-9115
+apps/predbat/gecloud.py
+  s_edd779f97c5d28::t_c6386501684f51 4418-4420,4423-4425
+  s_edd779f97c5d28::t_fd5cb03737405f 4225-4227
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e92b87f09e4495a82b99624f85dbe82358f50278",
+  "prompts": {},
+  "sessions": {
+    "s_edd779f97c5d28": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_de5a26a89ffehXgCge9BxdHCu6",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
