@@ -1,0 +1,181 @@
+templates/sigenergy_cloud.yaml
+  s_edd779f97c5d28::t_27ec621233157f 171
+apps/predbat/gecloud.py
+  s_edd779f97c5d28::t_3b73e160e2afb3 1354-1355,1359
+  s_edd779f97c5d28::t_a5696b066784c4 1357,3534
+  s_edd779f97c5d28::t_21af2ebe88637c 1331-1332,1358,3527,3535-3537
+  s_edd779f97c5d28::t_700b5863ee521a 1328-1330
+  s_edd779f97c5d28::t_e4214218879f83 1333-1335
+  s_edd779f97c5d28::t_7f835337e42122 1353
+  s_edd779f97c5d28::t_7297010cf43740 1360
+templates/ge_cloud_octopus_standalone.yaml
+  s_edd779f97c5d28::t_27ec621233157f 166
+templates/hanchu.yaml
+  s_edd779f97c5d28::t_27ec621233157f 223
+templates/solax_sx4.yaml
+  s_edd779f97c5d28::t_27ec621233157f 285
+templates/solax_cloud.yaml
+  s_edd779f97c5d28::t_27ec621233157f 145
+templates/givenergy_cloud.yaml
+  s_edd779f97c5d28::t_27ec621233157f 260
+apps/predbat/web_helper.py
+  s_edd779f97c5d28::t_dfe71eb84428b7 7362
+  s_edd779f97c5d28::t_70e45a72ae8589 6377-6379,6637-6646,7357
+  s_edd779f97c5d28::t_1c35ea65bb1ba2 6374-6376
+  s_edd779f97c5d28::t_7a0df7da2ac9e7 7361
+templates/solar_assistant_growatt_sph.yaml
+  s_edd779f97c5d28::t_27ec621233157f 217
+templates/fronius.yaml
+  s_edd779f97c5d28::t_27ec621233157f 312
+templates/solaredge.yaml
+  s_edd779f97c5d28::t_27ec621233157f 219
+templates/ginlong_solis_fb00.yaml
+  s_edd779f97c5d28::t_27ec621233157f 248
+templates/huawei.yaml
+  s_edd779f97c5d28::t_27ec621233157f 252
+templates/solar_assistant_growatt_spa.yaml
+  s_edd779f97c5d28::t_27ec621233157f 220
+templates/givenergy_givtcp.yaml
+  s_edd779f97c5d28::t_27ec621233157f 323
+templates/anker_x1.yaml
+  s_edd779f97c5d28::t_27ec621233157f 220
+templates/givenergy_ems.yaml
+  s_edd779f97c5d28::t_27ec621233157f 175
+apps/predbat/tests/test_plan_sticky_header.py
+  s_edd779f97c5d28::t_717b02785ffd4e 36
+  s_edd779f97c5d28::t_7286a8b61262fb 38,45-71,74,79,88
+  s_edd779f97c5d28::t_9bde2fae96f0f9 72-73
+  s_edd779f97c5d28::t_6a7b76c6907858 33-35
+  s_edd779f97c5d28::t_d2f966c24ec44d 37
+  s_edd779f97c5d28::t_214fcec763f44a 39-44
+  s_edd779f97c5d28::t_d1274514da1c0d 75-78
+  s_edd779f97c5d28::t_bf817acc96dbd9 80-82,85-87
+  s_edd779f97c5d28::t_96ae49df23b21f 89-90
+apps/predbat/tests/test_ge_cloud.py
+  s_edd779f97c5d28::t_91c0743b6b96ed 2187,2206,2208,2249-2274
+  s_edd779f97c5d28::t_355e0568a429a9 2997,3003,5752,5754,5760,5762,5764,5771,5775,5777-5794,5797-5798,5800,5804,5809-5810,5812,5816,5819
+  s_edd779f97c5d28::t_3b4fc52a15f6b6 2182-2183
+  s_edd779f97c5d28::t_e781f8dc872db2 5740
+  s_edd779f97c5d28::t_3f5e67d4805d5a 2184-2186
+  s_edd779f97c5d28::t_9cbc0fc55df70b 2188
+  s_edd779f97c5d28::t_3dadb063b06e3e 2205
+  s_edd779f97c5d28::t_1d3f18c3fd2c81 2207
+  s_edd779f97c5d28::t_b4fbec25c4bff6 2994-2996
+  s_edd779f97c5d28::t_a1da3a92e98d57 2998-3002
+  s_edd779f97c5d28::t_e26f0f9a0a3040 3004-3005
+  s_edd779f97c5d28::t_a4a4054140a6ff 5738-5739
+  s_edd779f97c5d28::t_1247a8dde137b1 5741-5743,5749-5751
+  s_edd779f97c5d28::t_976ee5b9e3d12d 5753
+  s_edd779f97c5d28::t_e332317c672f19 5755-5759
+  s_edd779f97c5d28::t_f9124ce891034c 5761
+  s_edd779f97c5d28::t_c75ff6f6d72876 5763
+  s_edd779f97c5d28::t_d6096cbd3b7db0 5765-5770
+  s_edd779f97c5d28::t_8f5760877e4a72 5772-5774
+  s_edd779f97c5d28::t_ae0022d96b9de7 5776
+  s_edd779f97c5d28::t_db940c464d2337 5795-5796
+  s_edd779f97c5d28::t_87c167af6eb9b0 5799
+  s_edd779f97c5d28::t_c1846a0667abb9 5801-5803
+  s_edd779f97c5d28::t_88be821179a731 5805-5808
+  s_edd779f97c5d28::t_9416993e2e0ee0 5811
+  s_edd779f97c5d28::t_3ba275698b2b23 5813-5815
+  s_edd779f97c5d28::t_4319b4024013c1 5817-5818
+  s_edd779f97c5d28::t_3e77a8deaf19b5 5820-5822
+templates/alphaess_cloud.yaml
+  s_edd779f97c5d28::t_27ec621233157f 170
+templates/tesla_powerwall.yaml
+  s_edd779f97c5d28::t_27ec621233157f 248
+templates/ep_cube_cloud.yaml
+  s_edd779f97c5d28::t_27ec621233157f 207
+templates/solis_local.yaml
+  s_edd779f97c5d28::t_27ec621233157f 184
+templates/ginlong_solis.yaml
+  s_edd779f97c5d28::t_27ec621233157f 229
+templates/solis_cloud.yaml
+  s_edd779f97c5d28::t_27ec621233157f 176
+templates/fox_cloud.yaml
+  s_edd779f97c5d28::t_27ec621233157f 142
+templates/sofar.yaml
+  s_edd779f97c5d28::t_27ec621233157f 199
+templates/sigenergy_sigenstor.yaml
+  s_edd779f97c5d28::t_27ec621233157f 221
+templates/enphase_cloud.yaml
+  s_edd779f97c5d28::t_27ec621233157f 151
+templates/teslemetry.yaml
+  s_edd779f97c5d28::t_27ec621233157f 125
+templates/luxpower.yaml
+  s_edd779f97c5d28::t_27ec621233157f 271
+templates/kostal.yaml
+  s_edd779f97c5d28::t_27ec621233157f 246
+templates/sunsynk.yaml
+  s_edd779f97c5d28::t_27ec621233157f 309
+templates/sofar_modbus.yaml
+  s_edd779f97c5d28::t_27ec621233157f 216
+.claude/skills/issue-triage-followup/SKILL.md
+  s_edd779f97c5d28::t_a1e1adca4f5fd4 54
+.claude/skills/issue-triage/SKILL.md
+  s_edd779f97c5d28::t_00836f2e178ff9 144-151
+apps/predbat/config.py
+  s_edd779f97c5d28::t_b9da222eb7b3f4 28-30,39,2994-2998
+apps/predbat/const.py
+  s_edd779f97c5d28::t_dccd02210d11b9 206-208
+apps/predbat/fetch.py
+  s_edd779f97c5d28::t_24ec144b1a3d76 2130-2133,2151-2154,4261,4289-4293
+apps/predbat/predbat.py
+  s_edd779f97c5d28::t_8c7c5db0c24f46 32,419,1031,1035,1048,1050-1052,1054,1057,1067,1069-1073,1075-1077,1223,1571
+apps/predbat/tests/run_parallel.py
+  s_edd779f97c5d28::t_ac86ab03855c71 24-26,61-168,179-183,279,282-284,286-289,298,310-317,319,331-333,336,340-344,353,360
+apps/predbat/tests/select_tests.py
+  s_edd779f97c5d28::t_5072065cdd8133 86-88,91
+apps/predbat/tests/test_car_charging_now.py
+  s_edd779f97c5d28::t_659574205bda25 331-332,343-345,368-371
+apps/predbat/tests/test_car_charging_plan_enable.py
+  s_edd779f97c5d28::t_c56b9edc826718 1-149
+apps/predbat/tests/test_download.py
+  s_edd779f97c5d28::t_d35708e39a4210 130,2097-2139
+apps/predbat/tests/test_multi_car_iog.py
+  s_edd779f97c5d28::t_443057da9160e7 91,220,355,439,516,587,689,816
+apps/predbat/tests/test_plan_persistence.py
+  s_edd779f97c5d28::t_259e7961963d97 368-386
+apps/predbat/tests/test_run_parallel.py
+  s_edd779f97c5d28::t_ccfb576fd5b174 19,26-44,89-93,102-103,186-218,245-247,254
+apps/predbat/tests/test_select_tests.py
+  s_edd779f97c5d28::t_124169dad13888 89-90
+apps/predbat/tests/test_timings.json
+  s_edd779f97c5d28::t_3225b605473004 51,255,382,426
+apps/predbat/unit_test.py
+  s_edd779f97c5d28::t_b36717a25e8c5e 237,332,536,547,903,932,1394,1400,1406,1408
+apps/predbat/userinterface.py
+  s_edd779f97c5d28::t_cd06f0d6ad0b35 42,1050-1060,1138
+docs/apps-yaml.md
+  s_edd779f97c5d28::t_30e71c4075f4c4 1518,1541,1557-1558,2430,2450
+docs/car-charging.md
+  s_edd779f97c5d28::t_8b079d31622feb 35-53,262,519,859,945
+docs/components.md
+  s_edd779f97c5d28::t_e657691f3891d1 552,675-680,1084
+docs/customisation.md
+  s_edd779f97c5d28::t_045b6645b83c1a 212-213,313,697-698,704-783
+docs/developing.md
+  s_edd779f97c5d28::t_8859b3d90f5550 742-750,758-760,762-763
+docs/devices.md
+  s_edd779f97c5d28::t_775a604616c479 344,362
+docs/faq.md
+  s_edd779f97c5d28::t_290de2f402018e 192-202
+tools/debug-journal.md
+  s_edd779f97c5d28::t_d43f50b339208e 7,162,169,412,417,429-430,446-450,463,513,526,576,687-688,745,788,809,828,872,970-971
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9ade068990a8a3fd63181ed7e97da32d88cfa964",
+  "prompts": {},
+  "sessions": {
+    "s_edd779f97c5d28": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_de5a26a89ffehXgCge9BxdHCu6",
+        "model": "unknown"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
