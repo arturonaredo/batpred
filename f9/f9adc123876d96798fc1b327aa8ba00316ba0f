@@ -1,0 +1,22 @@
+apps/predbat/gecloud.py
+  s_edd779f97c5d28::t_fcae3c7c08bc78 4178-4181
+apps/predbat/tests/test_ge_cloud.py
+  s_edd779f97c5d28::t_0e845074ec7ca4 435,8895-8927
+  s_edd779f97c5d28::t_6748b048a8c984 8928-8929
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f9f9adc123876d96798fc1b327aa8ba00316ba0f",
+  "prompts": {},
+  "sessions": {
+    "s_edd779f97c5d28": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_de5a26a89ffehXgCge9BxdHCu6",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
