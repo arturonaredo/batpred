@@ -516,11 +516,15 @@ def test_recurring_cold_connection_cache_fails_closed_without_complete_history(b
 
 def test_inactive_recurring_session_recovers_after_proven_unplug_and_telemetry_gap(base):
     """A real reconnect can replace only an inactive, unchanged meter baseline."""
-    for inactive, disconnected, extra_energy, expected in (
-        (True, True, 0, "ready"),
-        (False, True, 0, "blocked"),
-        (True, False, 0, "blocked"),
-        (True, True, 0.2, "blocked"),
+    for inactive, disconnected, extra_energy, warm_cache, expected in (
+        (True, True, 0, False, "ready"),
+        (False, True, 0, False, "blocked"),
+        (True, False, 0, False, "blocked"),
+        (True, True, 0.2, False, "blocked"),
+        (True, True, 0, True, "ready"),
+        (False, True, 0, True, "blocked"),
+        (True, False, 0, True, "blocked"),
+        (True, True, 0.2, True, "blocked"),
     ):
         _, store = recurring_inputs(base)
         settings = car_settings(base)
@@ -548,9 +552,19 @@ def test_inactive_recurring_session_recovers_after_proven_unplug_and_telemetry_g
             ("8", transition),
         )
         rows = [{"entity_id": entity, "state": state, "last_changed": stamp.isoformat(), "last_updated": stamp.isoformat()} for state, stamp in observations]
+        if warm_cache:
+            cached = [{"state": state, "at": stamp.isoformat()} for state, stamp in observations[1:]]
+            _set_entity(
+                base,
+                entity,
+                "8",
+                last_changed=transition,
+                last_updated=transition,
+                attributes={"retrievalstatus": "VALID", "value_history": cached, "value_last_changed": transition.isoformat()},
+            )
         with patch.object(base.ha_interface, "get_history_window", return_value=[rows], create=True):
             result = resolve_recurring_session(base, now=now)
-        assert result["status"] == expected, (inactive, disconnected, extra_energy, result)
+        assert result["status"] == expected, (inactive, disconnected, extra_energy, warm_cache, result)
         if expected == "ready":
             assert result["identity"] != first["identity"]
             assert store.records[key]["session"]["initial_kwh"] == 0

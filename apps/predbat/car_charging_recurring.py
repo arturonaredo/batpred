@@ -351,17 +351,23 @@ def _resolve(base, settings, now):
                     return unavailable("connection_not_confirmed", end_session=False)
             if cache_gap:
                 cache_disconnected = False
+                cache_telemetry_gap = False
                 if history:
                     try:
                         previous = None
                         for item in history:
-                            if not isinstance(item, dict) or not valid_connection_state(item.get("state")):
+                            if not isinstance(item, dict):
                                 return unavailable("connection_not_confirmed", end_session=False)
+                            state = item.get("state")
+                            if state in ("unknown", "unavailable"):
+                                cache_telemetry_gap = True
+                            elif not valid_connection_state(state):
+                                return unavailable("connection_not_confirmed", end_session=False)
+                            elif state not in allowed:
+                                cache_disconnected = True
                             stamp = _parse_entity_timestamp(item["at"], "connection_history")
                             if stamp > now or (previous and stamp < previous):
                                 return unavailable("connection_not_confirmed", end_session=False)
-                            if item["state"] not in allowed:
-                                cache_disconnected = True
                             previous = stamp
                         if (history[-1]["state"], previous) != (connection["state"], connection["value_last_changed"]):
                             return unavailable("connection_not_confirmed", end_session=False)
@@ -378,6 +384,9 @@ def _resolve(base, settings, now):
                     now,
                     allow_inactive_reconnect=not record["active"] and total == session["last_energy"] and relay["state"] == "off" and power_kw <= measurements["idle_power_kw"],
                 )
+                # Only Recorder's proven inactive reconnect may recover a cached telemetry gap.
+                if cache_telemetry_gap and evidence != "reconnected_after_gap":
+                    return unavailable("connection_not_confirmed", end_session=False)
                 if evidence == "continuous" and not cache_disconnected:
                     new_connection = False
                 elif evidence in ("disconnected", "reconnected_after_gap"):
