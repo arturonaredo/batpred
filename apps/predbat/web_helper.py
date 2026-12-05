@@ -6366,6 +6366,16 @@ def get_plan_css():
         color: #FFFFFF !important;
     }
 
+    /* Keep the plan table's header row in view while scrolling (#6444). The menu bar is
+       position: fixed, so the header sticks just below it: --plan-sticky-top is set from the
+       menu bar's measured height by updatePlanStickyTop(). The z-index lifts the header over
+       the row cells (z-index 1) but keeps it under an open override dropdown's cell (2000). */
+    .plan-table th {
+        position: sticky;
+        top: var(--plan-sticky-top, 65px);
+        z-index: 10;
+    }
+
     /* Timestamp styling for dark mode */
     body.dark-mode #planTimestamp {
         color: #aaaaaa;
@@ -6623,6 +6633,16 @@ def get_plan_css():
     </style>
 
     <script>
+    // Stick the plan table header directly under the fixed menu bar, whatever height it renders at
+    function updatePlanStickyTop() {
+        const menu = document.querySelector('.menu-bar');
+        const height = menu ? Math.ceil(menu.getBoundingClientRect().height) : 0;
+        document.documentElement.style.setProperty('--plan-sticky-top', height + 'px');
+    }
+    updatePlanStickyTop();
+    window.addEventListener('load', updatePlanStickyTop);
+    window.addEventListener('resize', updatePlanStickyTop);
+
     // Function to darken a hex color for dark mode
     function darkenColor(hex, factor = 0.4) {
         // Remove # if present
@@ -7337,7 +7357,9 @@ def get_plan_renderer_js():
             }
             if (clarity) html += '<style>.plan-table-scroll th{color:var(--text-color,#111)}.plan-table-scroll>table{margin-top:8px!important;margin-bottom:8px!important}</style>';
             if (clarity) html += `<section class="plan-selected-detail" aria-label="Selected interval details" aria-live="polite" id="${detailId}">${compactPlanDetail(jsonData.rows[0])}</section>`;
-            html += '<div class="plan-table-scroll"><table>';
+            // plan-table scopes the sticky header rule in get_plan_css() to this table only
+            if (clarity) html += '<div class="plan-table-scroll">';
+            html += '<table class="plan-table">';
             const cellStyle = 'style="padding: 4px;"';
 
             // Short explanations for each plan-table column header, condensed from the full
@@ -7732,7 +7754,8 @@ def get_plan_renderer_js():
                 html += '</tr>';
             }
 
-            html += '</table></div>';
+            html += '</table>';
+            if (clarity) html += '</div>';
             return html;
         } catch (error) {
             console.error('Error rendering plan:', error);

@@ -25,6 +25,9 @@ from const import OPTIONS_TIME, PREDBAT_MODE_OPTIONS, PREDBAT_MODE_CONTROL_CHARG
 PREDBAT_UPDATE_OPTIONS = [f"{THIS_VERSION} Loading..."]
 PREDBAT_SAVE_RESTORE = ["save current", "restore default"]
 
+# Release notes page for a Predbat release tag
+PREDBAT_RELEASE_URL = "https://github.com/springfall2008/batpred/releases/tag/{}"
+
 # Configuration options inside HA
 CONFIG_ITEMS = [
     {
@@ -33,7 +36,7 @@ CONFIG_ITEMS = [
         "type": "update",
         "title": "Predbat",
         "installed_version": THIS_VERSION,
-        "release_url": f"https://github.com/springfall2008/batpred/releases/tag/{THIS_VERSION}",
+        "release_url": PREDBAT_RELEASE_URL.format(THIS_VERSION),
         "entity_picture": "https://user-images.githubusercontent.com/48591903/249456079-e98a0720-d2cf-4b71-94ab-97fe09b3cee1.png",
         "restore": False,
         "default": False,
@@ -2846,6 +2849,9 @@ APPS_SCHEMA = {
     "ge_cloud_data": {"type": "boolean"},
     "ge_cloud_serial": {"type": "string", "empty": False},
     "ge_cloud_key": {"type": "string", "empty": False},
+    "ge_cloud_auth_method": {"type": "string", "empty": False},
+    "ge_cloud_token_expires_at": {"type": "string", "empty": False},
+    "ge_cloud_token_hash": {"type": "string", "empty": False},
     "ge_cloud_direct": {"type": "boolean"},
     "ge_cloud_automatic": {"type": "boolean"},
     "ge_cloud_load_today_ignore": {"type": "boolean"},
@@ -2875,6 +2881,7 @@ APPS_SCHEMA = {
     "inverter_mode": {"type": "sensor_list", "sensor_type": "string", "modify": True, "entries": "num_inverters", "blank_entries": True},
     "inverter_time": {"type": "sensor_list", "sensor_type": "string", "entries": "num_inverters"},
     "inverter_type": {"type": "string_list", "entries": "num_inverters"},
+    "inverter_hybrid_override": {"type": "boolean|boolean_list"},
     "charge_start_time": {"type": "sensor_list", "sensor_type": "string", "modify": True, "entries": "num_inverters"},
     "charge_end_time": {"type": "sensor_list", "sensor_type": "string", "modify": True, "entries": "num_inverters"},
     "charge_limit": {"type": "sensor_list", "sensor_type": "float", "modify": True, "entries": "num_inverters"},
@@ -2988,6 +2995,11 @@ APPS_SCHEMA = {
     "car_charging_soc": {"type": "sensor", "sensor_type": "float", "entries": "num_cars"},
     "car_charging_limit": {"type": "sensor", "sensor_type": "float", "entries": "num_cars"},
     "car_charging_exclusive": {"type": "boolean_list", "entries": "num_cars"},
+    # Predbat's own car planning, per car or one value for all, default on. Off plans no car slots for that car,
+    # so nothing holds the battery for a charge that is only planned - for a charger that nothing will start from
+    # Predbat's plan. A car seen charging (car_charging_now) is still held for. Octopus Intelligent cars are planned
+    # by Octopus and are not affected.
+    "car_charging_plan_enable": {"type": "boolean|boolean_list", "entries": "num_cars", "single_value_ok": True},
     # The car's own maximum charge rate in kW, per car: Fetch caps car_charging_rate at it for every
     # charger integration (car_max_rate_cap()). A list with a number or an entity pointer per car;
     # a blank entry, 0, or a shorter list means no cap for that car. unknown/unavailable is normal

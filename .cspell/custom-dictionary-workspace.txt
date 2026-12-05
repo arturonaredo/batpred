@@ -21,6 +21,7 @@ aiomqtt
 aios
 Alertfeed
 allclose
+allinone
 alphaess
 am2
 ambigua
@@ -97,6 +98,7 @@ calib
 callees
 Cantarell
 carga
+casefolded
 cbat
 CDLL
 cdn
