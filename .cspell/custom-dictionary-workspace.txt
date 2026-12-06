@@ -26,6 +26,7 @@ alphaess
 am2
 ambigua
 anker
+ANMF
 annualform
 Anson
 antiphase
@@ -69,6 +70,9 @@ Backpropagate
 backpropagation
 backsteps
 backtest
+badcreated
+badexpiry
+badjson
 Basepath
 batería
 bathighcap
@@ -96,6 +100,7 @@ cadata
 calcsize
 calib
 callees
+calvind
 Cantarell
 carga
 casefolded
@@ -109,6 +114,7 @@ ceyyyy
 CGNAT
 Chae
 Chaf
+charg
 chargedischarge
 chargeenergytotal
 chargefreeze
@@ -116,6 +122,7 @@ chargehold
 chargelater
 chargelimit
 chargepower
+chartjs
 CHECKCODE
 chg
 Chrg
@@ -156,6 +163,7 @@ creds
 crosscharge
 ctrdis
 ctypes
+cubone
 curva
 customauthorizer
 customisation
@@ -211,6 +219,7 @@ deyesolarman
 dibuja
 digestmod
 dimport
+dirdata
 dischargeenergytotal
 dischargefreeze
 Dischg
@@ -274,6 +283,7 @@ enlm
 ENOTFOUND
 enph
 enphase
+enphasecloud
 enphaseenergy
 Enpower
 entityfilter
@@ -302,6 +312,7 @@ euids
 EVAC
 evc
 EVDC
+evenodd
 evergen
 evilspringfall
 evse
@@ -347,6 +358,7 @@ fromisoformat
 fronius
 frozenlist
 fsmonitor
+funcfail
 funcs
 futurerate
 física
@@ -385,6 +397,7 @@ gridconsumptionpower
 gridspec
 Groq
 growatt
+growattcloud
 growattsph
 gráfico
 guoxia
@@ -416,6 +429,7 @@ heatsink
 hogar
 holdout
 homeassistant
+hookfail
 houseb
 hovertemplate
 htmlcov
@@ -426,11 +440,15 @@ hvac
 hypervolt
 iboost
 idag
+IDAT
 idef
 idetails
 idxs
+IEND
 iess
 iflux
+IHDR
+IIBBBBB
 importación
 importlimit
 importtime
@@ -440,6 +458,7 @@ Indevolt
 indica
 indra
 inicio
+initfail
 inteless
 INTELLI
 intelligentdevice
@@ -457,6 +476,7 @@ invb
 invbatpower
 invname
 inválidas
+invopop
 iot
 IPPROTO
 isinstance
@@ -476,6 +496,7 @@ kaiming
 keepalive
 kellerza
 keydb
+keymap
 khtml
 killall
 Kiritimati
@@ -528,6 +549,7 @@ luxpython
 malloc
 mallopt
 markdownlint
+markerfail
 matplotlib
 maximise
 maxrss
@@ -540,6 +562,8 @@ measurand
 measurands
 medios
 memray
+metacharacters
+metafail
 Meteo
 Meteoalarm
 meterpoint
@@ -586,11 +610,13 @@ mtok
 muestra
 muestran
 mult
+multiareaentries
 multiarray
 multidict
 myaccount
 myenergi
 mypy
+namebased
 nanmean
 nanosleep
 nanstd
@@ -608,6 +634,7 @@ ningún
 njpwerner
 nobat
 nocharge
+nocreated
 NODETAIL
 nodischarge
 nohup
@@ -627,6 +654,8 @@ notgithub
 notsn
 nrgheat
 numpy
+nums
+Nunito
 obtiene
 OCPP
 octo
@@ -659,10 +688,13 @@ overfitting
 oversizing
 overvoltage
 ownerapi
+oxlint
 pac
 packettypes
 paho
 parseable
+partlycloudy
+pathlib
 pava
 pbat
 pbgw
@@ -682,6 +714,7 @@ pitem
 pkwh
 plenticore
 pload
+plotly
 plugncharge
 pmeter
 poinv
@@ -813,6 +846,8 @@ setstate
 SFMB
 sg05lp1
 sharex
+shiki
+shikijs
 showlegend
 SIGALRM
 sigcloud
@@ -873,6 +908,7 @@ subintervalos
 submessage
 subminute
 substep
+subvalue
 sunspec
 sunsynk
 supabase
@@ -922,6 +958,7 @@ tmrw
 tobytes
 tojson
 topbar
+TOTL
 tottime
 tracemalloc
 trapezoidally
@@ -930,6 +967,7 @@ trayectoria
 Trefor
 treforsiphone
 treforsouthwell
+TRGT
 triggerable
 trydan
 tunables
@@ -969,8 +1007,10 @@ unregisters
 unrelate
 unrepresentable
 unreproduced
+unserialisable
 unsmoothed
 unstaged
+unstarted
 untriaged
 urandom
 urlsafe
@@ -988,6 +1028,7 @@ VECLIB
 vehículo
 venv
 Victron
+VIEWBOX
 Viridis
 visibilitychange
 visibles
@@ -1020,6 +1061,7 @@ xaxistooltip
 xlabel
 xlim
 xload
+Xmark
 xrtkq
 xtest
 xticks
@@ -1041,3 +1083,4 @@ zcat
 zeroline
 zigbee
 zoneinfo
+ümlaut
