@@ -1,0 +1,934 @@
+apps/predbat/config.py
+  s_2b583a8b9e44b7::t_41e4a242f95030 3020-3064
+  s_2b583a8b9e44b7::t_9112478ef13bea 36,48,55,62,70,78,90,102,114,126,139,152,165,177,189,201,213,225,237,249,256,264,272,280,292,304,318,332,346,360,374,388,402,416,430,443,456,468,481,494,508,521,534,547,560,573,586,599,612,625,633,641,649,656,669,682,697,712,727,740,753,766,773,781,790,805,814,829,838,853,862,877,886,901,910,925,934,949,958,973,987,1006,1014,1036,1045,1059,1074-1086,1091,1099,1107,1115,1123,1132,1140,1147,1160,1168,1176,1183,1190,1197,1204,1213,1222,1230,1238,1270,1280,1289,1298,1305,1314,1321,1334,1342,1349,1356,1363,1370,1378,1386,1394,1407,1420,1428,1436,1455,1467,1475,1486,1496,1507,1518,1529,1540,1551,1562,1573,1585,1597,1609,1620,1653,1661-1670,1674,1685,1696,1707,1714,1722,1729,1736,1749,1757,1765,1773,1781,1789,1802,1815,1823,1837,1845,1853,1866,1878,1890,1902,1914,1927,1940,1948,1961,1973,1983-1989,1993,2001,2008,2020,2968-2985,2987-2988,3013-3019,3065-3098,3100-3101,3103-3105,3108-3110,3112-3115,3117-3118,3120-3121,3123-3159,3163-3224,3228-3306,3311-3316,3321-3564,3573,3578
+.claude/skills/issue-triage/SKILL.md
+  s_2b583a8b9e44b7::t_d0288910be9c22 141
+.claude/skills/journal-update/SKILL.md
+  s_2b583a8b9e44b7::t_dcaa3bf4d6c09a 4,11-13,35-36,71-72,76,79-81
+.claude/skills/pr-cleanup/SKILL.md
+  s_2b583a8b9e44b7::t_90efca0524334d 4,48,103,109,111,113,127
+.cspell.json
+  s_2b583a8b9e44b7::t_66e9f25f2da6e9 15
+.github/workflows/frontend-build.yml
+  s_2b583a8b9e44b7::t_26679fbf8a6634 1-35
+.gitignore
+  s_2b583a8b9e44b7::t_0120a5fff54e18 94-96
+.pre-commit-config.yaml
+  s_2b583a8b9e44b7::t_fd2c77313fa178 82-88,122
+apps/predbat/additional_load.py
+  s_2b583a8b9e44b7::t_5a91a9e616cb83 1-821
+apps/predbat/axle.py
+  s_2b583a8b9e44b7::t_7657c866e05a00 542-545,720-728,730,733,739-746,751-770
+apps/predbat/billing.py
+  s_2b583a8b9e44b7::t_afc9d85589f446 759-761,773,778-779,863,889,895-896
+apps/predbat/bindings.py
+  s_2b583a8b9e44b7::t_549bcbf75f1d65 15,113-128,199-204,212-229,259-264,288-289,293-301,303,305-310,314-317,332-333,337-342,346-356,434,460-463,475-476,486-492,497-505,509,518,524,563,566-568,577,582-597,601,610,614-615,640-642,669-675,703-709,750-751,761-762,801-802,810-811,833-905,911-916,929-936,939,941-942,948,950-953,955-957
+apps/predbat/car_cancel.py
+  s_2b583a8b9e44b7::t_10de47ea0b768e 31-33,117-119,144-156,160-161,205-218
+apps/predbat/car_charger_control.py
+  s_2b583a8b9e44b7::t_9191c172138766 19,53,693-717,1032-1033,1037,1040-1041,1044,1046-1054,1057-1058,1073
+apps/predbat/clip_exposure.py
+  s_2b583a8b9e44b7::t_75c92b7745ce77 1-96
+apps/predbat/compare.py
+  s_2b583a8b9e44b7::t_74bcb8d9d6ce09 326-332,857-858
+apps/predbat/component_base.py
+  s_2b583a8b9e44b7::t_bfebdc16ed92bc 441,450,519-523
+apps/predbat/components.py
+  s_2b583a8b9e44b7::t_9ae198f7ab4fe9 209-213
+apps/predbat/config/apps.yaml
+  s_2b583a8b9e44b7::t_dfb87988d94a54 538-541
+apps/predbat/const.py
+  s_2b583a8b9e44b7::t_c694597fc056a8 145-147,341-344
+apps/predbat/control_monitor.py
+  s_2b583a8b9e44b7::t_385454ca4a85f5 168,181-183,208,244
+apps/predbat/coordinator.py
+  s_2b583a8b9e44b7::t_644305d0c9ad65 332-349,359,364,540,545-547,553,1245,1283-1285,1308
+apps/predbat/db_engine.py
+  s_2b583a8b9e44b7::t_b3ad574eb85729 116,118,122-132
+apps/predbat/db_manager.py
+  s_2b583a8b9e44b7::t_aa940e1a10a7dd 34-35,105-110,193-198
+apps/predbat/enphase.py
+  s_2b583a8b9e44b7::t_0158979e878edb 30,317-319,323-328,457-459,462,466,499-500,504-509,1525-1526,1528-1530,1533,1535-1536,1538,1540-1705,1708,1710-1711
+apps/predbat/execute.py
+  s_2b583a8b9e44b7::t_058970dd5aa156 22-23,50,507-519,572-574,591-596,641-644,726-735,810,865,1236-1244,1246-1249,1269-1270,1309-1312,1456-1457,1483-1487,1623,1707,2022
+apps/predbat/fetch.py
+  s_2b583a8b9e44b7::t_f5b72b2c46a8b6 1668-1669,1708-1710,6006
+apps/predbat/fox.py
+  s_2b583a8b9e44b7::t_c6ff6654761d31 30,47-50,447-452,484,677-685,718,788,1300-1301,1710-1712,2393-2394,2426,2441,2453-2462,2464-2517,2557,2559-2560,2568-2570,2573,2575-2579,2582,2584-2604,2607-2711,2717,2735,2742,2744,2755-2768,2772-2773,2777,2780,2817-2831,2836,2844,2846,2848-2850,2853-2854,2856,2858,2862-2863,2961-2964,2966,2969,2988
+apps/predbat/gateway.py
+  s_2b583a8b9e44b7::t_97c727fbb948fc 25,230-238,433-434,1082,1084-1092,1146-1148,2401,2429-2431,2520-2543,2545-2575,2578,2581,2597,2675,2688,2705-2706,2709-2710,2712,2715-2731,2733-2774,2776-2779,2782,2785-2818,2820-2824,2826-2859,2861-2886,2888-2890,3250-3268,3275-3276,3284,3287,3293,3299,3306,3309,3311,3348,4325-4330,4332-4337,4341-4343,4348,4380-4381,4394-4395,4423,4430
+apps/predbat/gecloud.py
+  s_2b583a8b9e44b7::t_1daa5cb6936cf3 21,88-119,124-135,397-430,659-663,668-745,1037-1039,1043,1050-1081,1125-1127,1778,1790-1797,1985-2058,2374,3251-3261,3268,3274-3276,3284-3292,3298-3304,3412-3425,3435,3537-3540,3547-3548,3550-3574,3581-3585,3588-3589,3591,3597,3599-3601,3609-3610,3628-3632,3638-3648,3668-3671,3673-3675,3680-3681,3684-3685,3694-3696,3724-3725,3730-3733,3742,3760,3763-3767,3799-3801,3803-3804,3814-3816,3846-3847,3929-3933,4011-4015,4028-4031,4033-4034,4122-4123,4188-4189,4756,4760-4762,4773-4803,4814-4816,4823,4826-5022,5027-5033,5054,5061,5070,5079,5092-5094,5105-5107,5149,5151,5153-5154,5183-5185,5230-5232,5347-5364,5467-5468,5479-5480,5501-5507
+apps/predbat/givtcp.py
+  s_2b583a8b9e44b7::t_c9794dc5cda220 298-331,350,355,357,454-455,921-931,933,1068,1087,1133,1235-1240,1406-1407
+apps/predbat/givtcp_rest.py
+  s_2b583a8b9e44b7::t_1eb871f1f2f8a6 43-48,425-459
+apps/predbat/growatt.py
+  s_2b583a8b9e44b7::t_5e3d4706f824e7 60,119-121,142-147,721-793,796-797,799,801,803-804,807-809,812,814-943,1695,1714-1717,1737,1761,1811-1813,1815,1819-1821,1933,1939,1951-1956
+apps/predbat/ha.py
+  s_2b583a8b9e44b7::t_a03609f3a25b30 33,64-66,582-589,739-767,774,811-817,858,1186-1187,1192,1195,1207-1259,1284-1288,1316-1317,1321-1334,1483-1488,1539-1553,1590,1597,1622-1624,1655-1666
+apps/predbat/hass.py
+  s_2b583a8b9e44b7::t_ceb39648ddebcc 58,233-239,241-264
+apps/predbat/hypervolt.py
+  s_2b583a8b9e44b7::t_821b63495d7466 36,905-906,1281-1283,1291-1293,1301,1310-1331,1422-1469,1539-1541
+apps/predbat/inverter.py
+  s_2b583a8b9e44b7::t_ffbb3aebd415e8 28,56-59,441-442,581-595,1846,1852-1853,1895-1900,2308-2324,2326,2348-2352,2357,2366-2368,2382-2383,2385,2441,3070,3275-3280,3441,3464-3467,3725-3727
+apps/predbat/marginal.py
+  s_2b583a8b9e44b7::t_e6dc449dc34685 26-38,50-69,106-109,116,124,132,177
+apps/predbat/mock_base.py
+  s_2b583a8b9e44b7::t_2bce6da313e454 69,71,74-75
+apps/predbat/myenergi.py
+  s_2b583a8b9e44b7::t_ca166138b9e381 40,1299-1357
+apps/predbat/octopus.py
+  s_2b583a8b9e44b7::t_45288fec74771b 53,2347-2350,2353-2360,2364-2372,4075-4081,4093-4095,4114,4119,4186-4194,4279-4280,4285-4296,4300-4309,4863-4868,4884-4889,5232,6387-6388
+apps/predbat/ohme.py
+  s_2b583a8b9e44b7::t_e1f3e8eacc97de 31,215-218,355-356,358-362,496-551
+apps/predbat/output.py
+  s_2b583a8b9e44b7::t_232c2db90a1670 25,60-61,106-140,348,353,356,450-479,1326-1327,1352,1355-1358,1523-1528,1536,2173-2174,3169-3179,3192,3309-3310,3366-3376,3422,3471-3474,3476,3514
+apps/predbat/predbat.py
+  s_2b583a8b9e44b7::t_49b66aa83c8370 32,121,125,141,274-285,363,395,405,409-411,575,658-659,688-690,974,2784-2794
+apps/predbat/predbat_metrics.py
+  s_2b583a8b9e44b7::t_e04ceecfc3f6a1 79,218
+apps/predbat/predbat_ui.html
+  s_2b583a8b9e44b7::t_3f2dab9789792a 1-36
+apps/predbat/predbat_ui.js
+  s_2b583a8b9e44b7::t_693e1d87ae9a60 1-13
+apps/predbat/predbat_ui_AppsEditorPage.js
+  s_2b583a8b9e44b7::t_5220909192a051 1-164
+apps/predbat/predbat_ui_BrowsePage.js
+  s_2b583a8b9e44b7::t_8b5f3864b0108e 1-9
+apps/predbat/predbat_ui_KrakenKeyPage.js
+  s_2b583a8b9e44b7::t_d9157bab12a7d1 1
+apps/predbat/predbat_ui_OverviewPage.js
+  s_2b583a8b9e44b7::t_41b866ff739f44 1
+apps/predbat/predbat_ui_PluginPage.js
+  s_2b583a8b9e44b7::t_723d0b11a993e2 1
+apps/predbat/predbat_ui_favicon.svg
+  s_2b583a8b9e44b7::t_d9dd4b6b37a24d 1
+apps/predbat/predbat_ui_icons.svg
+  s_2b583a8b9e44b7::t_5a8f0b1cfe6731 1-24
+apps/predbat/predbat_ui_pages.js
+  s_2b583a8b9e44b7::t_cc78edd2eba2e5 1-1481
+apps/predbat/predbat_ui_rolldown-runtime.js
+  s_2b583a8b9e44b7::t_52fc9d1a41a1b1 1
+apps/predbat/predbat_ui_style.css
+  s_2b583a8b9e44b7::t_0563a4fb86f53c 1-2
+apps/predbat/prediction_kernel.cpp
+  s_2b583a8b9e44b7::t_1e1b6fb2cd4c60 334
+apps/predbat/prediction_kernel.py
+  s_2b583a8b9e44b7::t_2742fe7c725332 797-799
+apps/predbat/solax.py
+  s_2b583a8b9e44b7::t_4718f01c7f47a9 26,34,386-391,634-665,667-724,726-761,763-813,3392-3393,3396-3402
+apps/predbat/solcast.py
+  s_2b583a8b9e44b7::t_f51acec694a3e4 147-154,206-248,254,273,281,283-284,312,337,356,2020-2022,2217-2222
+apps/predbat/solis.py
+  s_2b583a8b9e44b7::t_e9d242896d337b 25,32-72,725-729,851-852,859,862-889,2835-2840,2842-2844,2846,2848-3027,3034,3036-3038,3043-3044,3056-3057,3060,3064,3067,3081-3088,3091-3092,3095-3100,3104-3113,3119-3120,3123-3133,3137-3144,3229-3231,3234-3246,3296,5214,5693-5694,5698-5705
+apps/predbat/sunsynk.py
+  s_2b583a8b9e44b7::t_7dc0151119600d 88,98,177-178,187-190,632-637,828-830,834-845,848-850,852-858,860,863,873,876,880,883-884,888-925,1828-1831,1895-1897,2325-2327
+apps/predbat/sunsynk_const.py
+  s_2b583a8b9e44b7::t_bc0f75315c40c5 191-192,307-308,310-312,382
+apps/predbat/tests/discovery_contract.py
+  s_2b583a8b9e44b7::t_470264abb5290f 18-20,58-59,215-247
+apps/predbat/tests/gecloud_budget_harness.py
+  s_2b583a8b9e44b7::t_3554b770a99421 14,79-81,323,364-367,378,388
+apps/predbat/tests/replay_forward.py
+  s_2b583a8b9e44b7::t_822f2e6cfc221c 37,46-48,473,481-483,500-501,505-612,805,818-822,824-825,827,856-859,863,934-938,940-945,973-977,979,1000-1005
+apps/predbat/tests/test_additional_load_forecast.py
+  s_2b583a8b9e44b7::t_fdcd74ef9991f8 1-862
+apps/predbat/tests/test_agent_tools.py
+  s_2b583a8b9e44b7::t_2eee1dc93bdb09 23-46,1607-2217,2249-2260
+apps/predbat/tests/test_alert_feed.py
+  s_2b583a8b9e44b7::t_93017876145aa3 15,44-195,867
+apps/predbat/tests/test_annual_bootstrap.py
+  s_2b583a8b9e44b7::t_907330b61ee2cb 69-95
+apps/predbat/tests/test_annual_config.py
+  s_2b583a8b9e44b7::t_aae9314d114bdc 429,779-821
+apps/predbat/tests/test_annual_export_sweep.py
+  s_2b583a8b9e44b7::t_c598aeb873a29b 123,577-689
+apps/predbat/tests/test_annual_http.py
+  s_2b583a8b9e44b7::t_da2708da484aa1 1-156
+apps/predbat/tests/test_annual_job.py
+  s_2b583a8b9e44b7::t_60b98b68a0703d 254-503
+apps/predbat/tests/test_annual_load.py
+  s_2b583a8b9e44b7::t_a16c6dd7767f33 12,16,18,241-540
+apps/predbat/tests/test_annual_results.py
+  s_2b583a8b9e44b7::t_d8f1f495907891 183-188,275-285
+apps/predbat/tests/test_annual_run.py
+  s_2b583a8b9e44b7::t_201ad02b97edc5 1-647
+apps/predbat/tests/test_annual_scenarios.py
+  s_2b583a8b9e44b7::t_3f56d65b748698 12,209-246
+apps/predbat/tests/test_annual_weekday_sampling.py
+  s_2b583a8b9e44b7::t_4cc029eecae3ba 118-159
+apps/predbat/tests/test_apps_schema_descriptions.py
+  s_2b583a8b9e44b7::t_b2c5355191b0c0 1-288
+apps/predbat/tests/test_axle.py
+  s_2b583a8b9e44b7::t_a172774954b2d9 15,100-103,113-141,185-186,202-217,1453-1556,2061-2476
+apps/predbat/tests/test_billing.py
+  s_2b583a8b9e44b7::t_f612e9ccb2a836 1786-1818,2140
+apps/predbat/tests/test_bindings.py
+  s_2b583a8b9e44b7::t_02379fdf53e12b 7,95,100,125,208-288,533-534,539-540,682-745,869,874,892,1140-1141,1589-1590,1595,1599,1603-1604,1610,1612,1614,1616-1894,1919-1920,1931-1936,1953-1971,1986-1990
+apps/predbat/tests/test_car_cancel.py
+  s_2b583a8b9e44b7::t_3227c0056966ae 105-106,110,112,117,126-161,164,189,212-323,327-330,336,372,376-390,448-449,453,455,457-458,460-462,464-467,469-472,474,484,579,679,681,818-906,920,1035,1038,1041,1058,1074,1159-1194,1290-1294,1297,1367-1431,1447-1469,1676-1677,1680-1686,1689,1694,1708-1712,1718-1721,1725,1727-1730
+apps/predbat/tests/test_car_charger_control.py
+  s_2b583a8b9e44b7::t_ade1fb28f057cc 1242-1289,1578,1584,1599-1600,1603,1605-1606,1608,1611,1706,1714-1723,1862-1865,1885
+apps/predbat/tests/test_carbon.py
+  s_2b583a8b9e44b7::t_901c1f91022d42 98-99,170-171,348-414
+apps/predbat/tests/test_chat.py
+  s_2b583a8b9e44b7::t_671d0f124db5ff 21,59-66,4607-5458,5541-5551
+apps/predbat/tests/test_chat_tools.py
+  s_2b583a8b9e44b7::t_aa2e181240345b 26,30,32,258-259,273-285,385-429,483-552,601-609,648-677,766-769,806-825,915-983,1495-1567,1734-1790,1799-1800,1803-1804,1807,1817,1819
+apps/predbat/tests/test_clip_exposure.py
+  s_2b583a8b9e44b7::t_9740645d4b0b28 1-254
+apps/predbat/tests/test_compare.py
+  s_2b583a8b9e44b7::t_bcd1ce9b378466 24-29,67-69,75-79,1356-1733
+apps/predbat/tests/test_component_base.py
+  s_2b583a8b9e44b7::t_957180f3436a52 1743-1757
+apps/predbat/tests/test_components.py
+  s_2b583a8b9e44b7::t_41f60f87356f5d 18,474-656,671-674
+apps/predbat/tests/test_control_monitor.py
+  s_2b583a8b9e44b7::t_17751973ba12b2 100-113,793
+apps/predbat/tests/test_coordinator.py
+  s_2b583a8b9e44b7::t_09fec377d2e618 1313-1356,1361-1364
+apps/predbat/tests/test_db_manager.py
+  s_2b583a8b9e44b7::t_889b2a03c8d71b 744,749-756,793,795-797,799,805
+apps/predbat/tests/test_deye_api.py
+  s_2b583a8b9e44b7::t_8c7de29086b8e4 974-1263,1299-1307
+apps/predbat/tests/test_deye_control.py
+  s_2b583a8b9e44b7::t_0ffc9f028dc2ec 1358-1467,1512-1517
+apps/predbat/tests/test_deye_oauth.py
+  s_2b583a8b9e44b7::t_eb569fc69caeb9 11,16,399-557,579-584
+apps/predbat/tests/test_deye_publish.py
+  s_2b583a8b9e44b7::t_737e57222e79a3 653-719,747-749
+apps/predbat/tests/test_deye_storage.py
+  s_2b583a8b9e44b7::t_195f1d24214502 15,845-1005,1034-1040
+apps/predbat/tests/test_discovery_automatic.py
+  s_2b583a8b9e44b7::t_a37a96fc85ce99 18,700,707-717,1752-1794,2245-2257,2267-3196,3228,3270-3272,3294,3298-3347
+apps/predbat/tests/test_discovery_contract.py
+  s_2b583a8b9e44b7::t_89fb8f247b93d2 7,229-250,260-261
+apps/predbat/tests/test_dynamic_load_car.py
+  s_2b583a8b9e44b7::t_172bf89ddd7c4a 64,139,1776-1910,1924,1926
+apps/predbat/tests/test_energydataservice.py
+  s_2b583a8b9e44b7::t_2a5e6a7cc1db5c 625-721,729
+apps/predbat/tests/test_enphase_api.py
+  s_2b583a8b9e44b7::t_2e9000ffa107e9 22,118,1030,1055-1056,1061-1062,1066-1067,1073-1074,1262-1284,2692,2695,2705,2726-2727,2743-2901,2903-3037,3229-3230,3272-3273,3323-3324
+apps/predbat/tests/test_execute.py
+  s_2b583a8b9e44b7::t_a81a637baa5f9f 14,29-30,62,113-115,161,170,191,193-195,220-224,228-229,318,475,567-573,1570-1620,2838-2839,4484,4528,4669,4682,5051-5171,6484
+apps/predbat/tests/test_fox_api.py
+  s_2b583a8b9e44b7::t_803cc9e66fb46a 36,64,106,130-132,2500,2512-2513,6302-6385,6695,6725,6755,6781-6782,6800,6836,6863,6892,6921,6947,6969,6996,7026,7063,7095,7952-7953,8044-8045,8146-8177,8183-8185,8202,8206,8221-8240,8262,8282,8376-8377,8379-8382,8384,8389,8395,8397-8398,8400-8702,8917-8918,8983-8984,8990-9007
+apps/predbat/tests/test_fox_oauth.py
+  s_2b583a8b9e44b7::t_39e41c9bee2f65 40
+apps/predbat/tests/test_futurerate_agilepredict.py
+  s_2b583a8b9e44b7::t_e01fe1bc6fcf2a 23,299-397,414-417
+apps/predbat/tests/test_futurerate_auto.py
+  s_2b583a8b9e44b7::t_e175de562156ef 22-24,603-881,905-913
+apps/predbat/tests/test_gateway.py
+  s_2b583a8b9e44b7::t_8e6d9311e70370 444,1076,1213,1225,1938-1941,2080-2091,2202-2511,2521,2848,2855,3066,3078,3091,3108,3125,3142,3159,3178,4242,6040,6085-6093,6229,6283-6308,6949,7193,7357,7369,7381,7393,7482,8856,8996,9296,9303,9464,9530,9670,9705-9747,9872,10297-10299
+apps/predbat/tests/test_ge_cloud.py
+  s_2b583a8b9e44b7::t_efe82248d29252 14-16,18-20,91-110,128-129,172-173,256-258,336-338,340-357,847-851,947-948,952,962-972,1024-1030,1034-1038,1040-1237,1240,1243-1262,1264-1266,1268,1270-1281,1283-1984,1990-2103,4242-4243,4266-4267,4269-4270,4297,4299,4321,4323,4330-4344,4790-4791,9745,10576-10613,13109,13111,13122,13138
+apps/predbat/tests/test_gecloud_budget.py
+  s_2b583a8b9e44b7::t_d00800eb6740f6 14-15,44-47,224-225,259,264-266,274,281,358,362,427,429,431,433-448,469-474,478-481,495-496,606-608,619,628
+apps/predbat/tests/test_givtcp_component.py
+  s_2b583a8b9e44b7::t_ff58a6cb1b79ed 18,104,1467-1623,3687,3690,3745-3746,4077-4082
+apps/predbat/tests/test_growatt.py
+  s_2b583a8b9e44b7::t_5bcd3d3f406f66 26-30,71,431,476,980,983-985,990,1073-1075,1500-1526,1659,1662,1664,2294-3192,3281-3321
+apps/predbat/tests/test_hainterface_api.py
+  s_2b583a8b9e44b7::t_e96dd5a4dda491 95-140,1149
+apps/predbat/tests/test_hainterface_common.py
+  s_2b583a8b9e44b7::t_2189db383ee660 47,78-83
+apps/predbat/tests/test_hainterface_state.py
+  s_2b583a8b9e44b7::t_303bc3d4af1e33 420-429,586-625,707
+apps/predbat/tests/test_hainterface_websocket.py
+  s_2b583a8b9e44b7::t_46663b0d9f6e22 15-17,19,706-732,1308-1613,1642-1646
+apps/predbat/tests/test_hass_timer.py
+  s_2b583a8b9e44b7::t_8a28d27164a4f6 17-18,21,24-25,27,65-246,250-253,256,297-302
+apps/predbat/tests/test_hass_watcher.py
+  s_2b583a8b9e44b7::t_da773d9f021c23 21,23-24,126-153
+apps/predbat/tests/test_history_chunking.py
+  s_2b583a8b9e44b7::t_8b487da353107d 9,155-280,291-294
+apps/predbat/tests/test_hypervolt.py
+  s_2b583a8b9e44b7::t_f6008bef0658e8 23,28-29,1244,1258-1261,1859-1999,2621-2628
+apps/predbat/tests/test_infra.py
+  s_2b583a8b9e44b7::t_a543f2371732ed 223,225,240,246,414-420
+apps/predbat/tests/test_inverter.py
+  s_2b583a8b9e44b7::t_506b1c5f21e5cf 22,217-222,1989-2065,2508-2597,3099-3102,3109,3111-3125,3133,3135,3160-3176,7034,7079-7080
+apps/predbat/tests/test_kernel_parity.py
+  s_2b583a8b9e44b7::t_c5725fb401b072 161,171-172,387-391,402-403,443-447,1047,1139,1175,1288,2439,2477
+apps/predbat/tests/test_kernel_static_cache.py
+  s_2b583a8b9e44b7::t_4fff3c431251a3 12-13
+apps/predbat/tests/test_kraken.py
+  s_2b583a8b9e44b7::t_e535ae771d8190 2,3501-3968
+apps/predbat/tests/test_live_display.py
+  s_2b583a8b9e44b7::t_a6963c98235000 12,323-376,392-393
+apps/predbat/tests/test_load_ml_component.py
+  s_2b583a8b9e44b7::t_9afab7707d613b 1-586
+apps/predbat/tests/test_load_today_comparison.py
+  s_2b583a8b9e44b7::t_6fa4ba29b46fac 407-546,780-781
+apps/predbat/tests/test_marginal_costs.py
+  s_2b583a8b9e44b7::t_fcc70c385b67bb 12,15,17,202,298-422
+apps/predbat/tests/test_minute_data_local_midnight.py
+  s_2b583a8b9e44b7::t_5f3b0b43fa2079 1-113
+apps/predbat/tests/test_mock_base.py
+  s_2b583a8b9e44b7::t_185eac4fc7996b 51-52
+apps/predbat/tests/test_myenergi.py
+  s_2b583a8b9e44b7::t_6f19f75e6890ec 21,1087-1190,3346-3351
+apps/predbat/tests/test_octopus_misc.py
+  s_2b583a8b9e44b7::t_c4cb2833da67b5 904-940
+apps/predbat/tests/test_octopus_slots.py
+  s_2b583a8b9e44b7::t_8c7e721255e7fd 42-43,49,76,78,81-152,159-162
+apps/predbat/tests/test_ohme.py
+  s_2b583a8b9e44b7::t_be7ba61679be5b 22-23,326-331,1646-1648,2071-2200
+apps/predbat/tests/test_plan_json_rate_adjust.py
+  s_2b583a8b9e44b7::t_004b1db67c0ba4 11-12,145-183
+apps/predbat/tests/test_plan_why_reason.py
+  s_2b583a8b9e44b7::t_b6becc71af024c 879-893
+apps/predbat/tests/test_plugin_pages.py
+  s_2b583a8b9e44b7::t_066c29939c3b71 1-221
+apps/predbat/tests/test_plugin_pages_modern.py
+  s_2b583a8b9e44b7::t_7f1eb6f62beda1 1-152
+apps/predbat/tests/test_plugin_system.py
+  s_2b583a8b9e44b7::t_995a46e7ebbfad 1-578
+apps/predbat/tests/test_predbat_metrics_noop.py
+  s_2b583a8b9e44b7::t_9946b9eb3c38d2 1-62
+apps/predbat/tests/test_rate_add_io_slots.py
+  s_2b583a8b9e44b7::t_5b22de62fa04f8 802-843,995-1007,1268-1274
+apps/predbat/tests/test_replay_forward.py
+  s_2b583a8b9e44b7::t_65e92a18b38126 11-14,17,212-216,221-239,244,246,249-259,267-272,276-304,309-367,745-810,1331-1332,1348-1349
+apps/predbat/tests/test_replay_roundtrip.py
+  s_2b583a8b9e44b7::t_e287f0ffc56527 29,157-179,219,284-384
+apps/predbat/tests/test_saving_session.py
+  s_2b583a8b9e44b7::t_be829c7277aaa5 103-105,1720,1760,1764-1804
+apps/predbat/tests/test_sigenergy.py
+  s_2b583a8b9e44b7::t_53801423b3a03b 16-17,30-31,35,37,39,48,7024-8050,8260-8296
+apps/predbat/tests/test_solax.py
+  s_2b583a8b9e44b7::t_69bfc4fa3e3711 171,211,216,275,279,281-284,286-528,596,7181,7557,7603,7631,7640-7641,7648-7649,7651-7652,7664
+apps/predbat/tests/test_solcast.py
+  s_2b583a8b9e44b7::t_78f2b83d3ce218 215-217,243,430-439,6720-6944,7435-7437
+apps/predbat/tests/test_solis.py
+  s_2b583a8b9e44b7::t_60756072b7e41a 20,32,41-42,123-126,1304-1311,1313,1317,1537,1589,1605,1644,1681-1684,1702-1703,1705,2457-2471,4052-4054,4230-4381,4384-4392,4394-4396,4398,4400-4402,4407-4409,4432-4534,7896,8695,8770,8782,8784-8785,8795,8797-8798,8810
+apps/predbat/tests/test_states_refresh_on_reconnect.py
+  s_2b583a8b9e44b7::t_81d6f88430fc3b 1-165
+apps/predbat/tests/test_storage.py
+  s_2b583a8b9e44b7::t_2fb2a76c448b57 17,19-297,469-478
+apps/predbat/tests/test_stromligning.py
+  s_2b583a8b9e44b7::t_b88b2ae0be273c 1-417
+apps/predbat/tests/test_sunsynk_api.py
+  s_2b583a8b9e44b7::t_12bfe3428a2d05 20,48,56-57,832-1023,1736-1739
+apps/predbat/tests/test_sunsynk_parallel.py
+  s_2b583a8b9e44b7::t_1689154e6274af 451-498,919
+apps/predbat/tests/test_temperature.py
+  s_2b583a8b9e44b7::t_be28a016c6dbe9 28,31-34,1179-1301,1343-1344
+apps/predbat/tests/test_teslemetry.py
+  s_2b583a8b9e44b7::t_166a9c9211ee0b 2318,2330-2331,2712,2718,3038,3044
+apps/predbat/tests/test_timings.json
+  s_2b583a8b9e44b7::t_637c486fe8297c 85,382
+apps/predbat/tests/test_web_annual.py
+  s_2b583a8b9e44b7::t_50229a583b061d 2534,2562-2570
+apps/predbat/tests/test_web_apps_edit.py
+  s_2b583a8b9e44b7::t_82854e90c9145c 92-93,446-470,694
+apps/predbat/tests/test_web_auth.py
+  s_2b583a8b9e44b7::t_0cf3c4e73cc3b0 74-79,81
+apps/predbat/tests/test_web_charts.py
+  s_2b583a8b9e44b7::t_4c71e1442ca85a 11,13-14,16-17,19,111-137,141-574,659-685,721-845
+apps/predbat/tests/test_web_chat.py
+  s_2b583a8b9e44b7::t_f6642a75c9d7b7 21-22,72,83-87,3670,4259-4444,4523-4524
+apps/predbat/tests/test_web_component_config.py
+  s_2b583a8b9e44b7::t_c5b9e42eaf9a20 1-104
+apps/predbat/tests/test_web_components_layout.py
+  s_2b583a8b9e44b7::t_538981f40eb040 145
+apps/predbat/tests/test_web_curve_data.py
+  s_2b583a8b9e44b7::t_17416bd3d35c4f 1-33
+apps/predbat/tests/test_web_discovery.py
+  s_2b583a8b9e44b7::t_cc55d149d11b88 26,133,240,360-362,544,669-869,881,891-895
+apps/predbat/tests/test_web_functions.py
+  s_2b583a8b9e44b7::t_ad67c92e744b05 13-15,41-72,364-367,380-383
+apps/predbat/tests/test_web_house.py
+  s_2b583a8b9e44b7::t_0e87a3e03c4930 1-117
+apps/predbat/tests/test_web_if.py
+  s_2b583a8b9e44b7::t_1dac57153dbd80 85,109-111,116-118,124,210-275,323-329
+apps/predbat/tests/test_web_modern_ui.py
+  s_2b583a8b9e44b7::t_2f1776bdf3e2ae 1-140
+apps/predbat/tests/test_web_power_flow.py
+  s_2b583a8b9e44b7::t_28d49656d57edd 11-12,15,18,337-494,781
+apps/predbat/tests/test_web_theme.py
+  s_2b583a8b9e44b7::t_6950e16b449825 1-104
+apps/predbat/unit_test.py
+  s_2b583a8b9e44b7::t_915ac4f7a92c50 139,142,158-160,181,183,248,250,292,389-390,420,424,465,485,539,550,552,560,745-812,917,973,976-978,1002,1008-1009,1035,1037,1097,1154,1157-1158,1199,1213,1259,1327,1371-1378,1390,1420-1425,1583-1590
+apps/predbat/userinterface.py
+  s_2b583a8b9e44b7::t_df637dbe92975f 20,684-690,736,806,840-842,938-940,961-979,1614,1625,2131-2135
+apps/predbat/utils.py
+  s_2b583a8b9e44b7::t_6acaed7a9ebae8 2015-2019
+apps/predbat/web_chat.py
+  s_2b583a8b9e44b7::t_011e8862d80770 118-126,3883-3922,3927-3932,4199,4208-4210,4224-4228,4241-4248,4264
+apps/predbat/web_curve_data.py
+  s_2b583a8b9e44b7::t_90bbe3787fc158 1-44
+apps/predbat/web_house.py
+  s_2b583a8b9e44b7::t_985d87a6ca1f74 1-218
+apps/predbat/web_theme.py
+  s_2b583a8b9e44b7::t_1ccf8125cfe076 1-80
+coverage/deploy
+  s_2b583a8b9e44b7::t_eca81e77c9cf95 19
+coverage/run_cov
+  s_2b583a8b9e44b7::t_d8d49cd4bed742 2
+docs/car-charging.md
+  s_2b583a8b9e44b7::t_70dfe8d4c1cba9 8,149-154,156,160-161,207,429-431,673,860-861,1123-1126,1139-1141,1153-1154,1159-1224,1407-1408
+docs/components.md
+  s_2b583a8b9e44b7::t_0e5e49753920b7 559,575-577,607-657,660,668-669,692-699,830-834,918,969-970,1027,1155-1158,1293-1296,1429,1534-1537,1566-1570,1579,1658,1666-1667,1739,1746-1748,1927,2033,2046
+docs/customisation.md
+  s_2b583a8b9e44b7::t_dfeb0efa15105a 369-370
+docs/developing.md
+  s_2b583a8b9e44b7::t_68d55b09148ffa 643,882-901
+docs/discovery-catalogue.md
+  s_2b583a8b9e44b7::t_25876d0264b5b7 134-138,167-168,183-188,194-196,201-220,223-232,255-265,268,271,300-302,455-500,562
+docs/energy-rates.md
+  s_2b583a8b9e44b7::t_17a066e1e92906 39-42,45,61-70,87-93,215-228,231,274
+docs/inverter-setup.md
+  s_2b583a8b9e44b7::t_dac5e9fe3b11ac 272,2877-2883,4179-4180
+docs/manual-api.md
+  s_2b583a8b9e44b7::t_c8ff50483e0e91 166-207
+docs/output-data.md
+  s_2b583a8b9e44b7::t_8ca1f517f53a9f 424-441,696,705,784
+docs/plugins.md
+  s_2b583a8b9e44b7::t_9a55b2e0e8fe82 46-118
+docs/predheat.md
+  s_2b583a8b9e44b7::t_8161ea432aee51 51-61
+docs/rest_api.md
+  s_2b583a8b9e44b7::t_e63aaa55b48baa 49-51
+docs/superpowers/plans/2026-12-04-fox-discovery.md
+  s_2b583a8b9e44b7::t_060a33db88a948 1-281
+docs/superpowers/plans/2026-12-04-solis-discovery.md
+  s_2b583a8b9e44b7::t_d2cab9d1a2d6a4 1-222
+docs/superpowers/plans/2026-12-05-car-cancel-all-chargers.md
+  s_2b583a8b9e44b7::t_082d9469259dee 1-241
+docs/superpowers/plans/2026-12-05-car-cancel-export-rate.md
+  s_2b583a8b9e44b7::t_6c71c941ee6aba 1-233
+docs/superpowers/plans/2026-12-05-discovery-keeps-unbound-user-settings.md
+  s_2b583a8b9e44b7::t_b1988adc85d633 1-152
+docs/superpowers/plans/2026-12-05-discovery-rollout-roadmap.md
+  s_2b583a8b9e44b7::t_7fb0d1f9b1fa3d 1-227
+docs/superpowers/plans/2026-12-05-gateway-discovery.md
+  s_2b583a8b9e44b7::t_14c7948d588108 1-217
+docs/superpowers/plans/2026-12-05-module-coverage-floor.md
+  s_2b583a8b9e44b7::t_06672115c84f12 1-248
+docs/superpowers/plans/2026-12-06-apps-schema-descriptions.md
+  s_2b583a8b9e44b7::t_0f04f0fa18cebb 1-196
+docs/superpowers/plans/2026-12-06-discovery-batch-a.md
+  s_2b583a8b9e44b7::t_4d674ff00a2628 1-200
+docs/superpowers/specs/2026-12-04-discovery-keeps-unbound-user-settings-design.md
+  s_2b583a8b9e44b7::t_b82415d566205c 1-97
+docs/superpowers/specs/2026-12-04-fox-discovery-automatic-config-design.md
+  s_2b583a8b9e44b7::t_21e39d3d6d7027 1-147
+docs/superpowers/specs/2026-12-04-solis-discovery-automatic-config-design.md
+  s_2b583a8b9e44b7::t_8afa9b052b5d88 1-164
+docs/superpowers/specs/2026-12-05-car-cancel-all-chargers-design.md
+  s_2b583a8b9e44b7::t_ebdf0ce869777d 1-114
+docs/superpowers/specs/2026-12-05-car-cancel-export-rate-design.md
+  s_2b583a8b9e44b7::t_36cccd3b213a92 1-83
+docs/superpowers/specs/2026-12-05-gateway-discovery-automatic-config-design.md
+  s_2b583a8b9e44b7::t_64c229a20cf764 1-101
+docs/superpowers/specs/2026-12-05-module-coverage-floor-design.md
+  s_2b583a8b9e44b7::t_374aad783e55b8 1-221
+docs/superpowers/specs/2026-12-06-apps-schema-descriptions-design.md
+  s_2b583a8b9e44b7::t_c87895186f8684 1-77
+docs/superpowers/specs/2026-12-06-discovery-batch-a-design.md
+  s_2b583a8b9e44b7::t_b3e0d5cbc654a4 1-96
+docs/web-interface.md
+  s_2b583a8b9e44b7::t_55ac6118f13489 114,156-159,394-395,413-545
+frontend/.gitignore
+  s_2b583a8b9e44b7::t_77d14b275bfd7b 1-24
+frontend/.oxlintrc.json
+  s_2b583a8b9e44b7::t_3ddccc231fc79e 1-8
+frontend/COURIER_PRIME_OFL.txt
+  s_2b583a8b9e44b7::t_9dde7573940f24 1-93
+frontend/PRESS_START_2P_OFL.txt
+  s_2b583a8b9e44b7::t_e499846f37acc5 1-93
+frontend/README.md
+  s_2b583a8b9e44b7::t_33abe49a7a2045 1-57
+frontend/docs/api-contract.md
+  s_2b583a8b9e44b7::t_66ad09e8f2e260 1-56
+frontend/docs/ui-conventions.md
+  s_2b583a8b9e44b7::t_54b6b57be95b17 1-37
+frontend/index.html
+  s_2b583a8b9e44b7::t_baa731d3fc7a7b 1-33
+frontend/package-lock.json
+  s_2b583a8b9e44b7::t_472ff8a6866b9b 1-2685
+frontend/package.json
+  s_2b583a8b9e44b7::t_cb544fa4e832e4 1-47
+frontend/public/predbat_ui_favicon.svg
+  s_2b583a8b9e44b7::t_8d5531c84b2735 1
+frontend/public/predbat_ui_icons.svg
+  s_2b583a8b9e44b7::t_c60512c09d74c9 1-24
+frontend/scripts/README.md
+  s_2b583a8b9e44b7::t_4e0e1a4b172ae6 1-8
+frontend/src/App.css
+  s_2b583a8b9e44b7::t_735a2bc7b2a9e7 1-340
+frontend/src/App.tsx
+  s_2b583a8b9e44b7::t_32f2db656beb8a 1-701
+frontend/src/components/AppNavigation.css
+  s_2b583a8b9e44b7::t_8bd4dac1cc8eb4 1-1033
+frontend/src/components/AppNavigation.tsx
+  s_2b583a8b9e44b7::t_877834ffd8af98 1-598
+frontend/src/components/BatteryCard.tsx
+  s_2b583a8b9e44b7::t_42608daad809dc 1-23
+frontend/src/components/BatteryChart.css
+  s_2b583a8b9e44b7::t_c4c8a66af60bb5 1-289
+frontend/src/components/BatteryChart.tsx
+  s_2b583a8b9e44b7::t_09f193bea8e422 1-574
+frontend/src/components/BatteryDegradationChart.tsx
+  s_2b583a8b9e44b7::t_d2d1972ccb3dac 1-184
+frontend/src/components/CarbonChart.tsx
+  s_2b583a8b9e44b7::t_0bc1db7755286f 1-175
+frontend/src/components/ComponentDiscovery.css
+  s_2b583a8b9e44b7::t_2617e127c32457 1-101
+frontend/src/components/ComponentDiscovery.tsx
+  s_2b583a8b9e44b7::t_3ed2ddb24f12ec 1-89
+frontend/src/components/ComponentEditor.css
+  s_2b583a8b9e44b7::t_cbd59fc5079be8 1-134
+frontend/src/components/ComponentEditor.tsx
+  s_2b583a8b9e44b7::t_57a72766d9b9bf 1-220
+frontend/src/components/CostChart.tsx
+  s_2b583a8b9e44b7::t_e818946e270818 1-418
+frontend/src/components/CurvesChart.tsx
+  s_2b583a8b9e44b7::t_ba949541a4c4fe 1-59
+frontend/src/components/DebugPanel.css
+  s_2b583a8b9e44b7::t_edbc47518cc130 1-272
+frontend/src/components/DebugPanel.tsx
+  s_2b583a8b9e44b7::t_e93a3805cc740d 1-292
+frontend/src/components/DiscoveryFields.css
+  s_2b583a8b9e44b7::t_f25a3cd9f56678 1-23
+frontend/src/components/DiscoveryFields.tsx
+  s_2b583a8b9e44b7::t_2cb080c9f86055 1-24
+frontend/src/components/GridIcon.tsx
+  s_2b583a8b9e44b7::t_e63258d280a0ac 1-23
+frontend/src/components/HouseEditor.css
+  s_2b583a8b9e44b7::t_f82d248344073b 1-13
+frontend/src/components/HouseEditor.tsx
+  s_2b583a8b9e44b7::t_d1c16a54894ac3 1-116
+frontend/src/components/InDayChart.tsx
+  s_2b583a8b9e44b7::t_7d9d5c6aaa76c2 1-323
+frontend/src/components/LoadMlChart.tsx
+  s_2b583a8b9e44b7::t_55284e99a5730c 1-195
+frontend/src/components/MarginalCostsChart.tsx
+  s_2b583a8b9e44b7::t_c72c077d21e7e5 1-198
+frontend/src/components/MetricsCharts.tsx
+  s_2b583a8b9e44b7::t_220ce697fe05e7 1-183
+frontend/src/components/MetricsPanel.css
+  s_2b583a8b9e44b7::t_57aa3a733f444d 1-306
+frontend/src/components/MetricsPanel.tsx
+  s_2b583a8b9e44b7::t_aeef4613f1431d 1-180
+frontend/src/components/Modal.css
+  s_2b583a8b9e44b7::t_2dbb6645cdacda 1-89
+frontend/src/components/Modal.tsx
+  s_2b583a8b9e44b7::t_524f1d85df9c04 1-48
+frontend/src/components/NordPoolIcon.tsx
+  s_2b583a8b9e44b7::t_ff7237216b1540 1-25
+frontend/src/components/PlanDescription.css
+  s_2b583a8b9e44b7::t_c8e6c80e131e55 1-32
+frontend/src/components/PlanDescription.tsx
+  s_2b583a8b9e44b7::t_153ee769f53f05 1-25
+frontend/src/components/PlanIconKey.tsx
+  s_2b583a8b9e44b7::t_9e409bd98b57b1 1-82
+frontend/src/components/PlanSummary.css
+  s_2b583a8b9e44b7::t_29d9befcf5afd4 1-416
+frontend/src/components/PlanSummary.tsx
+  s_2b583a8b9e44b7::t_e7996ba4f1c10f 1-648
+frontend/src/components/PlanTable.css
+  s_2b583a8b9e44b7::t_96992ad6eec10c 1-1005
+frontend/src/components/PlanTable.tsx
+  s_2b583a8b9e44b7::t_c0375b5c8bb408 1-2219
+frontend/src/components/PlanVisual.css
+  s_2b583a8b9e44b7::t_7a5f8a7130c0d9 1-696
+frontend/src/components/PlanVisual.tsx
+  s_2b583a8b9e44b7::t_d503986faea980 1-1533
+frontend/src/components/PowerChart.tsx
+  s_2b583a8b9e44b7::t_828e2a00fadd4d 1-358
+frontend/src/components/PowerFlow.css
+  s_2b583a8b9e44b7::t_3083f4e0469717 1-30
+frontend/src/components/PowerFlow.tsx
+  s_2b583a8b9e44b7::t_a791cd770af0bf 1-27
+frontend/src/components/PredheatChart.tsx
+  s_2b583a8b9e44b7::t_696eeec9037baa 1-95
+frontend/src/components/RatesChart.tsx
+  s_2b583a8b9e44b7::t_942b10849e643e 1-406
+frontend/src/components/SavingsChart.tsx
+  s_2b583a8b9e44b7::t_b3ab8fd63994ba 1-236
+frontend/src/components/SimplePowerFlow.css
+  s_2b583a8b9e44b7::t_a16c5ddd582e88 1-82
+frontend/src/components/SimplePowerFlow.tsx
+  s_2b583a8b9e44b7::t_a83e5fb765d2c3 1-86
+frontend/src/components/SolarChart.tsx
+  s_2b583a8b9e44b7::t_cf14b9bc4eb389 1-489
+frontend/src/components/StatusCard.css
+  s_2b583a8b9e44b7::t_a2abc2b96db4c0 1-337
+frontend/src/components/StatusCard.tsx
+  s_2b583a8b9e44b7::t_9fc61e3a0d524e 1-236
+frontend/src/components/houseImages.ts
+  s_2b583a8b9e44b7::t_053bd5f9fff656 1-35
+frontend/src/components/houseSettings.ts
+  s_2b583a8b9e44b7::t_6cd9a2da9b56b5 1-27
+frontend/src/components/theme.ts
+  s_2b583a8b9e44b7::t_717c4976f0f614 1-14
+frontend/src/hooks/useStoredState.ts
+  s_2b583a8b9e44b7::t_f3405525189e28 1-28
+frontend/src/hooks/useThemeSettings.ts
+  s_2b583a8b9e44b7::t_7d14118bd95255 1-104
+frontend/src/index.css
+  s_2b583a8b9e44b7::t_77820e0a521fdc 1-158
+frontend/src/main.tsx
+  s_2b583a8b9e44b7::t_e85b43c0ac81d1 1-16
+frontend/src/pages/AnnualEmbedded.css
+  s_2b583a8b9e44b7::t_4e7ca9a69f1de3 1-51
+frontend/src/pages/AnnualPage.css
+  s_2b583a8b9e44b7::t_c29d8a2fce3b57 1-60
+frontend/src/pages/AnnualPage.tsx
+  s_2b583a8b9e44b7::t_fdc9c80db4b088 1-46
+frontend/src/pages/AppsEditorPage.css
+  s_2b583a8b9e44b7::t_e71738f67a3a60 1-156
+frontend/src/pages/AppsEditorPage.tsx
+  s_2b583a8b9e44b7::t_017485c6b86bd4 1-167
+frontend/src/pages/AppsPage.css
+  s_2b583a8b9e44b7::t_aa999080287625 1-87
+frontend/src/pages/AppsPage.tsx
+  s_2b583a8b9e44b7::t_23963fd33643c1 1-650
+frontend/src/pages/BrowsePage.css
+  s_2b583a8b9e44b7::t_957bcdca2ccbb5 1-140
+frontend/src/pages/BrowsePage.tsx
+  s_2b583a8b9e44b7::t_1cd7ac69341d2d 1-111
+frontend/src/pages/CardsPage.css
+  s_2b583a8b9e44b7::t_15b1d921f000c6 1-31
+frontend/src/pages/CardsPage.tsx
+  s_2b583a8b9e44b7::t_505146c25d5f11 1-139
+frontend/src/pages/ChartsPage.css
+  s_2b583a8b9e44b7::t_47bf6422d61285 1-110
+frontend/src/pages/ChartsPage.tsx
+  s_2b583a8b9e44b7::t_5d7ea573760e45 1-170
+frontend/src/pages/ChatPage.css
+  s_2b583a8b9e44b7::t_da20c6bde89c0d 1-60
+frontend/src/pages/ChatPage.tsx
+  s_2b583a8b9e44b7::t_63657f237df47b 1-44
+frontend/src/pages/ComparePage.css
+  s_2b583a8b9e44b7::t_b9b480abc0a4e1 1-46
+frontend/src/pages/ComparePage.tsx
+  s_2b583a8b9e44b7::t_a19a31babb1fcd 1-224
+frontend/src/pages/ComponentsPage.css
+  s_2b583a8b9e44b7::t_97f8d0d6a32a95 1-342
+frontend/src/pages/ComponentsPage.tsx
+  s_2b583a8b9e44b7::t_e9648213e083d5 1-201
+frontend/src/pages/ConfigPage.css
+  s_2b583a8b9e44b7::t_3af65bf80e145b 1-188
+frontend/src/pages/ConfigPage.tsx
+  s_2b583a8b9e44b7::t_999eb172ba13d3 1-226
+frontend/src/pages/DiscoveryPage.css
+  s_2b583a8b9e44b7::t_c5ff0aef5db5ec 1-114
+frontend/src/pages/DiscoveryPage.tsx
+  s_2b583a8b9e44b7::t_8b2dd20f9f57e9 1-102
+frontend/src/pages/DocsPage.css
+  s_2b583a8b9e44b7::t_a48932e3fb5702 1-92
+frontend/src/pages/DocsPage.tsx
+  s_2b583a8b9e44b7::t_d23e2ddd0896ec 1-30
+frontend/src/pages/EntitiesPage.css
+  s_2b583a8b9e44b7::t_26f82a02b7409c 1-81
+frontend/src/pages/EntitiesPage.tsx
+  s_2b583a8b9e44b7::t_ab560701b9757d 1-105
+frontend/src/pages/InternalsPage.css
+  s_2b583a8b9e44b7::t_e601c6ec3c281e 1-222
+frontend/src/pages/InternalsPage.tsx
+  s_2b583a8b9e44b7::t_f7cc2639ab99f6 1-156
+frontend/src/pages/KrakenKeyPage.css
+  s_2b583a8b9e44b7::t_1995747f606dab 1-13
+frontend/src/pages/KrakenKeyPage.tsx
+  s_2b583a8b9e44b7::t_e89edb80a96b55 1-74
+frontend/src/pages/LogPage.css
+  s_2b583a8b9e44b7::t_4aa506924fbfea 1-206
+frontend/src/pages/LogPage.tsx
+  s_2b583a8b9e44b7::t_e6549bff46a0ef 1-161
+frontend/src/pages/OverviewPage.css
+  s_2b583a8b9e44b7::t_293daadad86037 1-1157
+frontend/src/pages/OverviewPage.tsx
+  s_2b583a8b9e44b7::t_c01a50668a44f4 1-613
+frontend/src/pages/PlanPage.css
+  s_2b583a8b9e44b7::t_20aaa229d93c07 1-430
+frontend/src/pages/PlanPage.tsx
+  s_2b583a8b9e44b7::t_517e8922a5a3f0 1-107
+frontend/src/pages/PluginPage.css
+  s_2b583a8b9e44b7::t_e2e2b54dd63f71 1-4
+frontend/src/pages/PluginPage.tsx
+  s_2b583a8b9e44b7::t_10441a181f69bd 1-73
+frontend/src/pages/ThemePage.css
+  s_2b583a8b9e44b7::t_a432058406f214 1-79
+frontend/src/pages/ThemePage.tsx
+  s_2b583a8b9e44b7::t_f8bb2ac211a00d 1-127
+frontend/src/styles/theme.css
+  s_2b583a8b9e44b7::t_c74308c031db8e 1-194
+frontend/src/types/charts.ts
+  s_2b583a8b9e44b7::t_670540c1b5a80a 1-230
+frontend/src/types/metrics.ts
+  s_2b583a8b9e44b7::t_f2e66bcd4a3e02 1-55
+frontend/src/types/plan.ts
+  s_2b583a8b9e44b7::t_114c6336e3f4ed 1-132
+frontend/src/types/powerFlow.ts
+  s_2b583a8b9e44b7::t_fb24a3c16855bc 1-49
+frontend/src/types/react-file-manager.d.ts
+  s_2b583a8b9e44b7::t_13cd6259421b0f 1-37
+frontend/src/types/status.ts
+  s_2b583a8b9e44b7::t_d2cf51163bb31b 1-35
+frontend/src/utils/appsEditor.ts
+  s_2b583a8b9e44b7::t_54a61c97022733 1-174
+frontend/src/utils/appsSchema.ts
+  s_2b583a8b9e44b7::t_55e0e157eb743b 1-101
+frontend/src/utils/batteryChart.ts
+  s_2b583a8b9e44b7::t_459c99b621b7d9 1-81
+frontend/src/utils/cards.ts
+  s_2b583a8b9e44b7::t_3702789c8bbe35 1-51
+frontend/src/utils/chartZoom.ts
+  s_2b583a8b9e44b7::t_2d15067534c916 1-103
+frontend/src/utils/componentConfig.ts
+  s_2b583a8b9e44b7::t_bf53c88cb486d2 1-115
+frontend/src/utils/configGroups.ts
+  s_2b583a8b9e44b7::t_eac1001f47250d 1-16
+frontend/src/utils/costChart.ts
+  s_2b583a8b9e44b7::t_bc16432f98d42e 1-36
+frontend/src/utils/currency.ts
+  s_2b583a8b9e44b7::t_8423e7c849e848 1-31
+frontend/src/utils/dataFreshness.ts
+  s_2b583a8b9e44b7::t_59a320cd389343 1-14
+frontend/src/utils/editorMarkdown.ts
+  s_2b583a8b9e44b7::t_b447afda875aac 1-8
+frontend/src/utils/entities.ts
+  s_2b583a8b9e44b7::t_73001299070c0a 1-25
+frontend/src/utils/inDayChart.ts
+  s_2b583a8b9e44b7::t_66640f1cd84e14 1-28
+frontend/src/utils/log.ts
+  s_2b583a8b9e44b7::t_6ae3b5f4c2ae16 1-13
+frontend/src/utils/metrics.ts
+  s_2b583a8b9e44b7::t_68f961bd3ec9b4 1-34
+frontend/src/utils/overview.ts
+  s_2b583a8b9e44b7::t_cb799e542f5e14 1-195
+frontend/src/utils/plan.ts
+  s_2b583a8b9e44b7::t_bee2ccad3dc28b 1-44
+frontend/src/utils/planData.ts
+  s_2b583a8b9e44b7::t_e6c0ed94c72a66 1-9
+frontend/src/utils/pluginPages.ts
+  s_2b583a8b9e44b7::t_28221274689151 1-61
+frontend/src/utils/powerChart.ts
+  s_2b583a8b9e44b7::t_22b02fdc4f02d6 1-46
+frontend/src/utils/powerFlow.ts
+  s_2b583a8b9e44b7::t_6c99e58edcc0e1 1-27
+frontend/src/utils/ratesChart.ts
+  s_2b583a8b9e44b7::t_f3df62d48cbc96 1-26
+frontend/src/utils/savingsChart.ts
+  s_2b583a8b9e44b7::t_ddad174faa272b 1-60
+frontend/src/utils/solarChart.ts
+  s_2b583a8b9e44b7::t_c480ac47381f24 1-89
+frontend/src/utils/tariffHelper.ts
+  s_2b583a8b9e44b7::t_e37821c82b0b79 1-75
+frontend/tests/apps-editor.test.mjs
+  s_2b583a8b9e44b7::t_5c7754aec8fc6d 1-360
+frontend/tests/apps-schema.test.mjs
+  s_2b583a8b9e44b7::t_8675b481bea7b3 1-37
+frontend/tests/battery-chart.test.mjs
+  s_2b583a8b9e44b7::t_3bc603365e0f4c 1-157
+frontend/tests/browse-fonts.test.mjs
+  s_2b583a8b9e44b7::t_5fb8d344704492 1-19
+frontend/tests/build-output.test.mjs
+  s_2b583a8b9e44b7::t_47f9ad3df8c62c 1-29
+frontend/tests/cards.test.mjs
+  s_2b583a8b9e44b7::t_b49b536189b601 1-25
+frontend/tests/chart-keyboard.test.mjs
+  s_2b583a8b9e44b7::t_477a45c98639bd 1-26
+frontend/tests/charts-page.test.mjs
+  s_2b583a8b9e44b7::t_32edf506b15718 1-151
+frontend/tests/compare-chart.test.mjs
+  s_2b583a8b9e44b7::t_3de66d6b21a111 1-27
+frontend/tests/component-config.test.mjs
+  s_2b583a8b9e44b7::t_034a16c0c95f91 1-84
+frontend/tests/component-editor.test.mjs
+  s_2b583a8b9e44b7::t_bfbfbe1968b211 1-88
+frontend/tests/components-page.test.mjs
+  s_2b583a8b9e44b7::t_e3d708a5f29c1e 1-104
+frontend/tests/config-groups.test.mjs
+  s_2b583a8b9e44b7::t_8a5cbfa765a025 1-21
+frontend/tests/config-page.test.mjs
+  s_2b583a8b9e44b7::t_2f68ba75bd00af 1-154
+frontend/tests/currency.test.mjs
+  s_2b583a8b9e44b7::t_6ada5affa53ddb 1-39
+frontend/tests/data-freshness.test.mjs
+  s_2b583a8b9e44b7::t_4e9fbb17887bf9 1-98
+frontend/tests/debug-panel.test.mjs
+  s_2b583a8b9e44b7::t_42491c5a57348b 1-34
+frontend/tests/entities.test.mjs
+  s_2b583a8b9e44b7::t_8dd52df5371761 1-27
+frontend/tests/fixtures/README.md
+  s_2b583a8b9e44b7::t_4b744bfc01a1e5 1-13
+frontend/tests/fixtures/plan-data-split-actions.json
+  s_2b583a8b9e44b7::t_502424f9d8faf5 1-36
+frontend/tests/house-images.test.mjs
+  s_2b583a8b9e44b7::t_eab3c311a36b4a 1-30
+frontend/tests/house-settings.test.mjs
+  s_2b583a8b9e44b7::t_5c55dd64b57950 1-31
+frontend/tests/inday-chart.test.mjs
+  s_2b583a8b9e44b7::t_76a51f80921f3e 1-36
+frontend/tests/interface-routes.test.mjs
+  s_2b583a8b9e44b7::t_ac66bffca36333 1-40
+frontend/tests/kraken-key-page.test.mjs
+  s_2b583a8b9e44b7::t_8b680194dff243 1-45
+frontend/tests/live-battery.test.mjs
+  s_2b583a8b9e44b7::t_6c4531229dc00c 1-76
+frontend/tests/log.test.mjs
+  s_2b583a8b9e44b7::t_432f2fa9b5d893 1-25
+frontend/tests/metrics.test.mjs
+  s_2b583a8b9e44b7::t_47ad1038327ca9 1-64
+frontend/tests/modal.test.mjs
+  s_2b583a8b9e44b7::t_dd1779a7b323af 1-67
+frontend/tests/navigation-status.test.mjs
+  s_2b583a8b9e44b7::t_3a38ad58c8b969 1-92
+frontend/tests/overview-updated.test.mjs
+  s_2b583a8b9e44b7::t_2b9dcf539490ea 1-116
+frontend/tests/overview.test.mjs
+  s_2b583a8b9e44b7::t_e6ac2c2791acb2 1-154
+frontend/tests/plan-data.test.mjs
+  s_2b583a8b9e44b7::t_1b16bd795837c4 1-29
+frontend/tests/plan-debug.test.mjs
+  s_2b583a8b9e44b7::t_5e11892660c804 1-416
+frontend/tests/plan-icon-key.test.mjs
+  s_2b583a8b9e44b7::t_27adea8b11809f 1-35
+frontend/tests/plan-timeline.test.mjs
+  s_2b583a8b9e44b7::t_f7c542bec0c750 1-170
+frontend/tests/plan-tooltip.test.mjs
+  s_2b583a8b9e44b7::t_e74a47d71b5da3 1-74
+frontend/tests/plugin-page.test.mjs
+  s_2b583a8b9e44b7::t_42ad6b62de2a2b 1-131
+frontend/tests/plugin-pages.test.mjs
+  s_2b583a8b9e44b7::t_a84cd6af2c8823 1-140
+frontend/tests/power-flow-routes.test.mjs
+  s_2b583a8b9e44b7::t_091d3f8a3bfb0e 1-107
+frontend/tests/power-flow.test.mjs
+  s_2b583a8b9e44b7::t_33135ca6f3215a 1-51
+frontend/tests/predheat-chart.test.mjs
+  s_2b583a8b9e44b7::t_91961156e0d0f2 1-49
+frontend/tests/rates-chart.test.mjs
+  s_2b583a8b9e44b7::t_e18a3ecef545f9 1-45
+frontend/tests/retro-theme.test.mjs
+  s_2b583a8b9e44b7::t_578771fe78e349 1-26
+frontend/tests/savings-chart.test.mjs
+  s_2b583a8b9e44b7::t_aef103580c6de2 1-45
+frontend/tests/solar-chart.test.mjs
+  s_2b583a8b9e44b7::t_0b7fa736312380 1-68
+frontend/tests/status-card.test.mjs
+  s_2b583a8b9e44b7::t_9b4a77e7ebba66 1-51
+frontend/tests/stored-state.test.mjs
+  s_2b583a8b9e44b7::t_b748e14c89aa07 1-26
+frontend/tests/tariff-helper.test.mjs
+  s_2b583a8b9e44b7::t_3a45c4dfb59f4a 1-62
+frontend/tests/theme-bootstrap.test.mjs
+  s_2b583a8b9e44b7::t_4f0790d401faa1 1-41
+frontend/tests/theme-contrast.test.mjs
+  s_2b583a8b9e44b7::t_6a6e93992954bf 1-60
+frontend/tests/theme-page.test.mjs
+  s_2b583a8b9e44b7::t_d165ebc2895575 1-193
+frontend/tests/theme-settings.test.mjs
+  s_2b583a8b9e44b7::t_369ae7088d09f0 1-67
+frontend/tests/theme.test.mjs
+  s_2b583a8b9e44b7::t_d56a35455b23d7 1-36
+frontend/tsconfig.app.json
+  s_2b583a8b9e44b7::t_1d7f04d6e3e1ac 1-22
+frontend/tsconfig.json
+  s_2b583a8b9e44b7::t_9cd8b78986cd0f 1-7
+frontend/tsconfig.node.json
+  s_2b583a8b9e44b7::t_63510e899d74f4 1-19
+frontend/vite.config.ts
+  s_2b583a8b9e44b7::t_50c564fb1ab019 1-131
+templates/alphaess_cloud.yaml
+  s_2b583a8b9e44b7::t_6cc05d4435da53 253
+templates/anker_x1.yaml
+  s_2b583a8b9e44b7::t_63544ff47ad8c5 251
+templates/enphase_cloud.yaml
+  s_2b583a8b9e44b7::t_704cb98369af9c 234
+templates/ep_cube_cloud.yaml
+  s_2b583a8b9e44b7::t_e684a1224c6746 288,291
+templates/fox.yaml
+  s_2b583a8b9e44b7::t_abed98a70dca8f 309
+templates/fox_cloud.yaml
+  s_2b583a8b9e44b7::t_b97b9ff701745e 225
+templates/fronius.yaml
+  s_2b583a8b9e44b7::t_68f552e4105c85 382
+templates/ge_cloud_octopus_standalone.yaml
+  s_2b583a8b9e44b7::t_4ba43f02bf0fa4 203,209-212,214-215,219-220,315
+templates/ginlong_solis.yaml
+  s_2b583a8b9e44b7::t_380fd72fb5852b 294
+templates/ginlong_solis_fb00.yaml
+  s_2b583a8b9e44b7::t_0756b68b7c8654 313
+templates/givenergy_cloud.yaml
+  s_2b583a8b9e44b7::t_f36fe651b934e8 336
+templates/givenergy_ems.yaml
+  s_2b583a8b9e44b7::t_81768ed857dd53 251
+templates/givenergy_givtcp.yaml
+  s_2b583a8b9e44b7::t_e214504fb580f0 399,462-465
+templates/hanchu.yaml
+  s_2b583a8b9e44b7::t_7fae588f8d725d 302
+templates/luxpower.yaml
+  s_2b583a8b9e44b7::t_25abd14c39ed23 345
+templates/sigenergy_cloud.yaml
+  s_2b583a8b9e44b7::t_86289249c880d1 254
+templates/sigenergy_sigenstor.yaml
+  s_2b583a8b9e44b7::t_108be7ea7331a3 289
+templates/sofar.yaml
+  s_2b583a8b9e44b7::t_9910830c98c48f 272
+templates/sofar_modbus.yaml
+  s_2b583a8b9e44b7::t_311c17f054c981 302
+templates/solar_assistant_growatt_spa.yaml
+  s_2b583a8b9e44b7::t_e357caa50cb0cf 285
+templates/solar_assistant_growatt_sph.yaml
+  s_2b583a8b9e44b7::t_e0fd27cb27985c 282
+templates/solaredge.yaml
+  s_2b583a8b9e44b7::t_3e6d69c1e2883c 284
+templates/solax_cloud.yaml
+  s_2b583a8b9e44b7::t_3ec9e3d104c0ef 228
+templates/solax_sx4.yaml
+  s_2b583a8b9e44b7::t_9641b79cff7f4a 350
+templates/solis_cloud.yaml
+  s_2b583a8b9e44b7::t_bf712bf51da905 49-50,64-71,264
+templates/solis_local.yaml
+  s_2b583a8b9e44b7::t_a18973031a60ba 267
+templates/sunsynk.yaml
+  s_2b583a8b9e44b7::t_443de8f57e3290 386
+templates/tesla_powerwall.yaml
+  s_2b583a8b9e44b7::t_54739931e0ae3e 313
+templates/teslemetry.yaml
+  s_2b583a8b9e44b7::t_eb1863c0995745 190
+templates/victron.yaml
+  s_2b583a8b9e44b7::t_df0fa8e855b85f 152
+tools/check_module_coverage.py
+  s_2b583a8b9e44b7::t_e2f778a58b2311 1-118
+tools/test_check_module_coverage.py
+  s_2b583a8b9e44b7::t_49082851cb04ee 1-177
+tools/test_triage_daemon.py
+  s_2b583a8b9e44b7::t_f22eeb0c138348 1633-1825,3914,4169-4172,4175-4176,4181,4278-4311,4390-4394
+tools/test_triage_replay.py
+  s_2b583a8b9e44b7::t_846db2cc61297f 9,11,207,210-214,253-269
+tools/triage_daemon.py
+  s_2b583a8b9e44b7::t_4eefe21ab88fc9 118-121,1451-1535,1545-1548,1562-1571,1587-1592,1604,1622,1629-1631,1637,1689,2469,2479,2511-2522,2537,2556-2557,2572-2574,2589-2591,2769
+tools/triage_replay.py
+  s_2b583a8b9e44b7::t_04f4b88fc13727 5-6,47-50,153,160-161,207-216,252,295
+apps/predbat/plan.py
+  s_2b583a8b9e44b7::t_cd7d91761e1b10 74,454-457,476-478,481,485,487-488,494,496-498,500-502,504,509-512,516-525,536-561,794-807,809-814,817,819-824,838-849,872-875,886-889,897,917,951,953-956,2507-2555,2757-2759,2795-2797,2804-2806,2811
+apps/predbat/web.py
+  s_2b583a8b9e44b7::t_98ad7a9dd41bf2 114,117,124-126,212-387,392-395,402,748-753,756,784,788-789,840-920,1079,1084,1089,1094,1118,1125-1129,1133-1137,1144,1149-1151,1155,1161-1164,2311-2313,2349-2354,2356,2379-2381,2389,2410-2413,2576-2577,3028-3031,3034,3036,3040,3043-3100,3103,3106,3109-3298,3362-3369,3477-3482,3596-3607,3848,3862,3864,3866,3868,3998,4001-4006,4031-4073,4082-4087,4221-4636,4647-4649,4673-4674,4676-4683,4686,4693-4694,4742-4743,4745-4749,4753,4756-4759,4772-4773,4776-4798,5062,5094,5096-5099,5125-5128,5137-5220,6136-6205,6480-6518,6563-6575,6783-6795,6852-6853,6929-6941,7092-7186,7220-7221,7228-7231,7237-7240,7244,7252,7258,7266,7268-7269,7271-7272,7274-7276,7280-7310,7321,7323-7328,7347-7378,7785-7791,7922-7960,7974-7975,7978,8014-8015,8073-8075,8175-8176,8179,8186-8187,8603-8629
+apps/predbat/web_helper.py
+  s_2b583a8b9e44b7::t_392e37d9d5a6ac 13,869,1184-1185,1403-1404,9482,9991,9995,10000-10011,10556-10558,10568,10577-10580
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cbf868d30b14db80906d74641ee3e060f3838087",
+  "prompts": {},
+  "sessions": {
+    "s_2b583a8b9e44b7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e908088b1ffenvwTsX4CusPEAS",
+        "model": "gpt-6.2-sol-fast"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
