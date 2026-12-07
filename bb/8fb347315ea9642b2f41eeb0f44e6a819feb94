@@ -1,0 +1,41 @@
+apps/predbat/predbat_ui.js
+  s_2b583a8b9e44b7::t_f98493459063f0 1-2,10,13
+apps/predbat/predbat_ui_pages.js
+  s_2b583a8b9e44b7::t_f98493459063f0 1
+apps/predbat/predbat_ui.html
+  s_2b583a8b9e44b7::t_f98493459063f0 5,28-31
+frontend/scripts/version-assets.mjs
+  s_2b583a8b9e44b7::t_5e968d56cd25ad 1-24
+frontend/package.json
+  s_2b583a8b9e44b7::t_5e968d56cd25ad 7
+apps/predbat/predbat_ui_KrakenKeyPage.js
+  s_2b583a8b9e44b7::t_f98493459063f0 1
+apps/predbat/predbat_ui_OverviewPage.js
+  s_2b583a8b9e44b7::t_f98493459063f0 1
+apps/predbat/predbat_ui_BrowsePage.js
+  s_2b583a8b9e44b7::t_f98493459063f0 1
+apps/predbat/predbat_ui_AppsEditorPage.js
+  s_2b583a8b9e44b7::t_f98493459063f0 1
+frontend/tests/asset-revision.test.mjs
+  s_2b583a8b9e44b7::t_9d2638578ea373 1-14
+apps/predbat/predbat_ui_style.css
+  s_2b583a8b9e44b7::t_f98493459063f0 1
+apps/predbat/predbat_ui_PluginPage.js
+  s_2b583a8b9e44b7::t_f98493459063f0 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "bb8fb347315ea9642b2f41eeb0f44e6a819feb94",
+  "prompts": {},
+  "sessions": {
+    "s_2b583a8b9e44b7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e908088b1ffenvwTsX4CusPEAS",
+        "model": "gpt-6.2-astra-ultrafast"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
