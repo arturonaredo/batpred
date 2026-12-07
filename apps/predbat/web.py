@@ -4066,6 +4066,8 @@ chart.render();
                 return web.Response(status=503, text="Modern web interface files are unavailable")
             raise web.HTTPNotFound()
         response = UIFileResponse(asset_path, headers={"Cache-Control": "no-cache"})
+        if filename.endswith(".woff2"):
+            response.content_type = "font/woff2"
         if filename.endswith((".html", ".js", ".css", ".svg")):
             response.headers["Vary"] = "Accept-Encoding"
             response.enable_compression()

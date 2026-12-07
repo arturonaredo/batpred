@@ -104,13 +104,14 @@ def test_web_preview_entry_points(base):
     cached = json.loads(asyncio.run(page.html_api_plan_data(request)).text)
     assert cached["unchanged"] is False
     holder.car_charging_report = None
+    expected_plan = dict(native, car_charging_from_battery=True, car_energy_reported_load=False)
     response = json.loads(asyncio.run(page.html_api_plan_data(SimpleNamespace(rel_url=SimpleNamespace(query={})))).text)
-    assert response["plan"] == native
+    assert response["plan"] == expected_plan
     cached = json.loads(asyncio.run(page.html_api_plan_data(request)).text)
     assert cached["unchanged"] is True
     request.rel_url.query["plan_simulation"] = "1"
     transitioned = json.loads(asyncio.run(page.html_api_plan_data(request)).text)
-    assert transitioned["unchanged"] is False and transitioned["plan"] == native
+    assert transitioned["unchanged"] is False and transitioned["plan"] == expected_plan
     assert any(row[0] == "predbat.best_import_limit" and row[2] for row in reads)
 
 

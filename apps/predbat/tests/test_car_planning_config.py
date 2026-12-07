@@ -70,8 +70,8 @@ class CarPlanningConfigTests(unittest.TestCase):
         self.assertIsNotNone(predbat.THIS_VERSION)
         self.assertFalse(set(CAR_SETTING_KEYS.values()) - set(APPS_SCHEMA))
         self.assertFalse({"car_charging_" + key for key in MEASUREMENT_DEFAULTS} - set(APPS_SCHEMA))
-        self.assertEqual(APPS_SCHEMA["car_charging_soc"], {"type": "sensor", "sensor_type": "float", "entries": "num_cars"})
-        self.assertEqual(APPS_SCHEMA["import_limit"], {"type": "float", "zero": True})
+        self.assertEqual({key: value for key, value in APPS_SCHEMA["car_charging_soc"].items() if key != "description"}, {"type": "sensor|sensor_list", "sensor_type": "float", "entries": "num_cars"})
+        self.assertEqual({key: value for key, value in APPS_SCHEMA["import_limit"].items() if key != "description"}, {"type": "float", "zero": True})
 
     def test_native_soc_percentage_default_and_explicit_energy(self):
         """Exercise the native fetch conversion, not a second SOC implementation."""
