@@ -1,0 +1,51 @@
+apps/predbat/tests/test_car_planning_preview.py
+  s_2b583a8b9e44b7::t_3c78aab5f8984b 309-312,321-324,755
+apps/predbat/tests/test_car_planning_single_table.py
+  s_2b583a8b9e44b7::t_0c4e93b9b18977 1-2,364-365,381,709,734
+apps/predbat/tests/test_car_planning_applied_view.py
+  s_2b583a8b9e44b7::t_0c4e93b9b18977 617,622,629,756
+frontend/src/pages/ThemePage.css
+  s_2b583a8b9e44b7::t_8a7dc1ea9b35fe 40,50,54
+apps/predbat/tests/test_web_theme.py
+  s_2b583a8b9e44b7::t_b90ef6c1310870 57,62
+frontend/index.html
+  s_2b583a8b9e44b7::t_8a7dc1ea9b35fe 19
+frontend/src/styles/theme.css
+  s_2b583a8b9e44b7::t_8a7dc1ea9b35fe 152-181
+apps/predbat/web.py
+  s_2b583a8b9e44b7::t_c85fa892942ca7 3431
+apps/predbat/tests/test_car_planning_preview_integration.py
+  s_2b583a8b9e44b7::t_b90ef6c1310870 67,93-97,99,103
+frontend/src/hooks/useThemeSettings.ts
+  s_2b583a8b9e44b7::t_8a7dc1ea9b35fe 11
+apps/predbat/web_theme.py
+  s_2b583a8b9e44b7::t_8a7dc1ea9b35fe 16
+frontend/src/pages/ThemePage.tsx
+  s_2b583a8b9e44b7::t_8a7dc1ea9b35fe 25
+apps/predbat/web_helper.py
+  s_2b583a8b9e44b7::t_c85fa892942ca7 7218,7230-7231,7260-7262,7278,7283,7303,7346-7358,7420-7421,7432,7436,7449,7498,7528,7548,7557-7558,8128,8154,8316,8327
+frontend/tests/theme-bootstrap.test.mjs
+  s_2b583a8b9e44b7::t_b90ef6c1310870 42-49
+apps/predbat/predbat_ui.html
+  s_2b583a8b9e44b7::t_ca0d12278cf397 19
+apps/predbat/predbat_ui.js
+  s_2b583a8b9e44b7::t_31875f56389752 13
+apps/predbat/predbat_ui_style.css
+  s_2b583a8b9e44b7::t_2dfb78c4edc8e5 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7a3740bac6e3a8e18dff60d63bf26825b2d4d4cb",
+  "prompts": {},
+  "sessions": {
+    "s_2b583a8b9e44b7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e908088b1ffenvwTsX4CusPEAS",
+        "model": "gpt-6.2-sol-fast"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
