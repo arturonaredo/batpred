@@ -1,0 +1,27 @@
+apps/predbat/web.py
+  s_2b583a8b9e44b7::t_19403200df2d83 3196,3275
+frontend/src/pages/OverviewPage.tsx
+  s_2b583a8b9e44b7::t_19403200df2d83 491
+apps/predbat/tests/test_web_power_flow.py
+  s_2b583a8b9e44b7::t_e154d96b484064 343,351,384,418-426
+apps/predbat/predbat_ui_OverviewPage.js
+  s_2b583a8b9e44b7::t_db3e12bd69645d 1
+frontend/src/types/powerFlow.ts
+  s_2b583a8b9e44b7::t_19403200df2d83 18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d5227a2eb9d3075d0194b21a871ef4971774f6e8",
+  "prompts": {},
+  "sessions": {
+    "s_2b583a8b9e44b7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e908088b1ffenvwTsX4CusPEAS",
+        "model": "gpt-6.2-sol-fast"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
