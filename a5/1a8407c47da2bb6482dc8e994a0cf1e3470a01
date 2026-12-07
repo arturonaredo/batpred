@@ -1,0 +1,25 @@
+apps/predbat/config.py
+  s_2b583a8b9e44b7::t_3d83a1b493cc7c 111-128,1175-1182
+apps/predbat/tests/test_car_planning_config.py
+  s_2b583a8b9e44b7::t_3d83a1b493cc7c 73-74
+apps/predbat/tests/test_car_planning_preview_integration.py
+  s_2b583a8b9e44b7::t_3d83a1b493cc7c 107,109,114
+apps/predbat/web.py
+  s_2b583a8b9e44b7::t_3d83a1b493cc7c 4069-4070
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a51a8407c47da2bb6482dc8e994a0cf1e3470a01",
+  "prompts": {},
+  "sessions": {
+    "s_2b583a8b9e44b7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e908088b1ffenvwTsX4CusPEAS",
+        "model": "gpt-6.2-sol-fast"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
