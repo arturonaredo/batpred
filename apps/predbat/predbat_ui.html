@@ -16,7 +16,7 @@
         if (cached?.preset === 'coastal') cached.preset = 'predbat'
         const keys = ['battery-low', 'battery-medium', 'battery-high', 'charge', 'export', 'flow-solar', 'flow-grid', 'flow-home']
         const validPalette = palette => palette && typeof palette === 'object' && !Array.isArray(palette) && Object.entries(palette).every(([key, value]) => keys.includes(key) && typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value))
-        if (cached && cached.version === 1 && Number.isInteger(cached.revision) && cached.revision >= 0 && ['predbat', 'retro', 'custom'].includes(cached.preset) && validPalette(cached.colours?.light) && validPalette(cached.colours?.dark) && Number.isInteger(cached.socBoundaries?.low) && Number.isInteger(cached.socBoundaries?.medium) && cached.socBoundaries.low >= 0 && cached.socBoundaries.low < cached.socBoundaries.medium && cached.socBoundaries.medium <= 100) {
+        if (cached && cached.version === 1 && Number.isInteger(cached.revision) && cached.revision >= 0 && ['predbat', 'retro', 'home-assistant', 'custom'].includes(cached.preset) && validPalette(cached.colours?.light) && validPalette(cached.colours?.dark) && Number.isInteger(cached.socBoundaries?.low) && Number.isInteger(cached.socBoundaries?.medium) && cached.socBoundaries.low >= 0 && cached.socBoundaries.low < cached.socBoundaries.medium && cached.socBoundaries.medium <= 100) {
           window.__predbatTheme = cached
           document.documentElement.dataset.preset = cached.preset
           if (cached.preset === 'custom') {

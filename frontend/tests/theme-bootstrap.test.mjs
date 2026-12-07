@@ -39,3 +39,11 @@ test('a previously saved Coastal selection falls back to Predbat', () => {
   assert.equal(result.root.dataset.preset, 'predbat')
   assert.equal(result.window.__predbatTheme.socBoundaries.low, 25)
 })
+
+test('applies the Home Assistant preset before paint in either colour mode', () => {
+  for (const mode of ['light', 'dark']) {
+    const result = bootstrap({ ...settings, preset: 'home-assistant' }, mode)
+    assert.equal(result.root.dataset.theme, mode)
+    assert.equal(result.root.dataset.preset, 'home-assistant')
+  }
+})

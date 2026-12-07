@@ -54,12 +54,12 @@ async def check_theme_api():
     data = copy.deepcopy(DEFAULT_THEME)
     data["colours"]["light"]["battery-low"] = "#123456"
     data["socBoundaries"] = {"low": 30, "medium": 70}
-    data["preset"] = "retro"
+    data["preset"] = "home-assistant"
     assert valid_theme(data)
     first, second = await asyncio.gather(api.post(Request(data)), api.post(Request(data)))
     assert sorted([first.status, second.status]) == [200, 409]
     assert storage.data["revision"] == 1 and storage.data["colours"]["light"]["battery-low"] == "#123456"
-    assert storage.data["preset"] == "retro"
+    assert storage.data["preset"] == "home-assistant"
     assert json.loads((await WebTheme(SimpleNamespace(storage=storage)).get(None)).text) == storage.data
     for invalid in ["red", "#fff", "url(https://example.com)"]:
         bad = copy.deepcopy(data)

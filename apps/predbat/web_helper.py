@@ -7199,122 +7199,6 @@ def get_plan_renderer_js():
         return null;
     }
 
-    function escapePlanText(value) {
-        return String(value ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-    }
-
-    // Group copies only. No edit/control state or input row is ever modified.
-    function groupPlanRows(rows) {
-        const result = [];
-        const keys = ['plan_action', 'plan_reason', 'show_limit', 'import_rate', 'export_rate',
-            'plan_phase', 'state', 'plan_rates_unavailable'];
-        for (const row of rows) {
-            const last = result[result.length - 1];
-            const sameDay = last && last.time.slice(0,10) === row.time.slice(0,10);
-            const matches = last && row.plan_action && sameDay && last.plan_interval_end === row.time &&
-                keys.every(key => last[key] === row[key]) && last.plan_ev_on_minutes === row.plan_ev_on_minutes;
-            if (!matches) {
-                result.push({...row, plan_members:[row]});
-                continue;
-            }
-            last.plan_members.push(row);
-            last.plan_interval_end = row.plan_interval_end;
-            last.soc_end_percent = row.soc_end_percent;
-            last.soc_change += row.soc_change;
-            for (const key of ['pv_forecast','pv_forecast10','load_forecast','load_forecast10','car_charging','cost_change']) {
-                last[key] = Number.isFinite(last[key]) && Number.isFinite(row[key]) ? last[key] + row[key] : null;
-            }
-            last.plan_grid_peak_w = Math.max(last.plan_grid_peak_w || 0, row.plan_grid_peak_w || 0);
-        }
-        for (const row of result) {
-            for (const key of ['pv_forecast','pv_forecast10','load_forecast','load_forecast10','car_charging']) {
-                if (Number.isFinite(row[key])) row[key] = Number(row[key].toFixed(3));
-            }
-        }
-        return result;
-    }
-
-    // Stable control strategy, not five-minute flow direction. Keep all samples.
-    function groupCompactPlanRows(rows) {
-        const result = [];
-        const keys = ['state','show_limit','import_rate','export_rate','plan_phase','plan_rates_unavailable'];
-        const strategy = row => row.state === 'Demand' ? 'Self-use' :
-            row.state === 'Chrg' ? 'Charge ceiling' : row.plan_action;
-        const bucket = row => Math.floor(new Date(row.time).getTime() / 1800000);
-        for (const row of rows) {
-            const last = result[result.length - 1];
-            const same = last && row.time.slice(0,10) === last.time.slice(0,10) &&
-                Number.isFinite(bucket(row)) && bucket(last) === bucket(row) &&
-                last.plan_interval_end === row.time && keys.every(key => last[key] === row[key]) &&
-                (last.plan_ev_on_minutes > 0) === (row.plan_ev_on_minutes > 0) &&
-                strategy(row) === last.plan_action;
-            if (!same) {
-                result.push({...row, plan_action:strategy(row), plan_members:[row]});
-                continue;
-            }
-            last.plan_members.push(row);
-            last.plan_interval_end = row.plan_interval_end;
-            last.soc_end_percent = row.soc_end_percent;
-            last.soc_change += row.soc_change;
-            for (const key of ['pv_forecast','pv_forecast10','load_forecast','load_forecast10','car_charging','cost_change']) {
-                last[key] = Number.isFinite(last[key]) && Number.isFinite(row[key]) ? last[key] + row[key] : null;
-            }
-            last.plan_grid_peak_w = Math.max(last.plan_grid_peak_w || 0, row.plan_grid_peak_w || 0);
-            last.total_cost = row.total_cost;
-        }
-        for (const row of result) {
-            for (const key of ['pv_forecast','pv_forecast10','load_forecast','load_forecast10','car_charging']) {
-                if (Number.isFinite(row[key])) row[key] = Number(row[key].toFixed(3));
-            }
-        }
-        return result;
-    }
-
-    function compactPlanFlow(row) {
-        const labels = (row.plan_members || [row]).map(member => {
-            const steps = member.plan_steps || [];
-            if (!steps.length) return member.plan_reason || 'Flow unavailable';
-            const gaining = steps.some(step => Number.isFinite(step.battery_kw) && step.battery_kw < -0.03);
-            const supplying = steps.some(step => Number.isFinite(step.battery_kw) && step.battery_kw > 0.03);
-            const importing = steps.some(step => Number.isFinite(step.grid_kw) && step.grid_kw > 0.03);
-            if (gaining && supplying) return 'Variable flow';
-            if (gaining) return importing ? 'Battery gains · grid imports' : 'Solar → battery';
-            if (supplying) return 'Battery → demand';
-            return importing ? 'Grid → demand' : 'No battery flow';
-        });
-        const unique = [...new Set(labels)];
-        return unique.length === 1 ? unique[0] : row.state === 'Demand' ? 'Variable self-use' : 'Variable flow';
-    }
-
-    function showPlanInterval(button) {
-        const panel = document.getElementById(button.getAttribute('aria-controls'));
-        if (!panel) return;
-        panel.innerHTML = button.dataset.planDetail;
-        const table = button.closest('table');
-        if (table) table.querySelectorAll('[data-plan-detail]').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
-    }
-
-    function compactPlanDetail(row) {
-        const reasons = [...new Set((row.plan_members || [row]).map(member => `${member.plan_action}: ${member.plan_reason}`))];
-        return `<p><b>${escapePlanText(formatTimeDisplay(row.time))}–${escapePlanText(formatTimeDisplay(row.plan_interval_end))}</b> · ${reasons.map(escapePlanText).join(' · ')}</p>` + planFlowDetail(row);
-    }
-
-    function planFlowDetail(row) {
-        const power = (value, positive, negative) => Number.isFinite(value) ?
-            `${Math.abs(value).toFixed(2)} kW ${value > 0.03 ? positive : value < -0.03 ? negative : '(idle)'}` : '—';
-        let html = '<details><summary>Flows / interval detail</summary><table><tr><th>Time</th><th>Battery forecast</th><th>Grid forecast</th><th>SoC %</th></tr>';
-        for (const member of row.plan_members || [row]) {
-            const steps = member.plan_steps?.length ? member.plan_steps : [{start:member.time,
-                end:member.plan_interval_end,soc_start:member.soc_percent,soc_end:member.soc_end_percent}];
-            for (const step of steps) {
-                html += `<tr><td>${escapePlanText(formatTimeDisplay(step.start))}–${escapePlanText(formatTimeDisplay(step.end || step.start))}</td>`;
-                html += `<td>${power(step.battery_kw,'discharge','charge')}</td><td>${power(step.grid_kw,'import','export')}</td>`;
-                html += `<td>${Number.isFinite(step.soc_start) ? step.soc_start.toFixed(1) : '—'} → ${Number.isFinite(step.soc_end) ? step.soc_end.toFixed(1) : '—'}</td></tr>`;
-            }
-        }
-        return html + '</table></details>';
-    }
-
     function renderPlanTable(jsonData, overrides, showDebug, editable, showHistoryLinks) {
         try {
             if (!jsonData || !jsonData.rows) {
@@ -7325,42 +7209,13 @@ def get_plan_renderer_js():
             // absolute minutes for next-day slots (e.g., tomorrow 00:00 = 1440 min,
             // not 0 which is what a plain hours*60+minutes calculation would return).
             window.planMidnightRef = jsonData.time || null;
-            const combined = jsonData.plan_simulation === true;
-            const applied = jsonData.plan_execution === true;
-            // An executed plan and a simulated plan are both read-only: the
-            // table may never edit the native controls, and an executed row
-            // must not be editable in case it is the actual applied schedule.
-            if (combined || applied) editable = false;
-            if ((combined || applied) && (jsonData.plan_unavailable || jsonData.execution_blocked)) return '<p>No fresh validated combined candidate is available. Previous simulation hidden.</p>';
-            const clarity = (combined || applied) && jsonData.rows.length > 0 && jsonData.rows.every(row => row.plan_action);
-            const detailId = clarity ? `plan-selected-flow-${dropdownCounter++}` : '';
-            if (clarity) {
-                const rows = showDebug ? jsonData.rows : groupCompactPlanRows(jsonData.rows);
-                jsonData = {...jsonData, rows: rows.map(row => ({...row, state_text: row.plan_action,
-                    state_color: row.plan_action === 'Charge' ? '#3AEE85' : row.plan_action === 'Hold' ? '#34DBEB' : '#FFFFFF'}))};
-            }
 
             // Reason templates come from the dataset being rendered, not from window.planData -
             // the History/Yesterday views publish their own copy alongside their own rows.
             const reasonTemplates = jsonData.reason_templates;
 
-            let html = '';
-            if (clarity) {
-                const stamp = jsonData.rows[0].time;
-                const offset = stamp.match(/([+-])([0-9]{2}):?([0-9]{2})$/);
-                const zone = offset ? `UTC${offset[1]}${offset[2]}:${offset[3]}` : 'UTC';
-                const future = jsonData.rows.map(row => row.cost_change);
-                const money = value => Number.isFinite(value) ? `${escapePlanText(jsonData.currency_symbols?.[0] || '')}${value.toFixed(2)}` : '—';
-                const estimated = future.every(Number.isFinite) ? future.reduce((a,b) => a+b,0) : null;
-                html += `<p class="plan-cost-summary" style="white-space:normal">Recorded so far: <b>${money(jsonData.recorded_cost)}</b> · Forecast cost (shown horizon): <b>${money(estimated)}</b></p>`;
-                html += `<p style="font-size:0.9em;white-space:normal">Future forecast · ${zone}. Self-use includes solar storage and battery supply, not alternating control orders. Targets are ceilings. Select a time for five-minute detail; predictions are not hardware confirmation.</p>`;
-                html += '<style>.plan-table-scroll{max-width:100%;overflow-x:auto}.plan-table-scroll>table{min-width:960px;font-size:13px!important}.plan-table-scroll th{position:sticky;top:0;background:var(--bg-color,#fff);z-index:1}.plan-table-scroll>table>tbody>tr>td{height:36px;box-sizing:border-box;padding:4px 6px!important;vertical-align:middle;white-space:nowrap!important;line-height:20px}.plan-table-scroll .plan-reason{max-width:15em;overflow:hidden;text-overflow:ellipsis}.plan-interval-button{font:inherit;line-height:20px;padding:0 4px;min-height:24px;white-space:nowrap;cursor:pointer}.plan-interval-button[aria-pressed=true]{outline:2px solid currentColor}.plan-selected-detail{max-width:100%;overflow-x:auto;margin-top:8px;font-size:13px}.plan-selected-detail p{margin:4px 0}.plan-selected-detail summary{cursor:pointer}.plan-selected-detail td{white-space:nowrap}</style>';
-            }
-            if (clarity) html += '<style>.plan-table-scroll th{color:var(--text-color,#111)}.plan-table-scroll>table{margin-top:8px!important;margin-bottom:8px!important}</style>';
-            if (clarity) html += `<section class="plan-selected-detail" aria-label="Selected interval details" aria-live="polite" id="${detailId}">${compactPlanDetail(jsonData.rows[0])}</section>`;
             // plan-table scopes the sticky header rule in get_plan_css() to this table only
-            if (clarity) html += '<div class="plan-table-scroll">';
-            html += '<table class="plan-table">';
+            let html = '<table class="plan-table">';
             const cellStyle = 'style="padding: 4px;"';
 
             // Short explanations for each plan-table column header, condensed from the full
@@ -7372,8 +7227,8 @@ def get_plan_renderer_js():
                 import: `The import rate for this slot, in ${currencyMinor} per kWh. Bold if a charge is planned this slot.`,
                 export: `The export rate for this slot, in ${currencyMinor} per kWh. Bold if a discharge/export is planned this slot.`,
                 state: "What the battery is doing this slot - hover a state cell for the specific reason.",
-                limit: (combined || applied) ? 'Battery charging target/ceiling for this interval, not the predicted SoC. See the SoC column for the prediction.' : 'The battery SoC Predbat is planning to reach by the end of this slot.',
-                pv: 'Modeled solar energy in this row interval (kWh, not kW), including configured cloud variability. It may differ from the smooth source forecast; it is not measured generation.',
+                limit: 'The battery SoC Predbat is planning to reach by the end of this slot.',
+                pv: 'Predicted solar generation for this slot, from the Solcast forecast.',
                 load: 'Predicted house electricity consumption for this slot, from historical data.',
                 clip: "Solar energy predicted to be lost - the inverter can't handle all the PV generated, or an export limit is set.",
                 xload: 'Extra load added externally via load_forecast settings (e.g. PredAI, PredHeat).',
@@ -7397,20 +7252,14 @@ def get_plan_renderer_js():
 
             // Billing columns appear on a History view only once the supplier's half-hourly bill is attached
             const hasBilling = jsonData.rows.some(r => r.billed !== undefined);
-            // Hide an uninformative zero tariff, not unknown data. Keep editing in debug.
-            // Compute once for the header, every row and the totals spacer together.
-            const showExport = (editable && showDebug) || jsonData.rows.length === 0 || jsonData.rows.some(
-                row => row.plan_rates_unavailable || !Number.isFinite(row.export_rate) || row.export_rate !== 0
-            );
 
             // Render header
             html += '<tr>';
             html += th('time', 'Time');
             html += showDebug ? th('import', `Import ${currencyMinor} (w/loss)`) : th('import', `Import ${currencyMinor}`);
-            if (showExport) html += showDebug ? th('export', `Export ${currencyMinor} (w/loss)`) : th('export', `Export ${currencyMinor}`);
-            html += th('state', clarity ? 'Strategy' : 'State', ' colspan="2"');
-            html += th('limit', clarity ? 'Target %' : 'Limit %');
-            if (clarity) html += '<th title="Reason from predicted battery and grid power, not a control command">Expected flow</th>';
+            html += showDebug ? th('export', `Export ${currencyMinor} (w/loss)`) : th('export', `Export ${currencyMinor}`);
+            html += th('state', 'State', ' colspan="2"');
+            html += th('limit', 'Limit %');
             html += showDebug ? th('pv', 'PV kWh (10%)') : th('pv', 'PV kWh');
             html += showDebug ? th('load', 'Load kWh (10%)') : th('load', 'Load kWh');
             if (showDebug) {
@@ -7426,12 +7275,12 @@ def get_plan_renderer_js():
                 html += th('iboost', 'iBoost kWh');
             }
             html += th('soc', 'SoC %');
-            html += th('cost', clarity ? 'Forecast cost' : 'Cost');
+            html += th('cost', 'Cost');
             if (hasBilling) {
                 html += th('billed', 'Billed');
                 html += th('billing_diff', 'Diff');
             }
-            html += th('total', clarity ? 'Projected total' : 'Total');
+            html += th('total', 'Total');
             if (jsonData.carbon_enable) {
                 html += th('co2_rate', 'CO2 g/kWh');
                 html += th('co2_total', 'CO2 kg');
@@ -7451,10 +7300,7 @@ def get_plan_renderer_js():
                 if (editable) {
                     html += renderTimeCell(row.time, timeDisplay, overrides, row.slot_minute);
                 } else {
-                    const sameDay = clarity && row.time.slice(0,10) === row.plan_interval_end?.slice(0,10);
-                    const end = clarity ? `–${sameDay ? row.plan_interval_end.slice(11,16) : formatTimeDisplay(row.plan_interval_end)}` : '';
-                    const interval = clarity ? `<button type="button" class="plan-interval-button" aria-controls="${detailId}" aria-pressed="${i === 0}" data-plan-detail="${escapePlanText(compactPlanDetail(row))}" onclick="showPlanInterval(this)">${timeDisplay}${end}</button>` : timeDisplay;
-                    html += `<td id=time bgcolor=#FFFFFF>${interval}</td>`;
+                    html += `<td id=time bgcolor=#FFFFFF>${timeDisplay}</td>`;
                 }
 
                 // Import rate - formatted bold if in charge window, italic with symbol if estimated.
@@ -7467,7 +7313,6 @@ def get_plan_renderer_js():
                 // aren't part of that clickable-override mechanism, so they keep their marker as-is.
                 const importBold = row.state && (row.state === 'Chrg' || row.state === 'HoldChrg' || row.state === 'FrzChrg');
                 let importText = row.import_rate.toFixed(2);
-                if ((combined || applied) && row.plan_rates_unavailable) importText = '—';
                 if (showDebug && row.import_rate_adjusted !== undefined) {
                     importText += ` (${row.import_rate_adjusted.toFixed(2)})`;
                 }
@@ -7498,22 +7343,19 @@ def get_plan_renderer_js():
 
                 // Export rate - italic with symbol if estimated (see import rate comment above for
                 // why 'manual' is excluded in editable mode)
-                if (showExport) {
-                    let exportText = row.export_rate.toFixed(2);
-                    if ((combined || applied) && row.plan_rates_unavailable) exportText = '—';
-                    if (showDebug && row.export_rate_adjusted !== undefined) {
-                        exportText += ` (${row.export_rate_adjusted.toFixed(2)})`;
-                    }
-                    const exportAdjustType = (editable && row.export_rate_adjust_type === 'manual') ? null : row.export_rate_adjust_type;
-                    const exportAdjust = exportAdjustType ? ` ${getAdjustSymbol(exportAdjustType)}` : '';
-                    if (exportAdjustType) {
-                        exportText = `<i>${exportText}${exportAdjust}</i>`;
-                    }
-                    if (editable) {
-                        html += renderRateCell(row.export_rate, row.rate_color_export, 'export', row.time, timeDisplay, overrides, exportText, row.slot_minute);
-                    } else {
-                        html += `<td id=export ${cellStyle} bgcolor=${row.rate_color_export || '#FFFFFF'}>${exportText}</td>`;
-                    }
+                let exportText = row.export_rate.toFixed(2);
+                if (showDebug && row.export_rate_adjusted !== undefined) {
+                    exportText += ` (${row.export_rate_adjusted.toFixed(2)})`;
+                }
+                const exportAdjustType = (editable && row.export_rate_adjust_type === 'manual') ? null : row.export_rate_adjust_type;
+                const exportAdjust = exportAdjustType ? ` ${getAdjustSymbol(exportAdjustType)}` : '';
+                if (exportAdjustType) {
+                    exportText = `<i>${exportText}${exportAdjust}</i>`;
+                }
+                if (editable) {
+                    html += renderRateCell(row.export_rate, row.rate_color_export, 'export', row.time, timeDisplay, overrides, exportText, row.slot_minute);
+                } else {
+                    html += `<td id=export ${cellStyle} bgcolor=${row.rate_color_export || '#FFFFFF'}>${exportText}</td>`;
                 }
 
                 // State cells (with rowspan and split handling)
@@ -7538,7 +7380,6 @@ def get_plan_renderer_js():
                     const rowspanAttr = row.rowspan_limit > 0 ? ` rowspan="${row.rowspan_limit}"` : '';
                     html += `<td${rowspanAttr} bgcolor=#FFFFFF> ${row.show_limit || ''}</td>`;
                 }
-                if (clarity) html += `<td class="plan-reason" title="${escapePlanText(row.plan_reason)}" bgcolor="#FFFFFF">${escapePlanText(compactPlanFlow(row))}</td>`;
 
                 // PV forecast (with 10% value in brackets if debug mode)
                 let pvText = row.pv_forecast == 0 ? '&#9866;' : row.pv_forecast;
@@ -7576,8 +7417,8 @@ def get_plan_renderer_js():
                 // Car charging (conditional)
                 if (jsonData.num_cars > 0) {
                     // A slot dynamic load cancelled (car not charging) still shows its kWh, with a "?"
-                    const carCancelled = row.car_charging_cancelled > 0 ? `${row.car_charging_cancelled.toFixed(2)}?` : '';
-                    const carVal = row.car_charging > 0 ? (carCancelled ? `${row.car_charging.toFixed(2)} +${carCancelled}` : row.car_charging.toFixed(2)) : (carCancelled || '&#9866;');
+                    const carCancelled = row.car_charging_cancelled > 0 ? `${row.car_charging_cancelled}?` : '';
+                    const carVal = row.car_charging > 0 ? (carCancelled ? `${row.car_charging} +${carCancelled}` : row.car_charging) : (carCancelled || '&#9866;');
                     html += `<td id=car bgcolor=${row.car_color || '#FFFFFF'}>${carVal}</td>`;
                 }
 
@@ -7588,16 +7429,11 @@ def get_plan_renderer_js():
                 }
 
                 // SOC
-                const socSym = clarity && Number.isFinite(row.soc_end_percent) ? '' : row.soc_sym || (row.soc_change > 0 ? '&nearr;' : (row.soc_change < 0 ? '&searr;' : '&rarr;'));
+                const socSym = row.soc_sym || (row.soc_change > 0 ? '&nearr;' : (row.soc_change < 0 ? '&searr;' : '&rarr;'));
                 if (editable) {
                     html += renderSocCell(row.time, timeDisplay, row.soc_percent, row.soc_color, socSym, overrides, row.slot_minute, scenarioTitle(jsonData, row, 'soc_percent', row.soc_percent));
                 } else {
-                    // Round at render time: native SoC is already integer (no-op), and the
-                    // combined solver can emit fractional battery_start_percent values
-                    // (e.g. 29.999377993406732) that must not appear in the rendered table.
-                    // Raw planning SOC/math is unchanged upstream — only this cell rounds.
-                    const endpoint = clarity && Number.isFinite(row.soc_end_percent) ? ` → ${Math.round(row.soc_end_percent)}%` : '';
-                    html += `<td id=soc bgcolor=${row.soc_color || '#FFFFFF'}${scenarioTitle(jsonData, row, 'soc_percent', row.soc_percent)}>${Math.round(row.soc_percent)}${socSym}${endpoint}</td>`;
+                    html += `<td id=soc bgcolor=${row.soc_color || '#FFFFFF'}${scenarioTitle(jsonData, row, 'soc_percent', row.soc_percent)}>${row.soc_percent}${socSym}</td>`;
                 }
 
                 // Cost change
@@ -7610,7 +7446,7 @@ def get_plan_renderer_js():
                 } else {
                     costStr = '&rarr;';
                 }
-                html += `<td id=cost bgcolor=${row.cost_color || '#FFFFFF'}${scenarioTitle(jsonData, row, 'cost_change', costChange)}>${(combined || applied) && !Number.isFinite(row.cost_change) ? '—' : costStr}</td>`;
+                html += `<td id=cost bgcolor=${row.cost_color || '#FFFFFF'}${scenarioTitle(jsonData, row, 'cost_change', costChange)}>${costStr}</td>`;
 
                 // What the supplier billed, and how far it is from Predbat's own cost
                 if (hasBilling) {
@@ -7659,7 +7495,7 @@ def get_plan_renderer_js():
                 }
 
                 // Total cost
-                const totalCost = Number.isFinite(row.total_cost) ? `${jsonData.currency_symbols[0]}${row.total_cost.toFixed(2)}` : '—';
+                const totalCost = row.total_cost ? `${jsonData.currency_symbols[0]}${row.total_cost.toFixed(2)}` : '';
                 html += `<td id=total_cost bgcolor=#FFFFFF${scenarioTitle(jsonData, row, 'total_cost', row.total_cost || 0)}>${totalCost}</td>`;
 
                 // Carbon (conditional)
@@ -7689,8 +7525,7 @@ def get_plan_renderer_js():
                 html += '<tr style="color:black">';
 
                 // Empty cells for Time, Import, Export, State (colspan 2), Limit %
-                html += clarity ? '<td bgcolor="#FFFFFF"><b>Forecast totals</b></td>' : '<td></td>';
-                html += '<td></td>'.repeat((showExport ? 5 : 4) + (clarity ? 1 : 0));
+                html += '<td></td><td></td><td></td><td></td><td></td><td></td>';
 
                 // PV forecast total
                 html += `<td bgcolor=#FFFFFF><b>${totals.pv_forecast || ''}</b></td>`;
@@ -7710,7 +7545,7 @@ def get_plan_renderer_js():
 
                 // Car charging (if enabled)
                 if (jsonData.num_cars > 0 && totals.car_charging !== undefined) {
-                    html += `<td bgcolor=#FFFFFF><b>${totals.car_charging.toFixed(2)}</b></td>`;
+                    html += `<td bgcolor=#FFFFFF><b>${totals.car_charging}</b></td>`;
                 }
 
                 // iBoost (if enabled)
@@ -7719,13 +7554,8 @@ def get_plan_renderer_js():
                     html += `<td bgcolor=#FFFFFF><b>${iboostVal}</b></td>`;
                 }
 
-                // SOC percent — round at render time (totals are integer for native via
-                // calc_percent_limit and for combined via the preview module's own
-                // round(), so the displayed value is unchanged in both cases).
-                // The ``|| ''`` preserves the empty-cell semantics when totals
-                // are missing.
-                const totalsSocStr = totals.soc_percent ? Math.round(totals.soc_percent) : '';
-                html += `<td bgcolor=#FFFFFF><b>${totalsSocStr}</b></td>`;
+                // SOC percent
+                html += `<td bgcolor=#FFFFFF><b>${totals.soc_percent || ''}</b></td>`;
 
                 // Empty cell for SOC change
                 html += '<td></td>';
@@ -7756,7 +7586,6 @@ def get_plan_renderer_js():
             }
 
             html += '</table>';
-            if (clarity) html += '</div>';
             return html;
         } catch (error) {
             console.error('Error rendering plan:', error);
@@ -8295,9 +8124,8 @@ def get_plan_renderer_js():
         const debugToggle = document.getElementById('debugToggle');
         // Only allow debug mode for the plan view
         const showDebug = (currentView === 'plan' && debugToggle) ? debugToggle.checked : false;
-        document.querySelectorAll('#carChargingPreview .car-charging-preview-debug').forEach(el => {el.style.display = showDebug ? '' : 'none';});
 
-        let data = currentViewData();
+        const data = currentViewData();
         const overrides = currentView === 'plan' ? (window.overridesData || {}) : {};
 
         if (!data) {
@@ -8321,13 +8149,9 @@ def get_plan_renderer_js():
 
         // Check for stale data - an older History day's data carries its own (daily) refresh_minutes, so the poll judges it the same way
         checkStaleness(data);
-        if (data.plan_simulation === true || data.plan_execution === true) {
-            const age = Date.now() - Date.parse(data.timestamp);
-            if (!Number.isFinite(age) || age > 900000 || age < -60000) data = {...data, rows: [], plan_unavailable: true};
-        }
 
         // Render table
-        const editable = (currentView === 'plan' && data.plan_simulation !== true && data.plan_execution !== true);
+        const editable = (currentView === 'plan');
         // Debug-history download links only make sense on the History/Yesterday view -
         // its rows are entirely in the past, unlike the live Plan view which is mostly
         // future predictions with no corresponding capture.
@@ -8477,12 +8301,7 @@ def get_plan_renderer_js():
     }
 
     // Fetch and render plan data
-    let planFetchInFlight = false;
     async function fetchAndRenderPlan() {
-        if (planFetchInFlight) return;
-        planFetchInFlight = true;
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 30000);
         try {
             // Build query string with newest data timestamp for conditional fetch
             const params = new URLSearchParams();
@@ -8492,10 +8311,9 @@ def get_plan_renderer_js():
             if (window.overridesHash) {
                 params.append('overrides_hash', window.overridesHash);
             }
-            if (window.planData && (window.planData.plan_simulation === true || window.planData.plan_execution === true)) params.append('plan_simulation', '1');
 
             const url = './api/plan_data' + (params.toString() ? '?' + params.toString() : '');
-            const response = await fetch(url, {cache: 'no-store', signal: controller.signal});
+            const response = await fetch(url);
             if (!response.ok) {
                 throw new Error(`HTTP error ${response.status}`);
             }
@@ -8506,18 +8324,13 @@ def get_plan_renderer_js():
             if (data.unchanged === true) {
                 // Data hasn't changed, no need to update
                 // Still check staleness, against the data the current view shows
-                const cachedView = currentViewData();
-                checkStaleness(cachedView);
+                checkStaleness(currentViewData());
 
                 // Hide error message
                 const errorDiv = document.getElementById('planError');
                 if (errorDiv) {
                     errorDiv.style.display = 'none';
                 }
-                // Applied receipts have a shorter authority lease than the plan
-                // data timestamp. Re-run only the display gate on an unchanged
-                // response so expiry clears the graph and any open drawer.
-                if (currentView === 'plan' && cachedView && cachedView.plan_execution === true) refreshPlan();
                 return; // Exit early, no updates needed
             }
 
@@ -8544,8 +8357,6 @@ def get_plan_renderer_js():
                 }
                 renderHistoryPicker();
             }
-            const planBanner = document.getElementById('carChargingPreview');
-            if (planBanner && typeof data.car_charging_view === 'string') planBanner.innerHTML = data.car_charging_view;
 
             // Update newestDataTimestamp to the newest timestamp from the data we just received
             const timestamps = [];
@@ -8569,20 +8380,11 @@ def get_plan_renderer_js():
             refreshPlan();
         } catch (error) {
             console.error('Error fetching plan data:', error);
-            if (window.planData && (window.planData.plan_simulation === true || window.planData.plan_execution === true)) {
-                window.planData = {...window.planData, rows: [], plan_unavailable: true};
-                const planBanner = document.getElementById('carChargingPreview');
-                if (planBanner) planBanner.textContent = 'EV simulation outdated: refresh failed. Previous candidate hidden.';
-                refreshPlan();
-            }
             const errorDiv = document.getElementById('planError');
             if (errorDiv) {
                 errorDiv.textContent = `Error fetching plan data: ${error.message}`;
                 errorDiv.style.display = 'block';
             }
-        } finally {
-            clearTimeout(timeoutId);
-            planFetchInFlight = false;
         }
     }
 
@@ -8620,860 +8422,6 @@ def get_plan_renderer_js():
         saveDebugState();
         refreshPlan();
     }
-    </script>
-    """
-    return text
-
-
-def get_plan_graph_js():
-    """Return the read-only combined-plan graph, scoped to the live /plan page."""
-    text = r"""
-    <style>
-    html:has(#planGraphRoot), body:has(#planGraphRoot) { border:0; }
-    body:has(#planGraphRoot) { margin:0; }
-    #planGraphRoot {
-        --pg-surface: #fff;
-        --pg-soft: #f7faf7;
-        --pg-ink: #25332b;
-        --pg-muted: #6f7d73;
-        --pg-line: #e3eae4;
-        --pg-battery: #247d6d;
-        --pg-solar: #d49a28;
-        --pg-load: #657d8a;
-        --pg-warning: #775116;
-        --pg-warning-bg: #fff5df;
-        color: var(--pg-ink);
-        font-family: inherit;
-        margin: 0 0 18px;
-        width: 100%;
-        max-width: none;
-    }
-    body.dark-mode #planGraphRoot {
-        --pg-surface: #2d2d2d;
-        --pg-soft: #242b27;
-        --pg-ink: #f1f4f1;
-        --pg-muted: #b8c2bb;
-        --pg-line: #48534c;
-        --pg-battery: #6ac4a2;
-        --pg-solar: #e6b958;
-        --pg-load: #a7c0cb;
-        --pg-warning: #f1d092;
-        --pg-warning-bg: #3e3422;
-    }
-    #planGraphRoot * { box-sizing: border-box; }
-    #planGraphRoot .pg-heading { display:flex; align-items:center; justify-content:space-between; gap:16px; margin: 18px 14px 12px; }
-    #planGraphRoot h2 { margin:0; color:var(--pg-ink); font-size:clamp(21px, 3vw, 29px); font-weight:620; letter-spacing:-.035em; }
-    #planGraphRoot .pg-heading > div:first-child { min-width:0; }
-    #planGraphRoot .pg-subtitle { margin:5px 0 0; color:var(--pg-muted); font-size:12px; line-height:1.5; overflow-wrap:anywhere; white-space:normal; }
-    #planGraphRoot .pg-range { display:inline-flex; flex:0 0 auto; gap:2px; padding:3px; border:1px solid var(--pg-line); border-radius:11px; background:var(--pg-soft); }
-    #planGraphRoot .pg-range[hidden] { display:none; }
-    #planGraphRoot .pg-range button { min-width:54px; padding:7px 10px; border:0; border-radius:8px; background:transparent; color:var(--pg-muted); font:inherit; font-size:12px; cursor:pointer; }
-    #planGraphRoot .pg-range button[aria-pressed="true"] { background:var(--pg-surface); color:var(--pg-ink); box-shadow:0 1px 4px #0002; }
-    #planGraphRoot button:focus-visible, #planGraphRoot svg:focus-visible { outline:3px solid #137e6a; outline-offset:3px; }
-    #planGraphRoot .pg-card { overflow:hidden; border-block:1px solid var(--pg-line); border-radius:0; background:var(--pg-surface); }
-    #planGraphRoot .pg-chart-wrap { width:100%; padding:10px 14px 0; }
-    #planGraphRoot .pg-chart { display:block; width:100%; height:600px; overflow:visible; touch-action:manipulation; cursor:crosshair; }
-    #planGraphRoot .pg-chart text { font-family:inherit; user-select:none; }
-    #planGraphRoot .pg-axis { fill:var(--pg-muted); font-size:12px; }
-    #planGraphRoot .pg-axis-strong { fill:var(--pg-ink); font-weight:700; }
-    #planGraphRoot .pg-caption { fill:var(--pg-muted); font-size:10px; font-weight:750; letter-spacing:.1em; }
-    #planGraphRoot .pg-grid { stroke:var(--pg-line); stroke-width:1; }
-    #planGraphRoot .pg-time-grid { stroke:var(--pg-muted); stroke-width:1; opacity:.25; stroke-dasharray:3 4; }
-    #planGraphRoot .plan-graph-axis-label { font-size:13px; font-weight:650; }
-    #planGraphRoot .pg-battery-line { fill:none; stroke:var(--pg-battery); stroke-width:3; stroke-linecap:round; }
-    #planGraphRoot .pg-solar-segment { fill:none; stroke:var(--pg-solar); stroke-width:3; stroke-linecap:round; }
-    #planGraphRoot .pg-solar-area { fill:var(--pg-solar); opacity:.24; }
-    #planGraphRoot .pg-load-segment { fill:none; stroke:var(--pg-load); stroke-width:2.3; stroke-linejoin:round; }
-    #planGraphRoot .pg-ev-power { fill:none; stroke:#9c63d5; stroke-width:3.5; }
-    #planGraphRoot .pg-grid-power { fill:none; stroke:#408fc5; stroke-width:2; }
-    #planGraphRoot .pg-battery-power { fill:none; stroke:#b66b8a; stroke-width:2; stroke-linejoin:round; }
-    #planGraphRoot .pg-power-zero { stroke:var(--pg-muted); stroke-width:1.3; opacity:.65; }
-    #planGraphRoot .pg-car-summary { margin:0; padding:0 18px 14px; font-size:12px; color:var(--pg-muted); white-space:normal; }
-    #planGraphRoot .pg-cursor { stroke:var(--pg-battery); stroke-width:1.2; stroke-dasharray:4 4; opacity:.78; }
-    #planGraphRoot .pg-rate { stroke:var(--pg-surface); stroke-width:.5; }
-    #planGraphRoot .pg-rate-green { fill:#269765; background:#269765; }
-    #planGraphRoot .pg-rate-yellow { fill:#e9b72e; background:#e9b72e; }
-    #planGraphRoot .pg-rate-red { fill:#d94d48; background:#d94d48; }
-    #planGraphRoot .pg-rate-unknown { fill:url(#planGraphHatch); stroke:var(--pg-line); stroke-width:.5; }
-    #planGraphRoot .pg-ev { fill:url(#planGraphEvHatch); stroke:#8bb7a4; stroke-width:.7; }
-    #planGraphRoot .pg-gap { fill:url(#planGraphHatch); stroke:#b9c4bb; stroke-width:.7; }
-    #planGraphRoot .pg-bottom { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:5px 18px 16px; }
-    #planGraphRoot .pg-legend { display:flex; flex-wrap:wrap; gap:9px 16px; }
-    #planGraphRoot .pg-legend-item { display:inline-flex; align-items:center; gap:7px; color:var(--pg-muted); font-size:11px; }
-    #planGraphRoot .pg-key { width:18px; height:0; border-top:3px solid var(--pg-battery); }
-    #planGraphRoot .pg-key-solar { border-color:var(--pg-solar); }
-    #planGraphRoot .pg-key-load { border-color:var(--pg-load); }
-    #planGraphRoot .pg-key-car { border-color:#9c63d5; }
-    #planGraphRoot .pg-key-grid { border-color:#408fc5; }
-    #planGraphRoot .pg-key-battery-power { border-color:#b66b8a; }
-    #planGraphRoot .pg-key-rate { width:10px; height:10px; border:0; border-radius:2px; }
-    #planGraphRoot .pg-key-ev { width:18px; height:10px; border:1px solid #8bb7a4; border-radius:3px; background:repeating-linear-gradient(135deg,#dceddf 0 3px,#a7cbbb 3px 4px); }
-    #planGraphRoot .pg-details-button { display:inline-flex; flex:0 0 auto; align-items:center; gap:8px; min-height:39px; padding:0 13px; border:1px solid #bac9bd; border-radius:10px; background:var(--pg-surface); color:var(--pg-ink); font:inherit; font-size:12px; font-weight:650; cursor:pointer; }
-    #planGraphRoot .pg-details-button:hover { background:var(--pg-soft); }
-    #planGraphRoot .pg-alert { margin:0 0 12px; padding:10px 13px; border:1px solid #efd9a4; border-radius:11px; background:var(--pg-warning-bg); color:var(--pg-warning); font-size:12px; }
-    #planGraphRoot .pg-alert[hidden] { display:none; }
-    #planGraphRoot .pg-empty { margin:0 0 12px; padding:17px; border:1px solid var(--pg-line); border-radius:13px; background:var(--pg-soft); color:var(--pg-muted); font-size:14px; }
-    #planGraphRoot .pg-sr-only { position:absolute!important; width:1px!important; height:1px!important; padding:0!important; margin:-1px!important; overflow:hidden!important; clip:rect(0,0,0,0)!important; white-space:nowrap!important; border:0!important; }
-    #planGraphRoot dialog.pg-dialog { position:fixed; inset:0 0 0 auto; width:min(470px,100%); max-width:100%; height:100%; max-height:100dvh; margin:0; padding:0; overflow:auto; border:0; border-left:1px solid var(--pg-line); border-radius:20px 0 0 20px; background:var(--pg-surface); color:var(--pg-ink); box-shadow:-18px 0 60px #0003; }
-    #planGraphRoot dialog.pg-dialog::backdrop { background:#17221b66; backdrop-filter:blur(2px); }
-    #planGraphRoot .pg-drawer { padding:25px 25px 32px; }
-    #planGraphRoot .pg-drawer-head { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; }
-    #planGraphRoot .pg-eyebrow { margin:0 0 6px; color:var(--pg-muted); font-size:10px; font-weight:760; letter-spacing:.12em; }
-    #planGraphRoot .pg-drawer h3 { margin:0; color:var(--pg-ink); font-size:23px; font-weight:620; }
-    #planGraphRoot .pg-close { width:36px; height:36px; border:1px solid var(--pg-line); border-radius:50%; background:var(--pg-surface); color:var(--pg-ink); font-size:20px; cursor:pointer; }
-    #planGraphRoot .pg-period { margin:10px 0 20px; color:var(--pg-muted); font-size:12px; line-height:1.5; }
-    #planGraphRoot .pg-summary { display:grid; grid-template-columns:1fr 1fr; gap:9px; margin:0 0 22px; }
-    #planGraphRoot .pg-summary-cell { min-width:0; padding:12px; border:1px solid var(--pg-line); border-radius:12px; background:var(--pg-soft); }
-    #planGraphRoot .pg-summary-label { display:block; margin-bottom:6px; color:var(--pg-muted); font-size:10px; }
-    #planGraphRoot .pg-summary-value { display:block; overflow-wrap:anywhere; color:var(--pg-ink); font-size:15px; font-weight:680; }
-    #planGraphRoot .pg-drawer-section { margin-top:21px; }
-    #planGraphRoot .pg-drawer-section h4 { margin:0 0 9px; font-size:13px; }
-    #planGraphRoot .pg-drawer-section p, #planGraphRoot .pg-drawer-section li { color:var(--pg-muted); font-size:12px; line-height:1.55; }
-    #planGraphRoot .pg-drawer-section p { margin:5px 0; }
-    #planGraphRoot .pg-steps { margin:0; padding-left:19px; }
-    @media (max-width:700px) {
-        #planGraphRoot .pg-heading { align-items:flex-start; gap:10px; }
-        #planGraphRoot .pg-chart-wrap { padding:7px 5px 0; }
-        #planGraphRoot .pg-chart { height:600px; }
-        #planGraphRoot .pg-bottom { align-items:stretch; flex-direction:column; padding:5px 13px 13px; }
-        #planGraphRoot .pg-details-button { align-self:flex-end; }
-    }
-    @media (max-width:430px) {
-        #planGraphRoot .pg-chart { height:600px; }
-        #planGraphRoot .pg-legend { gap:8px 11px; }
-        #planGraphRoot .pg-legend-item { font-size:10px; }
-        #planGraphRoot dialog.pg-dialog { inset:auto 0 0; width:100%; height:auto; max-height:88dvh; border:0; border-top:1px solid var(--pg-line); border-radius:20px 20px 0 0; }
-        #planGraphRoot .pg-drawer { padding:21px 19px 27px; }
-    }
-    @media (prefers-reduced-motion:reduce) {
-        #planGraphRoot *, #planGraphRoot *::before, #planGraphRoot *::after { scroll-behavior:auto!important; animation-duration:.01ms!important; transition-duration:.01ms!important; }
-    }
-    </style>
-    <script>
-    (function() {
-        'use strict';
-        const SVG_NS = 'http://www.w3.org/2000/svg';
-        const HOUR_MS = 3600000;
-        let selectedRangeHours = null;
-        let selectedStartMs = null;
-
-        function isFiniteNumber(value) {
-            return typeof value === 'number' && Number.isFinite(value);
-        }
-
-        function graphElement(tag, className, text) {
-            const element = document.createElement(tag);
-            if (className) element.className = className;
-            if (text !== undefined) element.textContent = text;
-            return element;
-        }
-
-        function graphSvg(tag, attributes, text) {
-            const element = document.createElementNS(SVG_NS, tag);
-            Object.entries(attributes || {}).forEach(([key, value]) => element.setAttribute(key, String(value)));
-            if (text !== undefined) element.textContent = text;
-            return element;
-        }
-
-        function formatNumber(value, digits) {
-            if (!isFiniteNumber(value)) return '—';
-            return new Intl.NumberFormat('es-ES', {minimumFractionDigits:digits, maximumFractionDigits:digits}).format(value);
-        }
-
-        function offsetMinutes(timestamp) {
-            if (typeof timestamp !== 'string') return null;
-            if (/Z$/.test(timestamp)) return 0;
-            const match = timestamp.match(/([+-])(\d{2}):?(\d{2})$/);
-            if (!match) return null;
-            const minutes = Number(match[2]) * 60 + Number(match[3]);
-            if (!Number.isFinite(minutes) || minutes > 14 * 60) return null;
-            return match[1] === '+' ? minutes : -minutes;
-        }
-
-        function formatOffset(minutes) {
-            if (minutes === 0) return 'UTC';
-            const sign = minutes > 0 ? '+' : '-';
-            const absolute = Math.abs(minutes);
-            return 'UTC' + sign + String(Math.floor(absolute / 60)).padStart(2, '0') + ':' + String(absolute % 60).padStart(2, '0');
-        }
-
-        function formatTime(value, detailed, sourceTimestamp) {
-            if (!isFiniteNumber(value)) return 'Hora no disponible';
-            const offset = offsetMinutes(sourceTimestamp);
-            if (offset !== null) {
-                const options = detailed
-                    ? {weekday:'long', day:'numeric', month:'long', year:'numeric', hour:'2-digit', minute:'2-digit', hourCycle:'h23', timeZone:'UTC'}
-                    : {hour:'2-digit', minute:'2-digit', hourCycle:'h23', timeZone:'UTC'};
-                const siteClock = new Intl.DateTimeFormat('es-ES', options).format(new Date(value + offset * 60000));
-                return siteClock + ' ' + formatOffset(offset);
-            }
-            const options = detailed
-                ? {weekday:'long', day:'numeric', month:'long', year:'numeric', hour:'2-digit', minute:'2-digit', timeZoneName:'short'}
-                : {hour:'2-digit', minute:'2-digit', timeZoneName:'short'};
-            return new Intl.DateTimeFormat('es-ES', options).format(new Date(value));
-        }
-
-        function normaliseRows(data) {
-            const result = {rows:[], invalid:0, invalidValues:0, overlap:false};
-            if (!data || !Array.isArray(data.rows)) return result;
-            for (const source of data.rows) {
-                if (!source || typeof source !== 'object' || typeof source.time !== 'string' || typeof source.plan_interval_end !== 'string') {
-                    result.invalid += 1;
-                    continue;
-                }
-                const startMs = Date.parse(source.time);
-                const endMs = Date.parse(source.plan_interval_end);
-                if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
-                    result.invalid += 1;
-                    continue;
-                }
-                const energy = key => {
-                    const value = source[key];
-                    if (value === undefined || value === null) return null;
-                    if (isFiniteNumber(value) && value >= 0) return value;
-                    result.invalidValues += 1;
-                    return null;
-                };
-                const soc = key => {
-                    const value = source[key];
-                    if (value === undefined || value === null) return null;
-                    if (isFiniteNumber(value) && value >= -0.1 && value <= 100.1) return value;
-                    result.invalidValues += 1;
-                    return null;
-                };
-                let rate = null;
-                if (source.plan_rates_unavailable !== true && source.import_rate !== undefined && source.import_rate !== null) {
-                    if (isFiniteNumber(source.import_rate)) rate = source.import_rate;
-                    else result.invalidValues += 1;
-                }
-                let cost = null;
-                if (source.cost_change !== undefined && source.cost_change !== null) {
-                    if (isFiniteNumber(source.cost_change)) cost = source.cost_change;
-                    else result.invalidValues += 1;
-                }
-                result.rows.push({
-                    source, startMs, endMs,
-                    socStart:soc('soc_percent'), socEnd:soc('soc_end_percent'),
-                    pvKwh:energy('pv_forecast'), loadKwh:energy('load_forecast'), evKwh:energy('car_charging'),
-                    rate, cost
-                });
-            }
-            result.rows.sort((left, right) => left.startMs - right.startMs || left.endMs - right.endMs);
-            for (let index = 1; index < result.rows.length; index += 1) {
-                if (result.rows[index].startMs < result.rows[index - 1].endMs) result.overlap = true;
-            }
-            return result;
-        }
-
-        function availableRanges(rows) {
-            if (!rows.length) return [];
-            const origin = rows[0].startMs;
-            const boundaries = new Set();
-            rows.forEach(row => { boundaries.add(row.startMs); boundaries.add(row.endMs); });
-            return [24, 48].filter(hours => boundaries.has(origin + hours * HOUR_MS));
-        }
-
-        function createShell(container, data, hasEv) {
-            container.replaceChildren();
-            const root = graphElement('section', 'plan-graph-root');
-            root.id = 'planGraphRoot';
-            root.setAttribute('aria-label', 'Gráfico del plan energético previsto, solo lectura');
-            const heading = graphElement('header', 'pg-heading');
-            const titleGroup = graphElement('div');
-            titleGroup.append(graphElement('h2', '', 'Plan energético'));
-            titleGroup.append(graphElement('p', 'pg-subtitle', 'Previsión · solo lectura · los huecos no se interpolan'));
-            const range = graphElement('div', 'pg-range');
-            range.id = 'planGraphRange';
-            range.setAttribute('role', 'group');
-            range.setAttribute('aria-label', 'Horizonte del gráfico');
-            heading.append(titleGroup, range);
-            const alert = graphElement('div', 'pg-alert');
-            alert.id = 'planGraphAlert';
-            alert.setAttribute('role', 'status');
-            alert.hidden = true;
-            const card = graphElement('section', 'pg-card');
-            card.setAttribute('aria-label', 'Previsión de batería y flujos de energía');
-            const chartWrap = graphElement('div', 'pg-chart-wrap');
-            const chart = graphSvg('svg', {class:'pg-chart', viewBox:'0 0 1000 445', preserveAspectRatio:'none', role:'img', tabindex:'0', 'aria-describedby':'planGraphInstructions'});
-            chart.id = 'planGraphSvg';
-            chart.append(graphSvg('title', {id:'planGraphTitle'}, 'Plan energético estimado'), graphSvg('desc', {id:'planGraphDescription'}, hasEv ? 'Batería, potencia media, tarifa y energía reservada para vehículo eléctrico. Las interrupciones visibles no se rellenan.' : 'Batería, potencia media del hogar y la red, tarifa. Las interrupciones visibles no se rellenan.'));
-            chartWrap.append(chart);
-            const bottom = graphElement('div', 'pg-bottom');
-            const legend = graphElement('div', 'pg-legend');
-            legend.setAttribute('aria-label', 'Leyenda del gráfico');
-            const legendItems = [
-                ['pg-key', 'Batería · %'], ['pg-key pg-key-solar', 'Solar · kW medios'],
-                ['pg-key pg-key-load', 'Hogar · kW medios'],
-                ...(hasEv ? [['pg-key pg-key-car', 'Coche · kW medios']] : []),
-                ['pg-key pg-key-grid', 'Red · +importación / −exportación'],
-                ['pg-key pg-key-battery-power', 'Batería · +descarga / −carga'],
-                ['pg-key-rate pg-rate-green', 'Red <10 ' + String(data?.currency_symbols?.[1] || '') + '/kWh'],
-                ['pg-key-rate pg-rate-yellow', 'Red 10–<20 ' + String(data?.currency_symbols?.[1] || '') + '/kWh'],
-                ['pg-key-rate pg-rate-red', 'Red ≥20 ' + String(data?.currency_symbols?.[1] || '') + '/kWh'],
-                ...(hasEv ? [['pg-key pg-key-ev', 'VE · kWh reservados']] : [])
-            ];
-            legendItems.forEach(([keyClass, label]) => {
-                const item = graphElement('span', 'pg-legend-item');
-                item.append(graphElement('i', keyClass), graphElement('span', '', label));
-                legend.append(item);
-            });
-            const detailsButton = graphElement('button', 'pg-details-button', 'Ver detalle del intervalo');
-            detailsButton.id = 'planGraphDetails';
-            detailsButton.type = 'button';
-            detailsButton.disabled = true;
-            bottom.append(legend, detailsButton);
-            const carSummary = graphElement('p', 'pg-car-summary');
-            carSummary.id = 'planGraphCarSummary';
-            carSummary.hidden = !hasEv;
-            card.append(chartWrap, bottom, carSummary);
-            const instructions = graphElement('p', 'pg-sr-only', 'Enfoca el gráfico y usa las flechas izquierda y derecha para seleccionar un intervalo. Pulsa Intro para abrir sus detalles.');
-            instructions.id = 'planGraphInstructions';
-            const announcement = graphElement('p', 'pg-sr-only', '');
-            announcement.id = 'planGraphAnnouncement';
-            announcement.setAttribute('aria-live', 'polite');
-            announcement.setAttribute('aria-atomic', 'true');
-            const dialog = graphElement('dialog', 'pg-dialog');
-            dialog.id = 'planGraphDialog';
-            dialog.setAttribute('aria-labelledby', 'planGraphDrawerTitle');
-            const drawer = graphElement('div', 'pg-drawer');
-            const drawerHead = graphElement('header', 'pg-drawer-head');
-            const drawerTitleGroup = graphElement('div');
-            drawerTitleGroup.append(graphElement('p', 'pg-eyebrow', 'INTERVALO · PREVISIÓN'));
-            const drawerTitle = graphElement('h3', '', 'Detalle de energía');
-            drawerTitle.id = 'planGraphDrawerTitle';
-            drawerTitleGroup.append(drawerTitle);
-            const close = graphElement('button', 'pg-close', '×');
-            close.id = 'planGraphClose';
-            close.type = 'button';
-            close.setAttribute('aria-label', 'Cerrar detalle');
-            drawerHead.append(drawerTitleGroup, close);
-            const period = graphElement('p', 'pg-period', '');
-            period.id = 'planGraphPeriod';
-            const summary = graphElement('div', 'pg-summary');
-            summary.id = 'planGraphSummary';
-            const executionContext = graphElement('section', 'pg-drawer-section');
-            executionContext.id = 'planGraphExecutionContext';
-            executionContext.hidden = true;
-            executionContext.append(
-                graphElement('h4', '', 'Estado del plan'),
-                graphElement('p', '', 'Plan aplicado: solo la respuesta observada más reciente es actual; cada intervalo posterior es una previsión futura que se revalidará en el próximo ciclo. Las observaciones de Home Assistant no confirman por sí solas el estado físico del equipo.') // cspell:disable-line
-            );
-            const flowsSection = graphElement('section', 'pg-drawer-section');
-            flowsSection.append(graphElement('h4', '', 'Energía del intervalo'));
-            const flows = graphElement('div');
-            flows.id = 'planGraphFlows';
-            flowsSection.append(flows);
-            const costsSection = graphElement('section', 'pg-drawer-section');
-            costsSection.append(graphElement('h4', '', 'Coste y tarifa'));
-            const costs = graphElement('div');
-            costs.id = 'planGraphCosts';
-            costsSection.append(costs);
-            const reasonSection = graphElement('section', 'pg-drawer-section');
-            reasonSection.append(graphElement('h4', '', 'Acción prevista y explicación'));
-            const reason = graphElement('div');
-            reason.id = 'planGraphReason';
-            reasonSection.append(reason);
-            const stepsSection = graphElement('section', 'pg-drawer-section');
-            stepsSection.append(graphElement('h4', '', 'Detalle de subintervalos'));
-            const steps = graphElement('div');
-            steps.id = 'planGraphSteps';
-            stepsSection.append(steps);
-            const explanationSection = graphElement('section', 'pg-drawer-section');
-            explanationSection.append(graphElement('h4', '', 'Cómo leer esta previsión'));
-            explanationSection.append(graphElement('p', '', 'La energía de cada fila está en kWh; la potencia media se obtiene dividiendo por la duración real del intervalo. Los costes son estimaciones, no una factura. El gráfico no confirma el estado físico ni la ejecución de ningún equipo.'));
-            drawer.append(drawerHead, period, summary, executionContext, flowsSection, costsSection, reasonSection, stepsSection, explanationSection);
-            dialog.append(drawer);
-            root.append(heading, alert, card, instructions, announcement, dialog);
-            container.append(root);
-            return {root, range, alert, card, chart, detailsButton, dialog, close, period, summary, executionContext, flows, costs, reason, steps, announcement};
-        }
-
-        function renderPredbatPlanGraph(container, data) {
-            if (!container) return;
-            const hasEv = !data || data.num_cars !== 0;
-            const previousDialog = container.querySelector('#planGraphDialog');
-            const preserveDialog = Boolean(previousDialog && previousDialog.open);
-            const focusWasInDialog = preserveDialog && previousDialog.contains(document.activeElement);
-            const previousReturnFocusId = previousDialog && previousDialog._returnFocusTo ? previousDialog._returnFocusTo.id : '';
-            const activeElement = document.activeElement;
-            const focusWasInGraph = Boolean(activeElement && container.contains(activeElement));
-            const previousFocusId = focusWasInGraph ? activeElement.id : '';
-            const previousRange = focusWasInGraph && activeElement.dataset ? activeElement.dataset.range : '';
-            const ui = createShell(container, data, hasEv);
-            ui.executionContext.hidden = !data || data.plan_execution !== true || Boolean(data.execution_blocked) || !validAppliedReceiptForDisplay(data);
-            const blocked = Boolean(data && data.execution_blocked);
-            const unavailable = data && (data.plan_unavailable === true || blocked);
-            const authority = data && (data.plan_simulation === true || data.plan_execution === true);
-            const normalised = normaliseRows(data);
-            const rows = normalised.rows;
-            if (rows.length) {
-                const clock = ui.root.querySelector('.pg-subtitle');
-                clock.textContent += ' · ' + formatTime(rows[0].startMs, true, rows[0].source.time);
-            }
-            function sourceTimestampAt(value) {
-                const exactStart = rows.find(row => row.startMs === value);
-                if (exactStart) return exactStart.source.time;
-                const covering = rows.find(row => row.startMs <= value && value < row.endMs);
-                if (covering) return covering.source.time;
-                const exactEnd = rows.find(row => row.endMs === value);
-                if (exactEnd) return exactEnd.source.plan_interval_end;
-                let previous = null;
-                for (const row of rows) {
-                    if (row.endMs <= value) previous = row;
-                    else break;
-                }
-                return previous ? previous.source.plan_interval_end : (rows[0] ? rows[0].source.time : null);
-            }
-            const noDataMessage = blocked
-                ? 'El plan aplicado está bloqueado. No se muestra ninguna trayectoria anterior.'
-                : data && data.plan_unavailable
-                    ? 'No hay una previsión reciente y validada para mostrar.'
-                    : !authority
-                        ? 'Este gráfico solo se muestra para planes combinados validados.'
-                        : 'No hay intervalos válidos para mostrar en el gráfico.';
-
-            if (unavailable || !authority || normalised.overlap || rows.length === 0) {
-                ui.card.hidden = true;
-                ui.range.hidden = true;
-                ui.detailsButton.disabled = true;
-                const empty = graphElement('p', 'pg-empty', normalised.overlap
-                    ? 'Los intervalos se solapan; no se dibuja una trayectoria ambigua.'
-                    : noDataMessage);
-                empty.setAttribute('role', unavailable ? 'status' : 'alert');
-                ui.root.insertBefore(empty, ui.card);
-                return;
-            }
-
-            const ranges = availableRanges(rows);
-            if (selectedRangeHours !== null && !ranges.includes(selectedRangeHours)) selectedRangeHours = null;
-            if (selectedRangeHours === null) selectedRangeHours = ranges.includes(48) ? 48 : (ranges.includes(24) ? 24 : null);
-            ui.range.hidden = ranges.length === 0;
-            ranges.forEach(hours => {
-                const button = graphElement('button', '', hours + ' h');
-                button.type = 'button';
-                button.dataset.range = String(hours);
-                button.setAttribute('aria-pressed', String(selectedRangeHours === hours));
-                button.addEventListener('click', () => {
-                    selectedRangeHours = hours;
-                    ui.range.querySelectorAll('button').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
-                    drawChart();
-                });
-                ui.range.append(button);
-            });
-
-            const originMs = rows[0].startMs;
-            const actualEndMs = rows[rows.length - 1].endMs;
-            let selectedIndex = rows.findIndex(row => row.startMs === selectedStartMs);
-            if (selectedIndex < 0) selectedIndex = 0;
-            let visibleRows = [];
-            let displayEndMs = actualEndMs;
-            let chartWidth = 1000;
-            let plotLeft = 62;
-            let plotRight = 24;
-            let plotWidth = chartWidth - plotLeft - plotRight;
-
-            function visibleWindow() {
-                displayEndMs = selectedRangeHours === null ? actualEndMs : originMs + selectedRangeHours * HOUR_MS;
-                visibleRows = rows.filter(row => row.startMs < displayEndMs && row.endMs <= displayEndMs);
-                if (selectedIndex >= visibleRows.length) selectedIndex = Math.max(0, visibleRows.length - 1);
-                return visibleRows;
-            }
-
-            function chosenRow() {
-                visibleWindow();
-                return visibleRows[selectedIndex] || null;
-            }
-
-            function svgTitle(parent, text) {
-                parent.append(graphSvg('title', {}, text));
-            }
-
-            function setAlert(message) {
-                ui.alert.textContent = message || '';
-                ui.alert.hidden = !message;
-            }
-
-            function drawChart() {
-                const shown = visibleWindow();
-                if (!shown.length) {
-                    ui.card.hidden = true;
-                    return;
-                }
-                ui.card.hidden = false;
-                ui.detailsButton.disabled = false;
-                const svg = ui.chart;
-                svg.replaceChildren();
-                svg.append(graphSvg('title', {id:'planGraphTitle'}, 'Plan energético estimado para ' + formatNumber((displayEndMs - originMs) / HOUR_MS, 1) + ' horas'));
-                svg.append(graphSvg('desc', {id:'planGraphDescription'}, hasEv ? 'SoC previsto, potencia media de solar y hogar, tarifa y reserva de vehículo eléctrico. Las interrupciones no se interpolan.' : 'SoC previsto, potencia media de solar, hogar y red, y tarifa. Las interrupciones no se interpolan.'));
-                const defs = graphSvg('defs');
-                const hatch = graphSvg('pattern', {id:'planGraphHatch', width:6, height:6, patternUnits:'userSpaceOnUse', patternTransform:'rotate(45)'});
-                hatch.append(graphSvg('rect', {width:6, height:6, fill:'#e6ebe6'}), graphSvg('line', {x1:0, y1:0, x2:0, y2:6, stroke:'#aab5ac', 'stroke-width':1.2}));
-                const evHatch = graphSvg('pattern', {id:'planGraphEvHatch', width:6, height:6, patternUnits:'userSpaceOnUse', patternTransform:'rotate(45)'});
-                evHatch.append(graphSvg('rect', {width:6, height:6, fill:'#e0efe9'}), graphSvg('line', {x1:0, y1:0, x2:0, y2:6, stroke:'#a9cec0', 'stroke-width':1.5}));
-                defs.append(hatch, evHatch);
-                svg.append(defs);
-
-                chartWidth = Math.max(320, Math.round(svg.clientWidth || 1000));
-                plotLeft = chartWidth <= 430 ? 42 : 62;
-                plotRight = chartWidth <= 430 ? 46 : 62;
-                plotWidth = chartWidth - plotLeft - plotRight;
-                svg.setAttribute('viewBox', '0 0 ' + chartWidth + ' 600');
-                const left = plotLeft, right = plotRight, xWidth = plotWidth;
-                const socTop = 50, socBottom = 400, powerTop = socTop, powerBottom = socBottom;
-                const rateY = 482, rateHeight = 22, evY = 548, evHeight = 18;
-                const span = Math.max(1, displayEndMs - originMs);
-                const xAt = time => left + ((time - originMs) / span) * xWidth;
-                const ySoc = value => socBottom - (Math.max(0, Math.min(100, value)) / 100) * (socBottom - socTop);
-                const validPower = [];
-                shown.forEach(row => {
-                    const durationHours = (row.endMs - row.startMs) / HOUR_MS;
-                    row.pvKw = row.pvKwh === null ? null : row.pvKwh / durationHours;
-                    row.loadKw = row.loadKwh === null ? null : row.loadKwh / durationHours;
-                    row.evKw = row.evKwh === null ? null : row.evKwh / durationHours;
-                    if (isFiniteNumber(row.pvKw)) validPower.push(row.pvKw);
-                    if (isFiniteNumber(row.loadKw)) validPower.push(row.loadKw);
-                    if (hasEv && isFiniteNumber(row.evKw)) validPower.push(row.evKw);
-                    // Plot published subinterval power only with complete, ordered
-                    // coverage. Do not infer grid/battery power from SoC or load.
-                    let previousEnd = row.startMs;
-                    let stepsValid = Array.isArray(row.source.plan_steps) && row.source.plan_steps.length > 0;
-                    row.powerSteps = [];
-                    if (stepsValid) row.source.plan_steps.forEach(step => {
-                        const start = Date.parse(step?.start), end = Date.parse(step?.end);
-                        if (start !== previousEnd || !Number.isFinite(end) || end <= start || end > row.endMs || !isFiniteNumber(step?.grid_kw) || (step?.battery_kw != null && !isFiniteNumber(step.battery_kw))) stepsValid = false;
-                        row.powerSteps.push({start, end, grid:step?.grid_kw, battery:step?.battery_kw});
-                        previousEnd = end;
-                    });
-                    if (!stepsValid || previousEnd !== row.endMs) row.powerSteps = [];
-                    row.powerSteps.forEach(step => {
-                        validPower.push(step.grid);
-                        if (isFiniteNumber(step.battery)) validPower.push(step.battery);
-                    });
-                });
-                const powerMax = Math.max(1, Math.ceil(Math.max(0, ...validPower)));
-                const powerMin = Math.min(0, Math.floor(Math.min(0, ...validPower)));
-                const yPower = value => powerBottom - ((value - powerMin) / (powerMax - powerMin)) * (powerBottom - powerTop);
-                function powerLine(start, end, value, previous) {
-                    // A vertical boundary joins adjacent interval means, never
-                    // a slope suggesting unobserved intermediate power values.
-                    const connected = previous && previous.end === start && isFiniteNumber(previous.value);
-                    return 'M ' + xAt(start) + ' ' + yPower(connected ? previous.value : value)
-                        + (connected ? ' V ' + yPower(value) : '') + ' H ' + xAt(end);
-                }
-                const xEnd = chartWidth - right;
-
-                [0, 20, 40, 60, 80, 100].forEach(value => {
-                    const y = ySoc(value);
-                    svg.append(graphSvg('text', {class:'pg-axis pg-soc-axis', x:xEnd + 9, y:y + 4, 'text-anchor':'start'}, value + '%'));
-                });
-                svg.append(graphSvg('text', {class:'pg-caption', x:left, y:23}, 'POTENCIA · kW'));
-                svg.append(graphSvg('text', {class:'pg-caption', x:xEnd, y:23, 'text-anchor':'end'}, 'BATERÍA · %'));
-                [powerMin, powerMin + (powerMax - powerMin) / 4, (powerMin + powerMax) / 2, powerMin + (powerMax - powerMin) * .75, powerMax].forEach(value => {
-                    const y = yPower(value);
-                    svg.append(graphSvg('line', {class:'pg-grid', x1:left, y1:y, x2:xEnd, y2:y}));
-                    svg.append(graphSvg('text', {class:'pg-axis pg-power-axis', x:left - 9, y:y + 4, 'text-anchor':'end'}, formatNumber(value, value % 1 ? 1 : 0)));
-                });
-                svg.append(graphSvg('line', {class:'pg-power-zero', x1:left, y1:yPower(0), x2:xEnd, y2:yPower(0)}));
-
-                const rangeHours = span / HOUR_MS;
-                const siteOffset = (offsetMinutes(shown[0].source.time) || 0) * 60000;
-                const firstHour = Math.ceil((originMs + siteOffset) / HOUR_MS) * HOUR_MS - siteOffset;
-                const minimumLabelGap = 70;
-                let previousLabelX = left;
-                const labelledTimes = [originMs];
-                for (let time = firstHour; time < displayEndMs; time += HOUR_MS) {
-                    const x = xAt(time);
-                    svg.append(graphSvg('line', {class:'pg-time-grid', x1:x, y1:socTop, x2:x, y2:hasEv ? evY + evHeight + 4 : rateY + rateHeight + 4}));
-                    if (x - previousLabelX >= minimumLabelGap && xEnd - x >= minimumLabelGap) {
-                        labelledTimes.push(time);
-                        previousLabelX = x;
-                    }
-                }
-                labelledTimes.push(displayEndMs);
-                labelledTimes.forEach((time, tick) => {
-                    const anchor = tick === 0 ? 'start' : (tick === labelledTimes.length - 1 ? 'end' : 'middle');
-                    const fullTime = formatTime(time, false, sourceTimestampAt(time));
-                    const label = fullTime.split(' ')[0];
-                    [430, 590].forEach(y => {
-                        const axisClass = y === 430 ? 'pg-axis pg-graph-axis-label plan-graph-axis-label' : 'pg-axis pg-time-bottom';
-                        const text = graphSvg('text', {class:axisClass, x:xAt(time), y, 'text-anchor':anchor, 'aria-label':formatTime(time, true, sourceTimestampAt(time))}, label);
-                        svg.append(text);
-                    });
-                });
-
-                for (let index = 1; index < shown.length; index += 1) {
-                    const previous = shown[index - 1], next = shown[index];
-                    if (next.startMs > previous.endMs) {
-                        const gap = graphSvg('rect', {class:'pg-gap plan-graph-gap', x:xAt(previous.endMs), y:socTop, width:Math.max(1, xAt(next.startMs) - xAt(previous.endMs)), height:evY + evHeight - socTop});
-                        svgTitle(gap, 'Sin datos entre ' + formatTime(previous.endMs, true, previous.source.plan_interval_end) + ' y ' + formatTime(next.startMs, true, next.source.time) + '. No se interpola.');
-                        svg.append(gap);
-                    }
-                }
-
-                svg.append(graphSvg('text', {class:'pg-caption', x:left, y:468}, 'TARIFA DE RED · ' + String(data.currency_symbols?.[1] || '') + '/kWh'));
-                if (hasEv) svg.append(graphSvg('text', {class:'pg-caption', x:left, y:534}, 'VE · kWh'));
-                const previousNative = {grid:null, battery:null};
-                shown.forEach((row, index) => {
-                    const previous = shown[index - 1];
-                    const previousPower = key => previous ? {end:previous.endMs, value:previous[key]} : null;
-                    const x0 = xAt(row.startMs), x1 = xAt(row.endMs), durationHours = (row.endMs - row.startMs) / HOUR_MS;
-                    if (row.socStart !== null && row.socEnd !== null) {
-                        const battery = graphSvg('path', {class:'pg-battery-line plan-graph-battery-line', d:'M ' + x0 + ' ' + ySoc(row.socStart) + ' L ' + x1 + ' ' + ySoc(row.socEnd)});
-                        svgTitle(battery, 'Batería: ' + formatNumber(row.socStart, 1) + '% a ' + formatNumber(row.socEnd, 1) + '% entre ' + formatTime(row.startMs, true, row.source.time) + ' y ' + formatTime(row.endMs, true, row.source.plan_interval_end));
-                        svg.append(battery);
-                    }
-                    if (isFiniteNumber(row.pvKw)) {
-                        svg.append(graphSvg('path', {class:'pg-solar-area', d:'M ' + x0 + ' ' + yPower(0) + ' V ' + yPower(row.pvKw) + ' H ' + x1 + ' V ' + yPower(0) + ' Z'}));
-                        const solar = graphSvg('path', {class:'pg-solar-segment plan-graph-solar-segment', d:powerLine(row.startMs, row.endMs, row.pvKw, previousPower('pvKw'))});
-                        svgTitle(solar, 'Solar: ' + formatNumber(row.pvKw, 2) + ' kW medios (' + formatNumber(row.pvKwh, 2) + ' kWh en ' + formatNumber(durationHours, 2) + ' h)');
-                        svg.append(solar);
-                    }
-                    if (isFiniteNumber(row.loadKw)) {
-                        const load = graphSvg('path', {class:'pg-load-segment plan-graph-load-segment', d:powerLine(row.startMs, row.endMs, row.loadKw, previousPower('loadKw'))});
-                        svgTitle(load, 'Hogar: ' + formatNumber(row.loadKw, 2) + ' kW medios (' + formatNumber(row.loadKwh, 2) + ' kWh en ' + formatNumber(durationHours, 2) + ' h)');
-                        svg.append(load);
-                    }
-                    if (!row.powerSteps.length) { previousNative.grid = null; previousNative.battery = null; }
-                    row.powerSteps.forEach(step => {
-                        [['grid', 'pg-grid-power plan-graph-grid-power', 'Red · +importación / −exportación'], ['battery', 'pg-battery-power plan-graph-battery-power', 'Batería · +descarga / −carga']].forEach(([key, className, label]) => {
-                            if (!isFiniteNumber(step[key])) { previousNative[key] = null; return; }
-                            const path = graphSvg('path', {class:className, d:powerLine(step.start, step.end, step[key], previousNative[key])});
-                            svgTitle(path, label + ': ' + formatNumber(step[key], 2) + ' kW previstos');
-                            svg.append(path);
-                            previousNative[key] = {end:step.end, value:step[key]};
-                        });
-                    });
-                    // Keep the car visible even when its zero line coincides
-                    // with grid power. It shares the main kW axis, not a strip.
-                    if (hasEv && isFiniteNumber(row.evKw)) {
-                        const car = graphSvg('path', {class:'pg-ev-power plan-graph-ev-power', d:powerLine(row.startMs, row.endMs, row.evKw, previousPower('evKw'))});
-                        svgTitle(car, 'Coche: ' + formatNumber(row.evKw, 2) + ' kW medios · ' + formatNumber(row.evKwh, 3) + ' kWh previstos');
-                        svg.append(car);
-                    }
-                    const rateClass = row.rate === null ? 'pg-rate-unknown' : 'pg-rate pg-rate-' + (row.rate < 10 ? 'green' : row.rate < 20 ? 'yellow' : 'red');
-                    const rateRect = graphSvg('rect', {class:rateClass, x:x0, y:rateY, width:Math.max(.5, x1 - x0), height:rateHeight});
-                    svgTitle(rateRect, row.rate === null ? 'Tarifa no disponible para este intervalo' : 'Importación: ' + formatNumber(row.rate, 2) + ' ' + String(data.currency_symbols?.[1] || '') + '/kWh');
-                    svg.append(rateRect);
-                    if (hasEv && row.evKwh !== null && row.evKwh > 0) {
-                        const ev = graphSvg('rect', {class:'pg-ev', x:x0, y:evY, width:Math.max(.5, x1 - x0), height:evHeight, rx:3});
-                        svgTitle(ev, 'Reserva prevista de vehículo eléctrico: ' + formatNumber(row.evKwh, 3) + ' kWh');
-                        svg.append(ev);
-                    }
-                });
-                if (hasEv) {
-                    const carEnergyKnown = shown.every(row => row.evKwh !== null);
-                    const carEnergy = shown.reduce((sum, row) => sum + (row.evKwh || 0), 0);
-                    ui.root.querySelector('#planGraphCarSummary').textContent = !carEnergyKnown
-                        ? 'Coche · energía prevista (kWh) incompleta: hay intervalos sin datos; no se sustituyen por cero.'
-                        : carEnergy > 0
-                            ? 'Coche · ' + formatNumber(carEnergy, 2) + ' kWh previstos en este horizonte. La curva muestra potencia media, no confirma carga física.'
-                            : 'Coche · sin carga prevista en este horizonte (0 kWh). No indica que esté desconectado ni confirma su estado físico.';
-                }
-
-                const selected = shown[Math.min(selectedIndex, shown.length - 1)];
-                const cursorX = xAt((selected.startMs + selected.endMs) / 2);
-                svg.append(graphSvg('line', {class:'pg-cursor', x1:cursorX, y1:socTop, x2:cursorX, y2:hasEv ? evY + evHeight + 3 : rateY + rateHeight + 3}));
-                svg.setAttribute('aria-label', 'Plan de ' + formatNumber(rangeHours, 1) + ' horas. Intervalo seleccionado de ' + formatTime(selected.startMs, true, selected.source.time) + ' a ' + formatTime(selected.endMs, true, selected.source.plan_interval_end) + '. Pulsa Intro para ver detalles.');
-                const warnings = [];
-                if (normalised.invalid > 0) warnings.push(normalised.invalid + ' intervalo(s) con fechas inválidas se han omitido.');
-                if (normalised.invalidValues > 0) warnings.push(normalised.invalidValues + ' valor(es) no válido(s) no se muestran; no se han sustituido por datos estimados.');
-                if (shown.some((row, index) => index > 0 && row.startMs > shown[index - 1].endMs)) warnings.push('Hay huecos sin datos en este horizonte; se muestran vacíos, sin interpolación.');
-                setAlert(warnings.join(' '));
-            }
-
-            function summaryCell(label, value) {
-                const cell = graphElement('div', 'pg-summary-cell');
-                cell.append(graphElement('span', 'pg-summary-label', label), graphElement('strong', 'pg-summary-value', value));
-                return cell;
-            }
-
-            function formatMoney(value, symbols) {
-                if (!isFiniteNumber(value)) return '—';
-                return String(symbols?.[0] || '') + formatNumber(value, 2);
-            }
-
-            function renderDetails(row) {
-                if (!row) return;
-                const source = row.source;
-                const durationHours = (row.endMs - row.startMs) / HOUR_MS;
-                const pvKw = row.pvKwh === null ? null : row.pvKwh / durationHours;
-                const loadKw = row.loadKwh === null ? null : row.loadKwh / durationHours;
-                ui.period.textContent = formatTime(row.startMs, true, source.time) + ' – ' + formatTime(row.endMs, true, source.plan_interval_end) + ' · ' + formatNumber(durationHours, 2) + ' h reales';
-                ui.summary.replaceChildren(
-                    summaryCell('Batería · inicio → fin', row.socStart === null || row.socEnd === null ? '—' : formatNumber(row.socStart, 1) + '% → ' + formatNumber(row.socEnd, 1) + '%'),
-                    summaryCell('Coste estimado del intervalo', formatMoney(row.cost, data.currency_symbols)),
-                    summaryCell('Coste registrado', formatMoney(data.recorded_cost, data.currency_symbols)),
-                    summaryCell('Duración real', formatNumber(durationHours, 2) + ' h'),
-                    summaryCell('Datos actualizados', formatTime(Date.parse(data.timestamp), true, data.timestamp))
-                );
-                const flowLines = [
-                    ['Solar prevista', row.pvKwh, pvKw],
-                    ['Consumo del hogar', row.loadKwh, loadKw],
-                    ...(hasEv ? [['Reserva del vehículo eléctrico', row.evKwh, null]] : [])
-                ];
-                ui.flows.replaceChildren();
-                flowLines.forEach(([label, energy, power]) => {
-                    const line = graphElement('p', '', label + ': ' + (energy === null ? '—' : formatNumber(energy, 3) + ' kWh') + (power === null ? '' : ' · ' + formatNumber(power, 2) + ' kW medios'));
-                    ui.flows.append(line);
-                });
-                const rateText = row.rate === null ? 'no disponible' : formatNumber(row.rate, 2) + ' ' + String(data.currency_symbols?.[1] || '') + '/kWh';
-                let visibleCost = null;
-                const shown = visibleWindow();
-                const contiguous = shown.length > 0 && shown[0].startMs === originMs && shown[shown.length - 1].endMs === displayEndMs && shown.every((item, index) => index === 0 || item.startMs === shown[index - 1].endMs);
-                if (contiguous && shown.every(item => item.cost !== null)) visibleCost = shown.reduce((sum, item) => sum + item.cost, 0);
-                ui.costs.replaceChildren(
-                    graphElement('p', '', 'Tarifa de importación: ' + rateText),
-                    graphElement('p', '', 'Coste previsto del horizonte: ' + (visibleCost === null ? 'no disponible para todos los intervalos' : formatMoney(visibleCost, data.currency_symbols)))
-                );
-                const action = typeof source.plan_action === 'string' && source.plan_action ? source.plan_action : 'Sin acción etiquetada';
-                const explanation = typeof source.plan_reason === 'string' && source.plan_reason ? source.plan_reason : 'No hay explicación disponible.';
-                ui.reason.replaceChildren(graphElement('p', '', 'Acción: ' + action), graphElement('p', '', 'Motivo: ' + explanation));
-                ui.steps.replaceChildren();
-                if (Array.isArray(source.plan_steps) && source.plan_steps.length) {
-                    const list = graphElement('ul', 'pg-steps');
-                    source.plan_steps.forEach(step => {
-                        if (!step || typeof step !== 'object') return;
-                        const start = typeof step.start === 'string' ? Date.parse(step.start) : NaN;
-                        const end = typeof step.end === 'string' ? Date.parse(step.end) : NaN;
-                        if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return;
-                        const battery = isFiniteNumber(step.battery_kw) ? formatNumber(step.battery_kw, 2) + ' kW batería' : 'batería no disponible';
-                        const grid = isFiniteNumber(step.grid_kw) ? formatNumber(step.grid_kw, 2) + ' kW red' : 'red no disponible';
-                        list.append(graphElement('li', '', formatTime(start, true, step.start) + ' – ' + formatTime(end, true, step.end) + ' · ' + battery + ' · ' + grid));
-                    });
-                    ui.steps.append(list);
-                } else {
-                    ui.steps.append(graphElement('p', '', 'No hay subintervalos de flujo disponibles para esta fila.'));
-                }
-            }
-
-            function selectRow(index, announce) {
-                const shown = visibleWindow();
-                if (!shown.length) return;
-                selectedIndex = Math.max(0, Math.min(shown.length - 1, index));
-                selectedStartMs = shown[selectedIndex].startMs;
-                drawChart();
-                if (announce) ui.announcement.textContent = 'Intervalo seleccionado: ' + formatTime(shown[selectedIndex].startMs, true, shown[selectedIndex].source.time) + '.';
-            }
-
-            function openDetails() {
-                const row = chosenRow();
-                if (!row) return;
-                const trigger = document.activeElement || ui.detailsButton;
-                renderDetails(row);
-                if (!ui.dialog.open) ui.dialog.showModal();
-                ui.close.focus();
-                ui.dialog._returnFocusTo = trigger;
-            }
-
-            ui.detailsButton.addEventListener('click', openDetails);
-            ui.close.addEventListener('click', () => ui.dialog.close());
-            ui.dialog.addEventListener('close', () => {
-                const target = ui.dialog._returnFocusTo;
-                ui.dialog._returnFocusTo = null;
-                if (target && typeof target.focus === 'function') {
-                    // Let the browser finish its native dialog focus restoration
-                    // before returning to the chart/button from the refreshed UI.
-                    setTimeout(() => { if (target.isConnected) target.focus({preventScroll:true}); }, 0);
-                }
-            });
-            ui.dialog.addEventListener('click', event => { if (event.target === ui.dialog) ui.dialog.close(); });
-            ui.chart.addEventListener('keydown', event => {
-                if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
-                    event.preventDefault();
-                    selectRow(selectedIndex + (event.key === 'ArrowRight' ? 1 : -1), true);
-                } else if (event.key === 'Home' || event.key === 'End') {
-                    event.preventDefault();
-                    selectRow(event.key === 'Home' ? 0 : visibleWindow().length - 1, true);
-                } else if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault();
-                    openDetails();
-                }
-            });
-            ui.chart.addEventListener('click', event => {
-                let chartX;
-                const matrix = ui.chart.getScreenCTM();
-                if (matrix && typeof ui.chart.createSVGPoint === 'function') {
-                    const point = ui.chart.createSVGPoint();
-                    point.x = event.clientX;
-                    point.y = event.clientY;
-                    chartX = point.matrixTransform(matrix.inverse()).x;
-                } else {
-                    const bounds = ui.chart.getBoundingClientRect();
-                    chartX = (event.clientX - bounds.left) * chartWidth / Math.max(1, bounds.width);
-                }
-                const normalized = Math.max(0, Math.min(1, (chartX - plotLeft) / Math.max(1, plotWidth)));
-                const targetTime = originMs + normalized * (displayEndMs - originMs);
-                const shown = visibleWindow();
-                let nearest = 0, distance = Infinity;
-                shown.forEach((row, index) => {
-                    const midpoint = (row.startMs + row.endMs) / 2;
-                    if (Math.abs(midpoint - targetTime) < distance) { nearest = index; distance = Math.abs(midpoint - targetTime); }
-                });
-                selectRow(nearest, true);
-            });
-
-            drawChart();
-            if (preserveDialog && chosenRow()) {
-                renderDetails(chosenRow());
-                ui.dialog.showModal();
-                ui.dialog._returnFocusTo = (previousReturnFocusId && document.getElementById(previousReturnFocusId)) || ui.detailsButton;
-                if (focusWasInDialog) ui.close.focus();
-            } else if (focusWasInGraph) {
-                const target = previousRange
-                    ? ui.range.querySelector('[data-range="' + previousRange + '"]')
-                    : (previousFocusId ? ui.root.querySelector('#' + previousFocusId) : null);
-                (target && !target.disabled ? target : ui.chart).focus({preventScroll:true});
-            }
-        }
-
-        function parseReceiptTimestamp(value) {
-            if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})$/.test(value)) return null;
-            const milliseconds = Date.parse(value);
-            return Number.isFinite(milliseconds) ? milliseconds : null;
-        }
-
-        function validAppliedReceiptForDisplay(data, now = Date.now()) {
-            if (!data || data.plan_execution !== true) return true;
-            const generated = parseReceiptTimestamp(data.timestamp);
-            const observed = parseReceiptTimestamp(data.execution_observed_at);
-            const expires = parseReceiptTimestamp(data.execution_valid_until);
-            if (generated === null || observed === null || expires === null) return false;
-            const ttl = expires - observed;
-            return ttl > 0 && ttl <= 300000 && observed <= now && now < expires && generated <= observed && generated <= now && now - generated < 600000;
-        }
-
-        window.renderPredbatPlanGraph = renderPredbatPlanGraph;
-
-        const legacyRefreshPlan = refreshPlan;
-        refreshPlan = function() {
-            const data = currentViewData();
-            const combined = data && (data.plan_simulation === true || data.plan_execution === true);
-            const timestamp = document.getElementById('planTimestamp');
-            if (currentView !== 'plan' || !combined) {
-                if (timestamp) timestamp.style.display = '';
-                return legacyRefreshPlan();
-            }
-            const container = document.getElementById('planContainer');
-            if (!container) return legacyRefreshPlan();
-            checkStaleness(data);
-            const debugToggle = document.getElementById('debugToggle');
-            const showDebug = debugToggle ? debugToggle.checked : false;
-            document.querySelectorAll('#carChargingPreview .car-charging-preview-debug').forEach(element => { element.style.display = showDebug ? '' : 'none'; });
-            const age = Date.now() - Date.parse(data.timestamp);
-            const stale = !Number.isFinite(age) || age > 900000 || age < -60000;
-            const serverBlocked = data.execution_blocked === true || (typeof data.execution_blocked === 'string' && data.execution_blocked.length > 0);
-            const invalidAppliedReceipt = data.plan_execution === true && !validAppliedReceiptForDisplay(data);
-            const blocked = serverBlocked || invalidAppliedReceipt;
-            const blockedReason = serverBlocked ? data.execution_blocked : (invalidAppliedReceipt ? 'invalid or expired execution receipt' : false);
-            const validRows = normaliseRows(data);
-            const plotReady = !stale && !blocked && data.plan_unavailable !== true && validRows.rows.length > 0 && !validRows.overlap;
-            if (timestamp) timestamp.style.display = plotReady ? 'none' : '';
-            const safeData = stale || blocked || data.plan_unavailable === true
-                ? {...data, rows:[], plan_unavailable:!blocked, execution_blocked:blocked ? blockedReason : false}
-                : data;
-            renderPredbatPlanGraph(container, safeData);
-        };
-    })();
     </script>
     """
     return text

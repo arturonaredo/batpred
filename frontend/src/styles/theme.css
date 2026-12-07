@@ -149,6 +149,36 @@
   --color-flow-home: var(--user-dark-flow-home, var(--default-dark-flow-home));
 }
 
+/* Home Assistant frontend neutral surfaces and cyan accents, preserving energy meanings. */
+:root[data-preset='home-assistant'] {
+  --default-light-bg: #f3f3f3;
+  --default-dark-bg: #202020;
+  --default-light-text: #141414;
+  --default-dark-text: #f3f3f3;
+}
+:root[data-preset='home-assistant'][data-theme='light'] {
+  --color-surface: #ffffff;
+  --color-border: #d3d3d3;
+  --color-border-soft: #e5e5e5;
+  --color-text-muted: #5e5e5e;
+  --color-text-secondary: #5e5e5e;
+  --color-text-subtle: #666666;
+  --color-current: #006787;
+  --focus-ring: #006787;
+  --color-field-border: #757575;
+}
+:root[data-preset='home-assistant'][data-theme='dark'] {
+  --color-surface: #141414;
+  --color-border: #454545;
+  --color-border-soft: #383838;
+  --color-text-muted: #b1b1b1;
+  --color-text-secondary: #b1b1b1;
+  --color-text-subtle: #a0a0a0;
+  --color-current: #18bcf2;
+  --focus-ring: #18bcf2;
+  --color-field-border: #8b8b8b;
+}
+
 /* Built-in palettes retain semantic tokens so every dashboard surface follows them. */
 :root[data-preset='retro'] {
   --default-light-bg: #e9f1e9; --default-light-text: #193a2a;

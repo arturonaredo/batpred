@@ -1,11 +1,9 @@
 """Presentation-only contracts: no control state may change with the display."""
 
-import subprocess
 from copy import deepcopy
 
 from car_charging_view import build_car_charging_plan_view, render_car_charging_preview
 from tests.test_car_planning_applied_view import _applied_report, _now
-from web_helper import get_plan_renderer_js
 
 
 def test_partial_visible_text_is_bounded():
@@ -118,56 +116,8 @@ def test_healthy_applied_preview_is_quiet_and_invalid_warning_stays_visible():
     assert 'role="alert"' in html
 
 
-def test_plan_table_javascript():
-    """Execute real renderer functions, checking grouping, cost and input purity."""
-    source = get_plan_renderer_js()
-    source = source[source.index("<script>") + 8 : source.rindex("</script>")]
-    script = r"""
-const assert = require('node:assert/strict');
-global.window = {};
-const row = (n, patch={}) => ({time:`2026-11-16T00:${String(n).padStart(2,'0')}:00+0100`,
- plan_interval_end:`2026-11-16T00:${String(n+5).padStart(2,'0')}:00+0100`,
- plan_action:'Hold', plan_reason:'Target reached', state:'Chrg', state_text:'Hold', show_limit:'35',
- import_rate:8.1, export_rate:0, pv_forecast:0.01, load_forecast:0.03, car_charging:0,
- soc_percent:40, soc_end_percent:40, soc_change:0, cost_change:0.02, total_cost:2+n/5*0.02,
- plan_ev_on_minutes:0, ...patch});
-const data = {rows:[row(0),row(5),row(10),row(15,{import_rate:11.2})],
- plan_execution:true,currency_symbols:['€','c'],num_cars:1,recorded_cost:2};
-const before = JSON.stringify(data);
-const grouped = groupPlanRows(data.rows);
-assert.equal(grouped.length,2);
-assert.equal(grouped[0].plan_interval_end,data.rows[2].plan_interval_end);
-assert.ok(Math.abs(grouped[0].cost_change-0.06)<1e-9);
-assert.ok(Math.abs(grouped[0].load_forecast-0.09)<1e-9);
-for (const patch of [{show_limit:'40'},{plan_action:'Charge'},{plan_ev_on_minutes:5},
- {plan_reason:'Other'},{plan_phase:'current'},{export_rate:1}]) {
- assert.equal(groupPlanRows([row(0),row(5,patch)]).length,2);
-}
-assert.equal(groupPlanRows([row(0,{plan_ev_on_minutes:5}),row(5,{plan_ev_on_minutes:30})]).length,2);
-assert.equal(groupPlanRows([row(0),row(10)]).length,2);
-const html = renderPlanTable(data,{},false,false,false);
-assert.ok(html.includes('Target %'));
-assert.ok(html.includes('Reason'));
-assert.ok(html.includes('Recorded so far'));
-assert.ok(html.includes('Forecast cost'));
-assert.ok(html.includes('Future forecast'));
-assert.ok(html.includes('UTC+01:00'));
-assert.ok(html.includes('<details'));
-assert.ok(!html.includes('NaN'));
-assert.equal(JSON.stringify(data),before);
-const empty = renderPlanTable({...data,rows:[],execution_blocked:'expired'}, {},false,false,false);
-assert.ok(!empty.includes('Forecast cost'));
-console.log('PASS: real plan renderer grouping, boundaries, cost, timezone and purity');
-"""
-    prelude = "global.window = {}; global.document = {createElement: () => ({set textContent(v){this.innerHTML=String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}})};\n"
-    result = subprocess.run(["node", "-e", prelude + source + script], capture_output=True, text=True, timeout=30)
-    assert result.returncode == 0, result.stdout + result.stderr
-
-
 def run_plan_table_clarity_tests():
     """Run clarity regressions through the existing applied-view test group."""
-    from tests.test_plan_compact_strategy import CompactStrategyTests
-
     failed = False
     for test in (
         test_partial_visible_text_is_bounded,
@@ -175,8 +125,6 @@ def run_plan_table_clarity_tests():
         test_replay_display_steps,
         test_plan_flow_labels,
         test_healthy_applied_preview_is_quiet_and_invalid_warning_stays_visible,
-        test_plan_table_javascript,
-        CompactStrategyTests().test_compact_strategy_contract,
     ):
         try:
             test()

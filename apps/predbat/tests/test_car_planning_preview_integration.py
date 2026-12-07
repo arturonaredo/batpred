@@ -64,7 +64,7 @@ def test_preview_failure_is_not_control_failure(base):
 
 
 def test_web_preview_entry_points(base):
-    """The web view changes, not the native HA plan; unavailable candidates clear the table."""
+    """The native routes ignore private candidate previews without mutating state."""
     now = datetime.now(timezone.utc)
     native = {"timestamp": now.isoformat(), "rows": [{"soc_percent": 20, "state": "HoldChrg"}]}
     diagnostic = {"state": "exceeded", "attributes": {"limit_w": 6000, "peak_w": 7715.771, "minutes_over": 170, "enforced": False}}
@@ -90,29 +90,17 @@ def test_web_preview_entry_points(base):
     before = deepcopy((native, diagnostic, candidate))
     response = asyncio.run(page.html_api_plan_data(request))
     data = json.loads(response.text)
-    assert data["plan"]["plan_simulation"] is True and data["plan"]["rows"] == []
-    assert "car_charging_view" in data and "170" in data["car_charging_view"]
-    assert "conditional" in data["car_charging_view"].lower()
-    html = asyncio.run(page.html_plan(request)).text
-    assert 'id="carChargingPreview"' in html and 'id="planContainer"' in html
-    assert "7715.771" in html
-    assert "window.planData" in html and json.dumps(native) not in html
-    assert '<table class="car-charging-preview-table"' not in html
+    expected_plan = dict(native, car_charging_from_battery=True, car_energy_reported_load=False)
+    assert data["plan"] == expected_plan and "car_charging_view" not in data
+    html = asyncio.run(page.html_plan_legacy(request)).text
+    assert 'id="carChargingPreview"' not in html and 'id="planContainer"' in html
+    assert "window.planData" in html and "HoldChrg" in html
     assert (native, diagnostic, candidate) == before
-    # Active reports refresh even with matching timestamps, so expiry clears the table.
+    # Private report presence no longer disables normal conditional polling.
     request.rel_url.query = {"newest_timestamp": (now + timedelta(days=1)).isoformat(), "overrides_hash": data["overrides_hash"]}
     cached = json.loads(asyncio.run(page.html_api_plan_data(request)).text)
-    assert cached["unchanged"] is False
-    holder.car_charging_report = None
-    expected_plan = dict(native, car_charging_from_battery=True, car_energy_reported_load=False)
-    response = json.loads(asyncio.run(page.html_api_plan_data(SimpleNamespace(rel_url=SimpleNamespace(query={})))).text)
-    assert response["plan"] == expected_plan
-    cached = json.loads(asyncio.run(page.html_api_plan_data(request)).text)
     assert cached["unchanged"] is True
-    request.rel_url.query["plan_simulation"] = "1"
-    transitioned = json.loads(asyncio.run(page.html_api_plan_data(request)).text)
-    assert transitioned["unchanged"] is False and transitioned["plan"] == expected_plan
-    assert any(row[0] == "predbat.best_import_limit" and row[2] for row in reads)
+    assert not any(row[0] == "predbat.best_import_limit" for row in reads)
 
 
 def test_domestic_readiness_preview_uses_paired_replay_and_no_ev_surface(base):

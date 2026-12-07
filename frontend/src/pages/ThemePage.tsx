@@ -22,6 +22,7 @@ type Props = {
 const PRESETS = [
   ['predbat', 'Predbat', 'The familiar Predbat colours'],
   ['retro', 'Retro', 'A classic green-screen look'],
+  ['home-assistant', 'Home Assistant', 'Neutral surfaces and cyan accents to match Home Assistant'],
   ['custom', 'Custom', 'Make the colours your own']
 ] as const
 const ENERGY_COLOURS = [['flow-home', 'Home'], ['flow-solar', 'Solar'], ['flow-grid', 'Import'], ['export', 'Export'], ['charge', 'Charging']] as const

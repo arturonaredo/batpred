@@ -8,7 +8,7 @@ export type ColourKey = typeof COLOURS[number][0]
 export type ThemeSettings = {
   version: 1
   revision: number
-  preset: 'predbat' | 'retro' | 'custom'
+  preset: 'predbat' | 'retro' | 'home-assistant' | 'custom'
   colours: Record<'light' | 'dark', Partial<Record<ColourKey, string>>>
   socBoundaries: { low: number; medium: number }
 }

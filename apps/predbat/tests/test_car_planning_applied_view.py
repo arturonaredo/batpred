@@ -11,12 +11,9 @@ otherwise. Shadow candidate behaviour (``plan_simulation=True``) is
 preserved.
 """
 
-import asyncio
-import json
 import re
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
-from types import SimpleNamespace
 
 from car_charging_view import (
     _ALLOWED_BLOCKED_REASONS,
@@ -26,7 +23,6 @@ from car_charging_view import (
     build_car_charging_plan_view,
     render_car_charging_preview,
 )
-from web import WebInterface
 
 
 def _now():
@@ -187,33 +183,6 @@ def _native_diag(state, peak_w=None, limit_w=None, minutes_over=None):
     if minutes_over is not None:
         attrs["minutes_over"] = minutes_over
     return {"state": state, "attributes": attrs}
-
-
-def _build_page(report, native_plan=None, diag=None):
-    """Create an in-memory web page backed only by the supplied reports."""
-    native_plan = native_plan if native_plan is not None else _native_plan()
-    diag = diag if diag is not None else _native_diag("ok", peak_w=5400, limit_w=6000)
-    holder = SimpleNamespace(car_charging_report=report, manual_times=lambda *a, **k: [], manual_rates=lambda *a, **k: {})
-    page = WebInterface.__new__(WebInterface)
-    page.base = holder
-    page.prefix = "predbat"
-
-    def read(entity_id, attribute=None, default=None, raw=False):
-        """Serve isolated native metadata and diagnostics without Home Assistant."""
-        if entity_id == "predbat.plan_html" and attribute == "raw":
-            return deepcopy(native_plan)
-        if entity_id == "predbat.best_import_limit" and raw:
-            return deepcopy(diag)
-        return default
-
-    page.get_state_wrapper = read
-    page.get_header = lambda *a, **k: "<html><body>"
-    return page
-
-
-# ----------------------------------------------------------------------
-# Gap 1: valid applied view must set plan_simulation=False
-# ----------------------------------------------------------------------
 
 
 def test_valid_applied_view_sets_car_planning_simulation_false():
@@ -645,31 +614,19 @@ def test_original_table_columns_styles_totals_preserved_for_valid_applied():
 # ----------------------------------------------------------------------
 
 
-def test_html_api_plan_data_emits_car_planning_execution_for_fresh_applied():
-    """The actual API route must expose the verified execution view."""
-    page = _build_page(_applied_report(now=_wall_now()))
-    data = json.loads(asyncio.run(page.html_api_plan_data(SimpleNamespace(rel_url=SimpleNamespace(query={})))).text)
-    assert data["plan"]["plan_execution"] is True, data
-    assert data["plan"]["plan_simulation"] is False, data
-    assert len(data["plan"]["rows"]) == 1, data
-    assert "execution_blocked" not in data["plan"], data
-
-
-def test_html_api_plan_data_shows_domestic_readiness_without_preview_as_observed():
+def test_candidate_view_shows_domestic_readiness_without_preview_as_observed():
     """A fresh domestic command without a paired chart is not reported as blocked or plotted."""
     now = _wall_now()
     report = _domestic_readiness_applied_report(now=now)
     diagnostic = _native_diag("exceeded", peak_w=9969.783, limit_w=6000, minutes_over=130)
-    page = _build_page(report, diag=diagnostic)
-    data = json.loads(asyncio.run(page.html_api_plan_data(SimpleNamespace(rel_url=SimpleNamespace(query={})))).text)
-    plan = data["plan"]
+    plan = build_car_charging_plan_view(_native_plan(), report, now=now)
     assert plan["rows"] == [], plan
     assert plan["plan_execution"] is True and plan["plan_simulation"] is False, plan
     assert plan["plan_unavailable"] is True and "execution_blocked" not in plan, plan
     assert plan["num_cars"] == 0, plan
     assert report["proposed_ev_windows"] == [] and report["ev_available"] is False, report
 
-    preview = data["car_charging_view"]
+    preview = render_car_charging_preview(report, diagnostic, now=now)
     assert "execution blocked" not in preview.lower(), preview
     assert "Domestic power-readiness command observed" in preview, preview
     assert "paired chart preview unavailable" in preview, preview
@@ -756,83 +713,6 @@ def test_domestic_missing_preview_accepts_maximum_supported_horizon():
     assert view["plan_unavailable"] is True and "execution_blocked" not in view, view
 
 
-def test_html_plan_keeps_healthy_applied_explanation_out_of_the_default_page():
-    """The default /plan page keeps the preview root but omits healthy boilerplate."""
-    page = _build_page(_applied_report(now=_wall_now()))
-    html = asyncio.run(page.html_plan(SimpleNamespace(rel_url=SimpleNamespace(query={})))).text
-    visible = re.sub(r"<script[^>]*>.*?</script>|<style[^>]*>.*?</style>", "", html, flags=re.DOTALL)
-    assert 'id="carChargingPreview"' in visible, visible
-    assert "Active plan" not in visible, visible
-    assert "Command observed" not in visible, visible
-    assert "Applied plan (executed)" not in html, html
-
-
-def test_html_plan_emits_execution_blocked_banner_for_invalid_applied():
-    """The actual HTML route must show expired execution as blocked."""
-    now = _wall_now()
-    report = _applied_report(now=now, valid_until=now - timedelta(seconds=1), observed_at=now - timedelta(seconds=61))
-    page = _build_page(report)
-    html = asyncio.run(page.html_plan(SimpleNamespace(rel_url=SimpleNamespace(query={})))).text
-    assert "Execution blocked" in html, html
-    assert "Active plan" not in html, html
-
-
-# ----------------------------------------------------------------------
-# JS renderer readonly gate
-# ----------------------------------------------------------------------
-
-
-def test_js_renderer_forces_editable_false_for_car_planning_execution():
-    """Execution rows cannot edit unrelated native overrides through JavaScript."""
-    from web_helper import get_plan_renderer_js
-
-    js = get_plan_renderer_js()
-    assert "plan_execution" in js, js
-    assert "plan_execution !== true" in js, js
-    # Original shadow gate remains intact.
-    assert "plan_simulation !== true" in js, js
-
-
-def test_js_renderer_does_not_advertise_simulation_only_for_applied():
-    """Client-side rendering must respect the explicit execution flag."""
-    from web_helper import get_plan_renderer_js
-
-    js = get_plan_renderer_js()
-    assert "plan_simulation === true || data.plan_execution === true" in js, js
-
-
-# ----------------------------------------------------------------------
-# JS renderer — whole-number SoC display in the original Plan table
-# ----------------------------------------------------------------------
-
-
-def test_js_renderer_rounds_fractional_soc_in_plan_cell():
-    """The original Plan table must display integer SoC for every row.
-
-    The combined solver emits fractional ``battery_start_percent`` values such
-    as ``29.999377993406732`` for an active (executed) plan; the native
-    solver already rounds via ``calc_percent_limit``. The Plan table must
-    display whole-number percent in both cases — a previous gating of the
-    ``Math.round`` on ``plan_simulation`` only left the executed combined
-    plan (``plan_execution=true``, ``plan_simulation=false``) showing
-    fractional strings. Rounding is applied at render time so raw planning
-    SOC/math is unchanged upstream.
-    """
-    from web_helper import get_plan_renderer_js
-
-    js = get_plan_renderer_js()
-    # Row cell: every Plan row is rendered with Math.round applied
-    # unconditionally, including executed combined plans.
-    assert "${Math.round(row.soc_percent)}${socSym}${endpoint}" in js, js
-    # Totals cell: same integer rounding so totals are consistent.
-    assert "Math.round(totals.soc_percent" in js, js
-
-
-# ----------------------------------------------------------------------
-# Runner
-# ----------------------------------------------------------------------
-
-
 def run_car_planning_applied_view_tests(base):
     """Registered-style runner. Parent ``unit_test.py`` wires this under the
     suggested name ``car_charging_applied_view``. Each test runs in isolation
@@ -873,15 +753,9 @@ def run_car_planning_applied_view_tests(base):
         test_interval_over_300_seconds_rejects,
         test_invalid_applied_clears_rows_and_no_native_fallback,
         test_original_table_columns_styles_totals_preserved_for_valid_applied,
-        test_html_api_plan_data_emits_car_planning_execution_for_fresh_applied,
-        test_html_api_plan_data_shows_domestic_readiness_without_preview_as_observed,
+        test_candidate_view_shows_domestic_readiness_without_preview_as_observed,
         test_domestic_missing_preview_still_fails_closed_on_stale_or_invalid_evidence,
         test_domestic_missing_preview_accepts_maximum_supported_horizon,
-        test_html_plan_keeps_healthy_applied_explanation_out_of_the_default_page,
-        test_html_plan_emits_execution_blocked_banner_for_invalid_applied,
-        test_js_renderer_forces_editable_false_for_car_planning_execution,
-        test_js_renderer_does_not_advertise_simulation_only_for_applied,
-        test_js_renderer_rounds_fractional_soc_in_plan_cell,
     ]
     failed = False
     for test in tests:

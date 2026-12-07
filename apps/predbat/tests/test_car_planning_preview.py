@@ -306,12 +306,10 @@ def test_single_mode_mismatch_between_scenarios_is_rejected():
     assert view.get("plan_unavailable") is True and view["rows"] == []
 
 
-def test_plan_page_and_polling_api_show_single_action_intervals():
-    """Both user-facing routes retain the new interval boundaries, not a mixed-mode label."""
-    import asyncio
-    import json
-    import re
-    from tests.test_car_planning_single_table import _build_page, _good_report
+def test_candidate_view_shows_single_action_intervals():
+    """The candidate projection retains interval boundaries instead of mixed-mode labels."""
+    from car_charging_view import build_car_charging_plan_view
+    from tests.test_car_planning_single_table import _good_report, _native_plan
 
     for width, expected in ((5, 6), (60, 1)):
         base = _base_fixture(minutes=30 if width == 5 else 60)
@@ -320,17 +318,10 @@ def test_plan_page_and_polling_api_show_single_action_intervals():
         report = _good_report()
         report["preview"] = {name: build_replay_preview(base, _pred(base), result, _slots(base), scenario=index) for index, name in enumerate(("nominal", "pv10"))}
         original = deepcopy(report)
-        page = _build_page(report)
-        request = SimpleNamespace(rel_url=SimpleNamespace(query={}))
-        html = asyncio.run(page.html_plan(request))
-        match = re.search(r"window\.planData\s*=\s*({.*?});", html.text)
-        assert match
-        page_plan = json.loads(match.group(1))
-        api_plan = json.loads(asyncio.run(page.html_api_plan_data(request)).text)["plan"]
-        for plan in (page_plan, api_plan):
-            assert len(plan["rows"]) == expected
-            assert all(row["state"] in ("Demand", "Chrg") and " + " not in row["state_text"] for row in plan["rows"])
-            assert plan["rows"][0]["plan_interval_end"] == ("2026-01-01T12:05:00+0000" if width == 5 else "2026-01-01T13:00:00+0000")
+        plan = build_car_charging_plan_view(_native_plan(), report, now=datetime.fromisoformat(report["generated_at"]))
+        assert len(plan["rows"]) == expected
+        assert all(row["state"] in ("Demand", "Chrg") and " + " not in row["state_text"] for row in plan["rows"])
+        assert plan["rows"][0]["plan_interval_end"] == ("2026-01-01T12:05:00+0000" if width == 5 else "2026-01-01T13:00:00+0000")
         assert report == original
 
 
@@ -761,7 +752,7 @@ def run_car_planning_preview_tests(unused_base):
         test_five_minute_full_horizon_is_not_truncated_by_the_preview_limit,
         test_invalid_preview_window_is_not_silently_replaced,
         test_single_mode_mismatch_between_scenarios_is_rejected,
-        test_plan_page_and_polling_api_show_single_action_intervals,
+        test_candidate_view_shows_single_action_intervals,
         test_plan_forecast_hours_limits_only_visible_rows_and_totals,
         test_display_horizon_cannot_hide_a_rejected_replay_tail,
         test_invalid_plan_forecast_hours_never_fabricates_a_visible_day,

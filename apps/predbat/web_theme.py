@@ -13,7 +13,7 @@ def valid_theme(data):
     """Validate a complete theme document without accepting arbitrary CSS."""
     if not isinstance(data, dict) or set(data) not in ({"version", "revision", "colours", "socBoundaries"}, {"version", "revision", "preset", "colours", "socBoundaries"}):
         return False
-    if "preset" in data and data["preset"] not in ("predbat", "retro", "custom"):
+    if "preset" in data and data["preset"] not in ("predbat", "retro", "home-assistant", "custom"):
         return False
     if type(data["version"]) is not int or data["version"] != 1 or type(data["revision"]) is not int or data["revision"] < 0:
         return False
