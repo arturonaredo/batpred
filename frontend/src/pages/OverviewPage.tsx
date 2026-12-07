@@ -488,6 +488,7 @@ export default function OverviewPage({ plan, powerFlow, updatedAt, socBoundaries
 
           <OverviewCard className="overview-card-home" connector="home" icon={faHouse} title="Home" main={formatPower(powerFlow.house_power)} mainTone={getOverviewPowerTone(powerFlow.house_power, 'is-home')}>
             <Detail label="Used today" value={formatEnergy(powerFlow.totals.load_today)} />
+            <Detail label="Forecast today" value={formatEnergy(powerFlow.load_forecast_today ?? null)} />
             <Detail label="Planned action" value={actions.current.label} tone={actionTone(actions.current.label)} subvalue={currentActionDetail} />
             <Detail label="Next Action" value={actions.next.label} tone={actionTone(actions.next.label)} subvalue={nextActionDetail} />
           </OverviewCard>

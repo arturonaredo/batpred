@@ -3193,6 +3193,7 @@ chart.render();
                 }
 
             pv_forecast_today = _optional_float(self.get_arg("pv_forecast_today", default=None, required_unit="kWh"))
+            load_forecast_today = _optional_float(self.get_state_wrapper(entity_id=self.prefix + ".load_energy_predicted", attribute="today", default=None))
 
             car_status_values = self.get_arg("car_charging_status", default=[])
             if not car_status_values:
@@ -3271,6 +3272,7 @@ chart.render();
                     "sun_state": sun_state,
                     "currency_symbols": self.currency_symbols,
                     "pv_forecast_today": pv_forecast_today,
+                    "load_forecast_today": load_forecast_today,
                     "totals": {
                         "load_today": _optional_float(getattr(self.base, "load_minutes_now", None)),
                         "pv_today": _optional_float(getattr(self.base, "pv_today_now", None)),

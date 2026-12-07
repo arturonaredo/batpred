@@ -340,6 +340,7 @@ def run_overview_api_tests(my_predbat, web_interface):
     print("**** Running Overview API tests ****")
     original_args = my_predbat.args.copy()
     original_predheat = my_predbat.predheat
+    load_forecast_entity = my_predbat.prefix + ".load_energy_predicted"
     original_values = {name: getattr(my_predbat, name) for name in ("load_minutes_now", "pv_today_now", "import_today_now", "export_today_now", "cost_today_sofar", "power_flow_updated_at")}
     added_entities = [
         "weather.forecast_home",
@@ -347,6 +348,7 @@ def run_overview_api_tests(my_predbat, web_interface):
         "weather.predheat_test",
         "sensor.predbat_pv_today",
         "sensor.configured_pv_forecast_today",
+        load_forecast_entity,
         "sensor.car_status",
         "sensor.car_soc",
         "sensor.car_energy",
@@ -379,6 +381,7 @@ def run_overview_api_tests(my_predbat, web_interface):
                 "weather.overview_test": {"state": "sunny", "temperature": 17.5, "temperature_unit": "C"},
                 "sensor.predbat_pv_today": {"state": 12.12, "unit_of_measurement": "kWh"},
                 "sensor.configured_pv_forecast_today": {"state": 7.95, "unit_of_measurement": "kWh"},
+                load_forecast_entity: {"state": 40, "today": 12.35, "today_remaining": 8.07},
                 "sensor.car_status": {"state": "EV Connected"},
                 "sensor.car_soc": {"state": 68, "unit_of_measurement": "%"},
                 "sensor.car_energy": {"state": 4.2, "unit_of_measurement": "kWh"},
@@ -412,6 +415,15 @@ def run_overview_api_tests(my_predbat, web_interface):
         if data.get("pv_forecast_today") != 7.95:
             print("  ERROR: today's configured PV forecast was not returned")
             failed += 1
+        if data.get("load_forecast_today") != 12.35:
+            print("  ERROR: Overview should return the full-day household forecast, not the remaining load or sensor state")
+            failed += 1
+        for value, expected in ((0, 0), ("unavailable", None), (float("inf"), None)):
+            my_predbat.ha_interface.dummy_items[load_forecast_entity]["today"] = value
+            forecast_data = json.loads(asyncio.run(web_interface.html_api_power_flow(None)).text)
+            if "load_forecast_today" not in forecast_data or forecast_data["load_forecast_today"] != expected:
+                print(f"  ERROR: household forecast {value!r} should be represented as {expected!r}")
+                failed += 1
         if data.get("car", {}).get("status") != "EV Connected" or data.get("car", {}).get("soc") != 68 or data.get("car", {}).get("energy_today") != 4.2:
             print("  ERROR: EV status, state of charge or today's energy was not returned")
             failed += 1

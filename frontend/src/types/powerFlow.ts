@@ -15,6 +15,7 @@ export type PowerFlowData = {
   sun_state: string | null
   currency_symbols?: string | string[]
   pv_forecast_today: number | null
+  load_forecast_today?: number | null
 
   totals: {
     load_today: number | null
