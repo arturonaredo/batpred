@@ -21,6 +21,7 @@ class HeatCounterTailTests(unittest.TestCase):
         anchor, current = row(0, "4642.75"), row(11.45, "4642.76")
         for rows, expected in [
             ([anchor, current], True),
+            ([anchor, row(2628.269762, "4642.76")], True),
             ([anchor], False),
             ([current], False),
             ([anchor, row(5, "unavailable"), current], False),
@@ -30,5 +31,6 @@ class HeatCounterTailTests(unittest.TestCase):
             ([anchor, dict(current, entity_id="sensor.other")], False),
         ]:
             with self.subTest(rows=rows):
-                result = reconcile_heat_counter(lambda *args: [rows], sensor, start, 4642.75, current)
-                self.assertEqual(result, [current] if expected else [])
+                live = rows[-1] if expected else current
+                result = reconcile_heat_counter(lambda *args: [rows], sensor, start, 4642.75, live)
+                self.assertEqual(result, [live] if expected else [])

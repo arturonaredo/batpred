@@ -134,7 +134,7 @@ def reconcile_heat_counter(get_window, entity, anchor, anchor_value, raw):
     """Return only directly corroborated counter observations after the cached anchor."""
     try:
         end = str2time(raw["last_updated"])
-        if not callable(get_window) or not timedelta(0) < end - anchor <= timedelta(minutes=5):
+        if not callable(get_window) or not timedelta(0) < end - anchor <= timedelta(hours=1):
             return []
         # HA formats the request bounds in whole seconds; keep full row precision.
         history = get_window(entity, anchor - timedelta(seconds=1), end + timedelta(seconds=1))
