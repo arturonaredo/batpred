@@ -1,0 +1,21 @@
+apps/predbat/tests/test_heat_counter_tail.py
+  s_0d0ea69fa41f1a::t_34db5ceaf9b59c 24,34-36
+apps/predbat/fetch.py
+  s_0d0ea69fa41f1a::t_c1f245d361cead 137
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0e92773c38cc473499fb78c211b7150d25b5356e",
+  "prompts": {},
+  "sessions": {
+    "s_0d0ea69fa41f1a": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e8b1105aeffepAr0EBBG3Z7PeX",
+        "model": "gpt-6.2-astra-ultrafast"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
