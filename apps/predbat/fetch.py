@@ -130,6 +130,41 @@ class LoadSourceMissing(ValueError):
     """
 
 
+def reconcile_heat_counter(get_window, entity, anchor, anchor_value, raw):
+    """Return only directly corroborated counter observations after the cached anchor."""
+    try:
+        end = str2time(raw["last_updated"])
+        if not callable(get_window) or not timedelta(0) < end - anchor <= timedelta(minutes=5):
+            return []
+        # HA formats the request bounds in whole seconds; keep full row precision.
+        history = get_window(entity, anchor - timedelta(seconds=1), end + timedelta(seconds=1))
+        if not isinstance(history, list) or len(history) != 1 or not isinstance(history[0], list):
+            return []
+        previous_time = previous_value = None
+        tail = []
+        for row in history[0]:
+            stamp = str2time(row["last_updated"])
+            if stamp < anchor:
+                continue
+            if row["entity_id"] != entity or row["attributes"]["unit_of_measurement"] != "kWh":
+                return []
+            value = float(row["state"])
+            if not isfinite(value) or value < 0:
+                return []
+            if previous_time is None:
+                if stamp != anchor or value != anchor_value:
+                    return []
+            else:
+                if not previous_time < stamp <= end or value < previous_value:
+                    return []
+                tail.append(row)
+            previous_time, previous_value = stamp, value
+        return tail if previous_time == end and previous_value == float(raw["state"]) else []
+    except Exception:
+        # Recorder is optional: never replace household history on an unverified tail.
+        return []
+
+
 class Fetch:
     """Data fetching mixin for loading energy rates, consumption, and forecasts.
 
@@ -5283,7 +5318,14 @@ class Fetch:
             if parsed[-1][2] is None:
                 raise ValueError("history counter ends with an unavailable state")
             if abs(valid_rows[-1][2] - current_value) > 0.0001:
-                raise ValueError("history counter does not agree with its current state")
+                tail = reconcile_heat_counter(getattr(getattr(self, "ha_interface", None), "get_history_window", None), entity_id, parsed[-1][0], parsed[-1][2], raw)
+                if not tail:
+                    raise ValueError("history counter does not agree with its current state")
+                for row in tail:
+                    item = (parse_timestamp(row["last_updated"]), row, float(row["state"]))
+                    parsed.append(item)
+                    valid_rows.append(item)
+                self.log("Reconciled heating counter with {} direct Recorder observation(s)".format(len(tail)))
             ordered_rows = [item[1] for item in valid_rows]
             series, _ = minute_data(
                 ordered_rows,
