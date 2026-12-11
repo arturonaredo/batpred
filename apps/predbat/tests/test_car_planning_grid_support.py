@@ -191,6 +191,30 @@ def test_cost_priority_shortlist_keeps_cheaper_starts_and_other_priorities():
     assert _priority_block_starts(_priority_test_base(solar_kwh=1.0), {"ev_charging_priority": "solar", "initially_on": False}, 0, 60, 5) == [(start, "solar_surplus_only") for start in range(0, 60, 5)]
 
 
+def test_active_ev_session_keeps_safe_current_step_across_replan(base):
+    """A conservative load spike must not erase a safe active prefix."""
+    _support_fixture(base)
+    car_settings(base)["ev_charging_priority"] = "asap"
+    # The first five-minute EV interval is safe. The following PV10 load peak
+    # makes one uninterrupted block unsafe, but is safe with the EV paused.
+    base.load_minutes_step10[5] = 8.5 * 5 / 60
+    with patch("car_charging_plan._observation_clock", return_value=base.now_utc):
+        options = _options(base)
+    options.update(initially_on=True, initial_off_minutes=0)
+
+    chosen, attempts = _continuous_grid_support_shadow(base, options)
+
+    assert chosen is not None, attempts
+    result, _, windows, checks = chosen
+    assert result.actions[0].ev_action == "on"
+    assert result.actions[1].ev_action == "off", result.actions[:3]
+    assert windows[0][0]["start"] == base.minutes_now and windows[0][0]["end"] == base.minutes_now + 5, (windows, attempts)
+    assert all(check["passed"] for check in checks.values()), checks
+    assert all(check["final_ev_kwh"] >= base.car_charging_limit[0] - 0.002 for check in checks.values()), checks
+    assert all(check["peak_import_w"] <= options["import_limit_w"] for check in checks.values()), checks
+    assert all(check["minimum_battery_kwh"] >= base.reserve - 0.002 for check in checks.values()), checks
+
+
 def test_cost_priority_tie_search_samples_late_candidate():
     """Equal EV-cost starts are spread so a later coupled-cost winner stays in the bounded search."""
     base = SimpleNamespace(
@@ -2192,6 +2216,7 @@ def run_car_planning_grid_support_tests(base):
     test_joint_cost_search_retains_equal_native_battery_plan_for_ev_delivery(base)
     test_cost_priority_shortlist_retains_baseline_and_samples_ties()
     test_cost_priority_shortlist_keeps_cheaper_starts_and_other_priorities()
+    test_active_ev_session_keeps_safe_current_step_across_replan(base)
     test_cost_priority_tie_search_samples_late_candidate()
     test_cost_priority_compares_safe_initial_demand_with_ordinary_candidate()
     test_apply_cost_refines_representative_starts_even_after_a_feasible_result()

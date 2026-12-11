@@ -631,8 +631,10 @@ def build_candidate(base, options):
     if support_w and (options.get("mode") not in ("shadow", "apply") or options["control_model"] != "deye_solarman"):
         raise ValueError("Grid charge support requires the shared control model")
     initial_run = options.get("ev_initial_run_minutes", 0)
-    if initial_run and (not support_w or options.get("ev_charging_priority") != "now" or options.get("house_only")):
-        raise ValueError("An immediate EV prefix requires NOW shared grid support")
+    initial_priority = options.get("ev_charging_priority")
+    initial_run_allowed = initial_priority == "now" or (initial_priority == "asap" and options.get("initially_on"))
+    if initial_run and (not support_w or not initial_run_allowed or options.get("house_only")):
+        raise ValueError("An immediate EV prefix requires NOW priority or an active ASAP session with shared grid support")
     block = options.get("ev_continuous_block")
     if block is not None:
         from dataclasses import replace
@@ -1051,14 +1053,15 @@ def _priority_block_starts(base, options, first, last, duration):
 
 
 def _now_initial_run_shadow(base, options, duration):
-    """Prefer a bounded long NOW prefix while retaining full-target delivery and every guard.
+    """Prefer a bounded long NOW or active-ASAP prefix while retaining the full target and every guard.
 
-    A full-target single block may fail although a long initial run followed by
-    a safe pause/restart is valid. Sample at most 24 descending whole-step
-    prefixes; this is not a maximum-reachability or global optimality claim.
-    Both native forecasts must validate the complete, unchanged EV target.
+    A full-target single block may fail although an immediate initial run followed
+    by a safe pause/restart is valid. ASAP uses this only when the relay is already
+    on; it cannot start a new session early. Sample at most 24 descending
+    whole-step prefixes; this is not a maximum-reachability or global optimality
+    claim. Both native forecasts must validate the complete, unchanged EV target.
     """
-    prefixes = list(range(duration - PREDICT_STEP, PREDICT_STEP, -PREDICT_STEP))
+    prefixes = list(range(duration - PREDICT_STEP, 0, -PREDICT_STEP))
     if len(prefixes) > 24:
         prefixes = [prefixes[round(index * (len(prefixes) - 1) / 23)] for index in range(24)]
     attempts = []
@@ -1186,7 +1189,7 @@ def _continuous_grid_support_shadow(base, options):
         attempts.append({"beam_width": configured_beam, "solver_status": result.status, "solver_objective": result.total_cost, "native_passed": passed, "priority_reason": "coupled_cost_flexible_schedule"})
     if selected is not None:
         attempts[selected]["selected"] = True
-    if best is None and priority == "now" and first == 0 and ranked:
+    if best is None and first == 0 and ranked and (priority == "now" or (priority == "asap" and options["initially_on"])):
         best, prefix_attempts = _now_initial_run_shadow(base, options, duration)
         attempts.extend(prefix_attempts)
     return best, attempts
