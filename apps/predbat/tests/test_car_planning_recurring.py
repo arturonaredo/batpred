@@ -589,6 +589,322 @@ def test_recurring_meter_stall_ignores_attribute_freshness(base):
     assert value["reason"] == "recurring_meter_stopped", value
 
 
+def stopped_recurring_meter_inputs(base):
+    """Create the reported UTC stall with real resolver state and fixture-only meter value."""
+    start = datetime(2026, 12, 11, 0, 44, 59, tzinfo=timezone.utc)
+    _, store = recurring_inputs(base)
+    base.now_utc = start
+    base.car_charging_plan_time = ["09:00:00"]
+    settings = car_settings(base)
+    recurring_config = deepcopy(settings["recurring_session"])
+    recurring_config["policy_authorised_at"] = (start - timedelta(minutes=30)).isoformat()
+    settings["recurring_session"] = recurring_config
+    initial = start - timedelta(hours=1)
+    _set_entity(base, settings["home_entity"], "home", last_changed=initial, last_updated=initial)
+    _set_entity(base, settings["connection_entity"], "connected", last_changed=initial, last_updated=initial, attributes={"retrievalstatus": "VALID"})
+    _set_entity(base, settings["permission_entity"], "on", last_changed=initial, last_updated=initial)
+    _set_entity(base, settings["relay_entity"], "off", last_changed=initial, last_updated=initial)
+    _set_entity(base, settings["soc_entity"], "0", last_changed=initial, last_updated=initial, attributes={"retrievalstatus": "VALID"})
+    _set_entity(base, "sensor.test_ev_energy", "100", last_changed=initial, last_updated=initial, attributes={"unit_of_measurement": "kWh"})
+    _set_entity(base, "sensor.test_ev_power", "0", last_changed=initial, last_updated=initial, attributes={"unit_of_measurement": "kW"})
+    first = resolve_recurring_session(base, now=start)
+    assert first["status"] == "ready", first
+    _set_entity(base, settings["relay_entity"], "on", last_changed=start, last_updated=start)
+    stalled_at = datetime(2026, 12, 11, 0, 55, tzinfo=timezone.utc)
+    stopped = resolve_recurring_session(base, now=stalled_at)
+    assert stopped["reason"] == "recurring_meter_stopped", stopped
+    key = ("car_charging", "recurring_session")
+    return start, initial, settings, store, first, deepcopy(store.records[key]["session"])
+
+
+def meter_stop_recorder_history(entity, initial, disconnected_at, reconnected_at, interruption="disconnected"):
+    """Build ordered Recorder rows, keeping the case's supplied transition times."""
+    return [{"entity_id": entity, "state": state, "last_changed": stamp.isoformat(), "last_updated": stamp.isoformat()} for state, stamp in (("connected", initial), (interruption, disconnected_at), ("connected", reconnected_at))]
+
+
+def set_meter_stop_recorder_reconnect(base, settings, initial, disconnected_at, reconnected_at, interruption="disconnected"):
+    """Expose a cold HA cache while Recorder supplies the full ordered connection history."""
+    entity = settings["connection_entity"]
+    _set_entity(
+        base,
+        entity,
+        "connected",
+        last_changed=reconnected_at,
+        last_updated=reconnected_at,
+        attributes={"retrievalstatus": "VALID", "value_history": [{"state": "connected", "at": reconnected_at.isoformat()}], "value_last_changed": reconnected_at.isoformat()},
+    )
+    return entity, meter_stop_recorder_history(entity, initial, disconnected_at, reconnected_at, interruption)
+
+
+def set_meter_stop_recovery_observations(base, settings, initial, disconnected_at, reconnected_at, meter_value, *, interruption="disconnected", relay_state="off", power_kw=0):
+    """Set current cached measurements for one synthetic post-stall retry case."""
+    entity, history = set_meter_stop_recorder_reconnect(base, settings, initial, disconnected_at, reconnected_at, interruption)
+    meter_changed_at = initial if meter_value == 100 else reconnected_at
+    power_changed_at = initial if power_kw == 0 else reconnected_at
+    _set_entity(base, settings["relay_entity"], relay_state, last_changed=disconnected_at if relay_state == "off" else reconnected_at, last_updated=reconnected_at)
+    _set_entity(base, "sensor.test_ev_energy", str(meter_value), last_changed=meter_changed_at, last_updated=reconnected_at, attributes={"unit_of_measurement": "kWh"})
+    _set_entity(base, "sensor.test_ev_power", str(power_kw), last_changed=power_changed_at, last_updated=reconnected_at, attributes={"unit_of_measurement": "kW"})
+    return entity, history
+
+
+def test_recurring_meter_stop_recovers_after_proven_recorder_disconnect_and_reconnect(base):
+    """A retained stall unlocks only for a new, idle physical connection with an unchanged meter."""
+    start, initial, settings, store, first, stopped_session = stopped_recurring_meter_inputs(base)
+    key = ("car_charging", "recurring_session")
+
+    entity = settings["connection_entity"]
+    disconnected_at = datetime(2026, 12, 11, 7, 48, tzinfo=timezone.utc)
+    reconnected_at = datetime(2026, 12, 11, 8, 20, tzinfo=timezone.utc)
+    _set_entity(base, entity, "disconnected", last_changed=disconnected_at, last_updated=disconnected_at, attributes={"retrievalstatus": "VALID"})
+    _set_entity(base, settings["relay_entity"], "off", last_changed=disconnected_at, last_updated=disconnected_at)
+    disconnected = resolve_recurring_session(base, now=disconnected_at)
+    assert disconnected["reason"] == "connection_not_confirmed", disconnected
+    assert store.records[key]["invalid"] == "recurring_meter_stopped"
+    assert store.records[key]["active"] is False
+
+    entity, history = set_meter_stop_recovery_observations(base, settings, initial, disconnected_at, reconnected_at, stopped_session["last_energy"])
+    from car_charging_config import measurement_policy
+
+    expected_history_start = max(
+        datetime.fromisoformat(stopped_session["connection_checked_at"]),
+        datetime.fromisoformat(stopped_session["last_checked"]),
+        datetime.fromisoformat(stopped_session["last_energy_progress_at"]) + timedelta(seconds=measurement_policy(base)["meter_stall_seconds"]),
+    )
+    with patch.object(base.ha_interface, "get_history_window", return_value=[history], create=True) as recorder:
+        recovered = resolve_recurring_session(base, now=reconnected_at)
+
+    assert recovered["status"] == "ready", recovered
+    assert recovered["identity"] != first["identity"]
+    assert recorder.call_args.args == (entity, expected_history_start, reconnected_at)
+    assert store.records[key]["invalid"] == ""
+    assert store.records[key]["session"]["meter_baseline"] == stopped_session["last_energy"]
+    assert store.records[key]["previous_stopped_session"] == {
+        "invalid": "recurring_meter_stopped",
+        "archived_at": reconnected_at.isoformat(),
+        "meter_value": stopped_session["last_energy"],
+        "meter_observed_at": reconnected_at.isoformat(),
+        "session": stopped_session,
+    }
+
+
+def test_recurring_meter_stop_latch_survives_a_blocked_reconnect_baseline(base):
+    """A proven plug cycle cannot retire the stall before a safe fresh baseline exists."""
+    start, initial, settings, store, _, stopped_session = stopped_recurring_meter_inputs(base)
+    key = ("car_charging", "recurring_session")
+    disconnected_at = datetime(2026, 12, 11, 7, 48, tzinfo=timezone.utc)
+    reconnected_at = datetime(2026, 12, 11, 8, 20, tzinfo=timezone.utc)
+    entity, history = set_meter_stop_recovery_observations(base, settings, initial, disconnected_at, reconnected_at, stopped_session["last_energy"])
+    _set_entity(
+        base,
+        settings["soc_entity"],
+        str(base.car_charging_limit[0]),
+        last_changed=initial,
+        last_updated=initial,
+        attributes={"retrievalstatus": "VALID"},
+    )
+    with patch.object(base.ha_interface, "get_history_window", return_value=[history], create=True):
+        blocked = resolve_recurring_session(base, now=reconnected_at)
+
+    record = store.records[key]
+    assert blocked["reason"] == "recurring_stale_full_soc", blocked
+    assert record["invalid"] == "recurring_meter_stopped"
+    assert record["session"] == stopped_session
+    assert "previous_stopped_session" not in record
+
+    _set_entity(base, "sensor.test_ev_energy", str(stopped_session["last_energy"] + 1), last_changed=reconnected_at, last_updated=reconnected_at + timedelta(minutes=1), attributes={"unit_of_measurement": "kWh"})
+    with patch.object(base.ha_interface, "get_history_window", return_value=[history], create=True):
+        still_blocked = resolve_recurring_session(base, now=reconnected_at + timedelta(minutes=1))
+    assert still_blocked["reason"] == "recurring_meter_stopped", still_blocked
+    assert record["invalid"] == "recurring_meter_stopped"
+    assert record["session"] == stopped_session
+
+
+def test_recurring_meter_stop_rejects_recorder_history_without_unplug(base):
+    """A fresh connection publication is not a new physical session without an unplug."""
+    _, initial, settings, store, _, stopped_session = stopped_recurring_meter_inputs(base)
+    disconnected_at = datetime(2026, 12, 11, 7, 48, tzinfo=timezone.utc)
+    reconnected_at = datetime(2026, 12, 11, 8, 20, tzinfo=timezone.utc)
+    entity, history = set_meter_stop_recovery_observations(base, settings, initial, disconnected_at, reconnected_at, stopped_session["last_energy"], interruption="connected")
+
+    with patch.object(base.ha_interface, "get_history_window", return_value=[history], create=True) as recorder:
+        blocked = resolve_recurring_session(base, now=reconnected_at)
+
+    record = store.records[("car_charging", "recurring_session")]
+    assert blocked["reason"] == "recurring_meter_stopped", blocked
+    assert recorder.call_args.args[0] == entity
+    assert record["invalid"] == "recurring_meter_stopped"
+    assert record["session"] == stopped_session
+    assert "previous_stopped_session" not in record
+
+
+def test_recurring_meter_stop_rejects_connection_cycle_before_stall(base):
+    """A disconnect/reconnect completed before the stall threshold cannot retire its later latch."""
+    _, initial, settings, store, _, stopped_session = stopped_recurring_meter_inputs(base)
+    entity = settings["connection_entity"]
+    unplugged_at = datetime(2026, 12, 11, 0, 50, tzinfo=timezone.utc)
+    reconnected_at = datetime(2026, 12, 11, 0, 52, tzinfo=timezone.utc)
+    observed_at = datetime(2026, 12, 11, 8, 20, tzinfo=timezone.utc)
+    _set_entity(
+        base,
+        entity,
+        "connected",
+        last_changed=reconnected_at,
+        last_updated=observed_at,
+        attributes={"retrievalstatus": "VALID", "value_history": [{"state": "connected", "at": reconnected_at.isoformat()}], "value_last_changed": reconnected_at.isoformat()},
+    )
+    _set_entity(base, settings["relay_entity"], "off", last_changed=unplugged_at, last_updated=observed_at)
+    _set_entity(base, "sensor.test_ev_energy", str(stopped_session["last_energy"]), last_changed=initial, last_updated=observed_at, attributes={"unit_of_measurement": "kWh"})
+    _set_entity(base, "sensor.test_ev_power", "0", last_changed=initial, last_updated=observed_at, attributes={"unit_of_measurement": "kW"})
+    old_cycle = meter_stop_recorder_history(entity, initial, unplugged_at, reconnected_at)
+
+    with patch.object(base.ha_interface, "get_history_window", return_value=[old_cycle], create=True) as recorder:
+        blocked = resolve_recurring_session(base, now=observed_at)
+
+    record = store.records[("car_charging", "recurring_session")]
+    assert blocked["reason"] == "recurring_meter_stopped", blocked
+    recorder.assert_not_called()
+    assert record["invalid"] == "recurring_meter_stopped"
+    assert record["session"] == stopped_session
+
+
+def test_recurring_meter_stop_rejects_unavailable_connection_without_unplug(base):
+    """An isolated unavailable value cannot substitute for physical disconnect evidence."""
+    _, _, settings, store, _, stopped_session = stopped_recurring_meter_inputs(base)
+    unavailable_at = datetime(2026, 12, 11, 8, 20, tzinfo=timezone.utc)
+    _set_entity(base, settings["connection_entity"], "unavailable", last_changed=unavailable_at, last_updated=unavailable_at)
+
+    blocked = resolve_recurring_session(base, now=unavailable_at)
+
+    record = store.records[("car_charging", "recurring_session")]
+    assert blocked["reason"] == "connection_not_confirmed", blocked
+    assert record["invalid"] == "recurring_meter_stopped"
+    assert record["session"] == stopped_session
+    assert "previous_stopped_session" not in record
+
+
+def test_recurring_meter_stop_rejects_recorder_telemetry_gap_without_unplug(base):
+    """Recorder unavailable rows without a physical disconnect remain insufficient."""
+    _, initial, settings, store, _, stopped_session = stopped_recurring_meter_inputs(base)
+    disconnected_at = datetime(2026, 12, 11, 7, 48, tzinfo=timezone.utc)
+    reconnected_at = datetime(2026, 12, 11, 8, 20, tzinfo=timezone.utc)
+    _, history = set_meter_stop_recovery_observations(base, settings, initial, disconnected_at, reconnected_at, stopped_session["last_energy"], interruption="unavailable")
+
+    with patch.object(base.ha_interface, "get_history_window", return_value=[history], create=True):
+        blocked = resolve_recurring_session(base, now=reconnected_at)
+
+    record = store.records[("car_charging", "recurring_session")]
+    assert blocked["reason"] == "connection_not_confirmed", blocked
+    assert record["invalid"] == "recurring_meter_stopped"
+    assert record["session"] == stopped_session
+    assert "previous_stopped_session" not in record
+
+
+def test_recurring_meter_stop_rejects_changed_counter_as_new_baseline(base):
+    """A changed cumulative reading cannot be hidden by the reconnect baseline."""
+    _, initial, settings, store, _, stopped_session = stopped_recurring_meter_inputs(base)
+    disconnected_at = datetime(2026, 12, 11, 7, 48, tzinfo=timezone.utc)
+    reconnected_at = datetime(2026, 12, 11, 8, 20, tzinfo=timezone.utc)
+    _, history = set_meter_stop_recovery_observations(base, settings, initial, disconnected_at, reconnected_at, stopped_session["last_energy"] + 1)
+
+    with patch.object(base.ha_interface, "get_history_window", return_value=[history], create=True):
+        blocked = resolve_recurring_session(base, now=reconnected_at)
+
+    record = store.records[("car_charging", "recurring_session")]
+    assert blocked["reason"] == "recurring_meter_stopped", blocked
+    assert record["invalid"] == "recurring_meter_stopped"
+    assert record["session"] == stopped_session
+    assert "previous_stopped_session" not in record
+
+
+def test_recurring_meter_stop_escalates_counter_reset_to_contradiction(base):
+    """A reset-shaped meter value preserves the old diagnosis and raises contradiction."""
+    _, initial, settings, store, _, stopped_session = stopped_recurring_meter_inputs(base)
+    disconnected_at = datetime(2026, 12, 11, 7, 48, tzinfo=timezone.utc)
+    reconnected_at = datetime(2026, 12, 11, 8, 20, tzinfo=timezone.utc)
+    _, history = set_meter_stop_recovery_observations(base, settings, initial, disconnected_at, reconnected_at, stopped_session["last_energy"] - 1)
+
+    with patch.object(base.ha_interface, "get_history_window", return_value=[history], create=True):
+        blocked = resolve_recurring_session(base, now=reconnected_at)
+
+    record = store.records[("car_charging", "recurring_session")]
+    assert blocked["reason"] == "recurring_meter_contradiction", blocked
+    assert record["invalid"] == "recurring_meter_contradiction"
+    assert record["session"] == stopped_session
+    assert record["previous_stopped_session"]["invalid"] == "recurring_meter_stopped"
+    assert record["previous_stopped_session"]["meter_value"] == stopped_session["last_energy"] - 1
+
+
+def test_recurring_meter_stop_requires_relay_and_power_to_be_idle(base):
+    """A physical reconnect cannot renew meter authority while charging is still active."""
+    from car_charging_config import measurement_policy
+
+    _, initial, settings, store, _, stopped_session = stopped_recurring_meter_inputs(base)
+    disconnected_at = datetime(2026, 12, 11, 7, 48, tzinfo=timezone.utc)
+    reconnected_at = datetime(2026, 12, 11, 8, 20, tzinfo=timezone.utc)
+    unsafe_power = measurement_policy(base)["idle_power_kw"] + 1
+    _, history = set_meter_stop_recovery_observations(
+        base,
+        settings,
+        initial,
+        disconnected_at,
+        reconnected_at,
+        stopped_session["last_energy"],
+        power_kw=unsafe_power,
+    )
+
+    with patch.object(base.ha_interface, "get_history_window", return_value=[history], create=True):
+        blocked = resolve_recurring_session(base, now=reconnected_at)
+
+    record = store.records[("car_charging", "recurring_session")]
+    assert blocked["reason"] == "recurring_meter_stopped", blocked
+    assert record["invalid"] == "recurring_meter_stopped"
+    assert record["session"] == stopped_session
+    assert "previous_stopped_session" not in record
+
+
+def test_recurring_meter_stop_rejects_reconnect_with_relay_on(base):
+    """A proved physical reconnect cannot create a fresh baseline while the relay is on."""
+    _, initial, settings, store, _, stopped_session = stopped_recurring_meter_inputs(base)
+    disconnected_at = datetime(2026, 12, 11, 7, 48, tzinfo=timezone.utc)
+    reconnected_at = datetime(2026, 12, 11, 8, 20, tzinfo=timezone.utc)
+    _, history = set_meter_stop_recovery_observations(
+        base,
+        settings,
+        initial,
+        disconnected_at,
+        reconnected_at,
+        stopped_session["last_energy"],
+        relay_state="on",
+    )
+
+    with patch.object(base.ha_interface, "get_history_window", return_value=[history], create=True):
+        blocked = resolve_recurring_session(base, now=reconnected_at)
+
+    record = store.records[("car_charging", "recurring_session")]
+    assert blocked["reason"] == "recurring_meter_stopped", blocked
+    assert record["invalid"] == "recurring_meter_stopped"
+    assert record["session"] == stopped_session
+    assert "previous_stopped_session" not in record
+
+
+def test_recurring_meter_stop_fails_closed_without_complete_recorder_history(base):
+    """A plausible fresh connection alone cannot start a baseline without complete Recorder history."""
+    _, initial, settings, store, _, stopped_session = stopped_recurring_meter_inputs(base)
+    disconnected_at = datetime(2026, 12, 11, 7, 48, tzinfo=timezone.utc)
+    reconnected_at = datetime(2026, 12, 11, 8, 20, tzinfo=timezone.utc)
+    entity, _ = set_meter_stop_recovery_observations(base, settings, initial, disconnected_at, reconnected_at, stopped_session["last_energy"])
+
+    with patch.object(base.ha_interface, "get_history_window", return_value=[[]], create=True) as recorder:
+        blocked = resolve_recurring_session(base, now=reconnected_at)
+
+    record = store.records[("car_charging", "recurring_session")]
+    assert blocked["reason"] == "connection_not_confirmed", blocked
+    assert recorder.call_args.args[0] == entity
+    assert record["invalid"] == "recurring_meter_stopped"
+    assert record["session"] == stopped_session
+    assert "previous_stopped_session" not in record
+
+
 def test_recurring_changed_soc_anchor_persists_after_measurement_ages(base):
     """A validated physical change corrects the estimate; aging cannot revert that correction."""
     recurring_inputs(base)
@@ -1553,6 +1869,17 @@ def run_car_planning_recurring_tests(base):
         test_recurring_telemetry_gap_keeps_meter_baseline_and_late_batch,
         test_recurring_gap_does_not_hide_a_real_unplug_or_retained_fault,
         test_recurring_unavailable_connection_revokes_lease_without_losing_energy,
+        test_recurring_meter_stop_recovers_after_proven_recorder_disconnect_and_reconnect,
+        test_recurring_meter_stop_latch_survives_a_blocked_reconnect_baseline,
+        test_recurring_meter_stop_rejects_recorder_history_without_unplug,
+        test_recurring_meter_stop_rejects_connection_cycle_before_stall,
+        test_recurring_meter_stop_rejects_unavailable_connection_without_unplug,
+        test_recurring_meter_stop_rejects_recorder_telemetry_gap_without_unplug,
+        test_recurring_meter_stop_rejects_changed_counter_as_new_baseline,
+        test_recurring_meter_stop_escalates_counter_reset_to_contradiction,
+        test_recurring_meter_stop_requires_relay_and_power_to_be_idle,
+        test_recurring_meter_stop_rejects_reconnect_with_relay_on,
+        test_recurring_meter_stop_fails_closed_without_complete_recorder_history,
         test_recurring_allowlisted_stop_state_is_log_warning_only,
         test_recurring_delayed_lower_arrival_soc_before_delivery,
         test_recurring_arrival_correction_cannot_hide_delivery_or_newer_baseline,

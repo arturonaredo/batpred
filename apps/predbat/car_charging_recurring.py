@@ -297,7 +297,8 @@ def _resolve(base, settings, now):
         return unavailable("permission_not_granted", end_session=False)
     if permission["state"] != "on":
         return unavailable("permission_not_granted", end_session=False)
-    if record["invalid"]:
+    recovering_meter_stop = record["invalid"] == "recurring_meter_stopped" and record["session"] is not None
+    if record["invalid"] and not recovering_meter_stop:
         return unavailable(record["invalid"], end_session=False)
     if getattr(base, "car_charging_manual_soc", None) and base.car_charging_manual_soc[0]:
         return unavailable("recurring_manual_soc_override", end_session=False)
@@ -327,14 +328,35 @@ def _resolve(base, settings, now):
     new_home = home is not None and not acknowledged and session is not None and transition > _parse_entity_timestamp(session["home_transition"], "home_transition")
     new_connection = False
     reconnected_after_gap = False
+
+    def archive_meter_stop():
+        """Retain the stopped session and the physical meter publication that retires it."""
+        record["previous_stopped_session"] = {
+            "invalid": record["invalid"],
+            "archived_at": now.isoformat(),
+            "meter_value": total,
+            "meter_observed_at": meter["last_updated"].isoformat(),
+            "session": deepcopy(session),
+        }
+
     if session is not None:
         if total < session["last_energy"]:
+            if recovering_meter_stop:
+                archive_meter_stop()
             record["invalid"] = "recurring_meter_contradiction"
             return unavailable(record["invalid"], end_session=False)
         checked = _parse_entity_timestamp(session["connection_checked_at"], "connection_checked_at")
+        history_since = checked
+        if recovering_meter_stop:
+            last_checked = _parse_entity_timestamp(session["last_checked"], "last_checked")
+            last_progress = _parse_entity_timestamp(session["last_energy_progress_at"], "last_energy_progress_at")
+            possible_stall = last_progress + timedelta(seconds=measurements["meter_stall_seconds"])
+            # Recorder must show a physical unplug after the previous valid
+            # assessment and earliest stall threshold, not a stale old cycle.
+            history_since = max(checked, last_checked, possible_stall)
         if connection["last_updated"] < checked:
             return unavailable("recurring_connection_clock_reversed")
-        if not acknowledged and connection["value_last_changed"] > checked:
+        if not acknowledged and connection["value_last_changed"] > history_since:
             history = connection.get("value_history")
             # Eligible charging-state changes and unavailable telemetry are not
             # physical unplug evidence. A fresh eligible connection is still
@@ -346,7 +368,7 @@ def _resolve(base, settings, now):
                 return unavailable("connection_not_confirmed", end_session=False)
             else:
                 try:
-                    cache_gap = _parse_entity_timestamp(history[0]["at"], "connection_history") > checked
+                    cache_gap = _parse_entity_timestamp(history[0]["at"], "connection_history") > history_since
                 except Exception:
                     return unavailable("connection_not_confirmed", end_session=False)
             if cache_gap:
@@ -370,13 +392,13 @@ def _resolve(base, settings, now):
                 evidence = _connection_history_status(
                     base,
                     settings["connection_entity"],
-                    checked,
+                    history_since,
                     connection["value_last_changed"],
                     connection["state"],
                     connection["last_updated"],
                     allowed,
                     now,
-                    allow_inactive_reconnect=not record["active"] and total == session["last_energy"] and relay["state"] == "off" and power_kw <= measurements["idle_power_kw"],
+                    allow_inactive_reconnect=(not record["active"] or recovering_meter_stop) and total == session["last_energy"] and relay["state"] == "off" and power_kw <= measurements["idle_power_kw"],
                 )
                 if evidence == "continuous" and not cache_disconnected:
                     new_connection = False
@@ -387,9 +409,11 @@ def _resolve(base, settings, now):
                     return unavailable("connection_not_confirmed", end_session=False)
             else:
                 try:
-                    new_connection = any(_parse_entity_timestamp(item["at"], "connection_history") > checked and item["state"] not in allowed and item["state"] not in ("unknown", "unavailable") for item in history)
+                    new_connection = any(_parse_entity_timestamp(item["at"], "connection_history") > history_since and item["state"] not in allowed and item["state"] not in ("unknown", "unavailable") for item in history)
                 except Exception:
                     return unavailable("connection_not_confirmed", end_session=False)
+        if recovering_meter_stop and (not new_connection or total != session["last_energy"] or relay["state"] != "off" or power_kw > measurements["idle_power_kw"]):
+            return unavailable("recurring_meter_stopped", end_session=False)
     new_session = (not record["active"] and not acknowledged) or session is None or new_home or new_connection
     _close_deadline(record, now, unavailable=new_session)
 
@@ -420,6 +444,9 @@ def _resolve(base, settings, now):
                 return unavailable("recurring_arrival_soc_pending", end_session=False)
         if reconnected_after_gap:
             record["previous_inactive_session"] = deepcopy(session)
+        if recovering_meter_stop:
+            archive_meter_stop()
+            record["invalid"] = ""
         stamp = now.isoformat()
         session = {
             "identity": hashlib.sha256((policy + stamp).encode()).hexdigest(),
