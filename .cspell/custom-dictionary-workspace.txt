@@ -377,7 +377,9 @@ getall
 getattr
 getframe
 getmembers
+getpid
 getrusage
+gettempdir
 Ginlong
 githubusercontent
 gitnexus
@@ -475,8 +477,8 @@ inva
 invb
 invbatpower
 invname
-inválidas
 invopop
+inválidas
 iot
 IPPROTO
 isinstance
@@ -710,6 +712,7 @@ peterhaban
 pgrid
 photovoltaics
 pipefail
+PIPESTATUS
 pitem
 pkwh
 plenticore
@@ -784,6 +787,7 @@ reactivepower
 readback
 readbacks
 reales
+realpath
 reasoncodes
 rebasable
 rebooked
