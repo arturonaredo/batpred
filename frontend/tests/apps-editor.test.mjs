@@ -221,7 +221,7 @@ test('every declared apps setting accepts its supported single and list forms', 
         if (value === undefined) continue
       }
       if (typeof value === 'number') value = Math.max(value, property.minimum ?? spec.min ?? value)
-      const forms = declared.endsWith('_list') || kind === 'sensor' || spec.entries ? [value, [value]] : [value]
+      const forms = property.enum ? [value] : declared.endsWith('_list') || kind === 'sensor' || spec.entries ? [value, [value]] : [value]
       for (const form of forms) {
         const errors = fieldDiagnostics(name, form)
         if (errors.length) failures.push({ name, declared, value: form, errors: errors.map(error => error.message) })
@@ -230,6 +230,13 @@ test('every declared apps setting accepts its supported single and list forms', 
     if (spec.or_auto && fieldDiagnostics(name, 'auto').length) failures.push({ name, value: 'auto' })
   }
   assert.deepEqual(failures, [])
+})
+
+test('native battery window select accepts only its scalar choices', () => {
+  for (const value of ['5', '15', '30', '60']) {
+    assert.deepEqual(fieldDiagnostics('battery_min_window_minutes', value), [])
+  }
+  assert.ok(fieldDiagnostics('battery_min_window_minutes', ['5']).length)
 })
 
 test('every published editor default has a matching schema type and constraints', () => {

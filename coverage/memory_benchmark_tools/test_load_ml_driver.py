@@ -266,7 +266,9 @@ class TestPeak(unittest.TestCase):
 
     def test_reset_peak_returns_false_when_clear_refs_is_missing(self):
         """A kernel (or OS) without clear_refs gives False, not an exception."""
-        self.assertFalse(load_ml_driver.reset_peak("/nonexistent/clear_refs"))
+        with tempfile.TemporaryDirectory() as tmp:
+            missing_clear_refs = Path(tmp) / "missing" / "clear_refs"
+            self.assertFalse(load_ml_driver.reset_peak(str(missing_clear_refs)))
 
     def test_peak_sampler_keeps_the_highest_reading(self):
         """The sampler returns the largest RSS it saw."""

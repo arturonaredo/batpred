@@ -7228,7 +7228,7 @@ def get_plan_renderer_js():
                 export: `The export rate for this slot, in ${currencyMinor} per kWh. Bold if a discharge/export is planned this slot.`,
                 state: "What the battery is doing this slot - hover a state cell for the specific reason.",
                 limit: 'The battery SoC Predbat is planning to reach by the end of this slot.',
-                pv: 'Predicted solar generation for this slot, from the Solcast forecast.',
+                pv: 'Predicted solar generation for this slot, including configured cloud variability; this is interval energy (kWh, not kW), not measured power.',
                 load: 'Predicted house electricity consumption for this slot, from historical data.',
                 clip: "Solar energy predicted to be lost - the inverter can't handle all the PV generated, or an export limit is set.",
                 xload: 'Extra load added externally via load_forecast settings (e.g. PredAI, PredHeat).',
@@ -7253,11 +7253,19 @@ def get_plan_renderer_js():
             // Billing columns appear on a History view only once the supplier's half-hourly bill is attached
             const hasBilling = jsonData.rows.some(r => r.billed !== undefined);
 
+            // Keep the column when rates are unavailable or no slots exist: neither case
+            // proves the export tariff is genuinely zero. Debug-editable mode also keeps
+            // the controls available for an explicit override.
+            const showExportColumn = (showDebug && editable) || jsonData.rows.length === 0 ||
+                jsonData.rows.some(row => row.export_rate !== 0 || row.plan_rates_unavailable);
+
             // Render header
             html += '<tr>';
             html += th('time', 'Time');
             html += showDebug ? th('import', `Import ${currencyMinor} (w/loss)`) : th('import', `Import ${currencyMinor}`);
-            html += showDebug ? th('export', `Export ${currencyMinor} (w/loss)`) : th('export', `Export ${currencyMinor}`);
+            if (showExportColumn) {
+                html += showDebug ? th('export', `Export ${currencyMinor} (w/loss)`) : th('export', `Export ${currencyMinor}`);
+            }
             html += th('state', 'State', ' colspan="2"');
             html += th('limit', 'Limit %');
             html += showDebug ? th('pv', 'PV kWh (10%)') : th('pv', 'PV kWh');
@@ -7341,21 +7349,23 @@ def get_plan_renderer_js():
                     html += `<td id=import ${cellStyle} bgcolor=${row.rate_color_import || '#FFFFFF'}>${importText}</td>`;
                 }
 
-                // Export rate - italic with symbol if estimated (see import rate comment above for
-                // why 'manual' is excluded in editable mode)
-                let exportText = row.export_rate.toFixed(2);
-                if (showDebug && row.export_rate_adjusted !== undefined) {
-                    exportText += ` (${row.export_rate_adjusted.toFixed(2)})`;
-                }
-                const exportAdjustType = (editable && row.export_rate_adjust_type === 'manual') ? null : row.export_rate_adjust_type;
-                const exportAdjust = exportAdjustType ? ` ${getAdjustSymbol(exportAdjustType)}` : '';
-                if (exportAdjustType) {
-                    exportText = `<i>${exportText}${exportAdjust}</i>`;
-                }
-                if (editable) {
-                    html += renderRateCell(row.export_rate, row.rate_color_export, 'export', row.time, timeDisplay, overrides, exportText, row.slot_minute);
-                } else {
-                    html += `<td id=export ${cellStyle} bgcolor=${row.rate_color_export || '#FFFFFF'}>${exportText}</td>`;
+                if (showExportColumn) {
+                    // Export rate - italic with symbol if estimated (see import rate comment above for
+                    // why 'manual' is excluded in editable mode)
+                    let exportText = row.export_rate.toFixed(2);
+                    if (showDebug && row.export_rate_adjusted !== undefined) {
+                        exportText += ` (${row.export_rate_adjusted.toFixed(2)})`;
+                    }
+                    const exportAdjustType = (editable && row.export_rate_adjust_type === 'manual') ? null : row.export_rate_adjust_type;
+                    const exportAdjust = exportAdjustType ? ` ${getAdjustSymbol(exportAdjustType)}` : '';
+                    if (exportAdjustType) {
+                        exportText = `<i>${exportText}${exportAdjust}</i>`;
+                    }
+                    if (editable) {
+                        html += renderRateCell(row.export_rate, row.rate_color_export, 'export', row.time, timeDisplay, overrides, exportText, row.slot_minute);
+                    } else {
+                        html += `<td id=export ${cellStyle} bgcolor=${row.rate_color_export || '#FFFFFF'}>${exportText}</td>`;
+                    }
                 }
 
                 // State cells (with rowspan and split handling)
@@ -7524,8 +7534,12 @@ def get_plan_renderer_js():
                 const totals = jsonData.totals;
                 html += '<tr style="color:black">';
 
-                // Empty cells for Time, Import, Export, State (colspan 2), Limit %
-                html += '<td></td><td></td><td></td><td></td><td></td><td></td>';
+                // Empty cells for Time, Import, optional Export, State (colspan 2), Limit %
+                html += '<td></td><td></td>';
+                if (showExportColumn) {
+                    html += '<td></td>';
+                }
+                html += '<td></td><td></td><td></td>';
 
                 // PV forecast total
                 html += `<td bgcolor=#FFFFFF><b>${totals.pv_forecast || ''}</b></td>`;
