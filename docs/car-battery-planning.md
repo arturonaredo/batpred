@@ -489,6 +489,18 @@ reconnection until evidence-backed reconciliation; changing departure is not a r
 Once the relay has been activated, a delayed inconsistent arrival reading remains
 ambiguous delivery evidence and requires explicit reconciliation; it is not silently reset.
 
+A latched meter-stop fault can recover only after its persisted stall time, a
+Recorder-proven physical unplug and reconnect after that latch, fresh idle relay,
+meter and power observations, and a fresh positive vehicle SOC whose actual
+`car_charging_soc_observed_at` is at or after the reconnect. Republishing a cached
+SOC in Home Assistant is not physical SOC evidence. Recovery keeps the latch and
+original session evidence until all checks pass; zero, stale or unavailable SOC
+leaves it blocked. Add the exact vehicle-specific optional `unplugged_state` when
+rolling out this recovery path. The only persisted-policy migration allowed is
+adding that field to an already latched meter-stop record; unrelated policy edits
+still require explicit reconciliation. Legacy meter-stop records without their
+original `meter_stopped_at` remain blocked: do not infer or backfill a stall time.
+
 ### Anticipated arrival is model-only demand
 
 While a recurring-policy car is observed away with relay OFF, native household

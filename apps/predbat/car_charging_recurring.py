@@ -253,9 +253,18 @@ def _resolve(base, settings, now):
         legacy = run_async(storage.load_checked("car_charging", "confirmed_session_guard"))
         if legacy is not None and (not isinstance(legacy, dict) or legacy.get("invalid") is not False):
             raise ValueError("recurring_legacy_session_requires_reconciliation")
-    policy = hashlib.sha256(json.dumps({"config": config, "home": settings.get("home_entity"), "connection": settings.get("connection_entity"), "soc": settings.get("soc_entity")}, sort_keys=True).encode()).hexdigest()
+    policy_inputs = {"config": config, "home": settings.get("home_entity"), "connection": settings.get("connection_entity"), "soc": settings.get("soc_entity")}
+    policy = hashlib.sha256(json.dumps(policy_inputs, sort_keys=True).encode()).hexdigest()
+    policy_migration = False
     if before is not None and before["policy"] != policy:
-        raise ValueError("recurring_policy_changed_requires_reconciliation")
+        legacy_config = deepcopy(config)
+        unplugged_state_added = "unplugged_state" in legacy_config
+        legacy_config.pop("unplugged_state", None)
+        legacy_policy_inputs = {**policy_inputs, "config": legacy_config}
+        legacy_policy = hashlib.sha256(json.dumps(legacy_policy_inputs, sort_keys=True).encode()).hexdigest()
+        if not unplugged_state_added or before["policy"] != legacy_policy or before.get("invalid") != "recurring_meter_stopped" or before.get("session") is None:
+            raise ValueError("recurring_policy_changed_requires_reconciliation")
+        policy_migration = True
     record = deepcopy(before) if before is not None else {"version": 1, "policy": policy, "active": False, "invalid": "", "session": None, "latest_deadline": None}
 
     def read(entity):
@@ -351,6 +360,7 @@ def _resolve(base, settings, now):
     new_home = home is not None and not acknowledged and session is not None and transition > _parse_entity_timestamp(session["home_transition"], "home_transition")
     new_connection = False
     reconnected_after_gap = False
+    reconnect_at = None
 
     def archive_meter_stop():
         """Retain the stopped session and the physical meter publication that retires it."""
@@ -472,6 +482,25 @@ def _resolve(base, settings, now):
             return unavailable("recurring_new_baseline_requires_off", end_session=False)
         if measured >= target and (now - soc["last_updated"]).total_seconds() > measurements["soc_recent_seconds"]:
             return unavailable("recurring_stale_full_soc", end_session=False)
+        if recovering_meter_stop:
+            try:
+                soc_clock = read(settings.get("soc_observed_at_entity"))
+                soc_observed_at = _parse_entity_timestamp(soc_clock["state"], "soc_observed_at")
+            except Exception:
+                return unavailable("recurring_meter_stopped", end_session=False)
+            soc_max_age = timedelta(seconds=measurements["soc_recent_seconds"])
+            if (
+                reconnect_at is None
+                or measured <= 0
+                or soc["last_updated"] < reconnect_at
+                or now - soc["last_updated"] > soc_max_age
+                or soc_clock["last_updated"] < reconnect_at
+                or now - soc_clock["last_updated"] > soc_max_age
+                or soc_observed_at < reconnect_at
+                or soc_observed_at > now
+                or now - soc_observed_at > soc_max_age
+            ):
+                return unavailable("recurring_meter_stopped", end_session=False)
         # Give independently published arrival fields their configured recent
         # observation interval to settle before granting the first EV authority.
         if measured > 0 and (settings.get("soc_observed_at_entity") or settings.get("connection_observed_at_entity")):
@@ -484,6 +513,8 @@ def _resolve(base, settings, now):
         if reconnected_after_gap:
             record["previous_inactive_session"] = deepcopy(session)
         if recovering_meter_stop:
+            if policy_migration:
+                record["policy"] = policy
             archive_meter_stop()
             record["invalid"] = ""
         stamp = now.isoformat()
