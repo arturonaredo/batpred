@@ -34,6 +34,15 @@ class CarPlanningConfigTests(unittest.TestCase):
         migrated = native_car_arguments({"mode": "apply", key: True})
         self.assertIs(migrated["car_charging_household_economic_fallback"], True)
 
+    def test_preconnection_soc_estimate_is_an_explicit_native_boolean(self):
+        """Retained-SOC estimation stays absent by default and has a boolean schema."""
+        import predbat  # Initialise the native config/version import order.
+        from config import APPS_SCHEMA
+
+        self.assertIsNotNone(predbat.THIS_VERSION)
+        self.assertNotIn("car_charging_use_preconnection_soc_estimate", read_car_charging_config(SimpleNamespace(args={"car_charging_plan_mode": "apply"})))
+        self.assertEqual(APPS_SCHEMA["car_charging_use_preconnection_soc_estimate"]["type"], "boolean")
+
     def test_migration_preserves_values_and_saved_window(self):
         """A supplied saved choice must not be silently replaced with a new-install default."""
         previous = {"mode": "apply", "connection_entity": "sensor.example_plug", "recurring_session": {"enabled": True}}

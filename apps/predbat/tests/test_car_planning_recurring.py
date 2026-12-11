@@ -2195,6 +2195,193 @@ def test_recurring_recent_lower_preplug_sample_is_only_an_estimate(base):
     assert store.records[("car_charging", "recurring_session")]["session"]["meter_baseline"] == 100
 
 
+def test_recurring_preconnection_soc_opt_in_uses_retained_value_as_estimate(base):
+    """The household opt-in accepts an old numeric value without promoting its republish."""
+    _, store, _ = arrival_baseline_inputs(base)
+    settings = car_settings(base)
+    source_at = datetime.fromisoformat(base.ha_interface.dummy_items[settings["soc_observed_at_entity"]]["state"])
+    connected_at = datetime.fromisoformat(base.ha_interface.dummy_items[settings["connection_observed_at_entity"]]["state"])
+    _set_entity(base, settings["soc_entity"], 16, last_changed=source_at, last_updated=base.now_utc, attributes={"retrievalstatus": "VALID"})
+    store.records.clear()
+
+    conservative = resolve_recurring_session(base, now=base.now_utc)
+    assert conservative["reason"] == "recurring_arrival_soc_pending", conservative
+    base.args["car_charging_use_preconnection_soc_estimate"] = True
+
+    estimated = resolve_recurring_session(base, now=base.now_utc)
+    assert estimated["status"] == "ready", estimated
+    assert estimated["observation"]["ev_soc"] == 16
+    assert estimated["observation"]["ev_soc_source"] == "preconnection_vehicle_soc_estimate"
+    assert estimated["observation"]["ev_soc_is_estimate"] is True
+    assert estimated["observation"]["observed_target_met"] is False
+    assert datetime.fromisoformat(estimated["observation"]["soc_observed_at"]) == source_at
+    assert estimated["observation"]["soc_observation_age_minutes"] > 15
+    session = store.records[("car_charging", "recurring_session")]["session"]
+    assert session["initial_kwh"] == 16
+    assert session["soc_observed_at"] == source_at.isoformat()
+    assert source_at < connected_at < base.now_utc
+
+    from car_charging_plan import evaluate_car_charging
+
+    candidate = evaluate_car_charging(base, publish=False)
+    assert candidate["ev_initial_state"]["ev_soc_kwh"] == 16
+    assert candidate["ev_initial_state"]["ev_soc_source"] == "preconnection_vehicle_soc_estimate"
+    assert candidate["confirmed_observation"]["ev_soc"] == 16
+    assert candidate["confirmed_observation"]["soc_observed_at"] == source_at.isoformat()
+    assert candidate["confirmed_observation"]["observed_target_met"] is False
+
+
+def test_recurring_preconnection_soc_opt_in_accepts_a_real_zero(base):
+    """A valid numeric zero is an estimate, not missing data or measured completion."""
+    _, store, _ = arrival_baseline_inputs(base)
+    settings = car_settings(base)
+    source_at = datetime.fromisoformat(base.ha_interface.dummy_items[settings["soc_observed_at_entity"]]["state"])
+    _set_entity(base, settings["soc_entity"], 0, last_changed=source_at, last_updated=base.now_utc, attributes={"retrievalstatus": "VALID"})
+    store.records.clear()
+    base.args["car_charging_use_preconnection_soc_estimate"] = True
+
+    result = resolve_recurring_session(base, now=base.now_utc)
+
+    assert result["status"] == "ready", result
+    assert result["observation"]["ev_soc"] == 0
+    assert result["observation"]["ev_soc_is_estimate"] is True
+    assert result["observation"]["observed_target_met"] is False
+    assert datetime.fromisoformat(result["observation"]["soc_observed_at"]) == source_at
+    assert store.records[("car_charging", "recurring_session")]["session"]["initial_kwh"] == 0
+
+
+def test_recurring_preconnection_soc_opt_in_rejects_invalid_values_and_clocks(base):
+    """Unknown, invalid, out-of-range or untimed SOC never becomes an estimated zero."""
+    from unit_test import create_predbat
+
+    for fault in ("unknown", "unavailable", "nonnumeric", "over_100", "missing_clock", "future_clock"):
+        candidate = create_predbat()
+        _, store, _ = arrival_baseline_inputs(candidate)
+        settings = car_settings(candidate)
+        source_at = datetime.fromisoformat(candidate.ha_interface.dummy_items[settings["soc_observed_at_entity"]]["state"])
+        if fault in ("unknown", "unavailable", "nonnumeric", "over_100"):
+            value = {"unknown": "unknown", "unavailable": "unavailable", "nonnumeric": "not-a-number", "over_100": 101}[fault]
+            _set_entity(candidate, settings["soc_entity"], value, last_changed=source_at, last_updated=candidate.now_utc, attributes={"retrievalstatus": "VALID"})
+        elif fault == "missing_clock":
+            settings.pop("soc_observed_at_entity")
+        else:
+            _set_entity(candidate, settings["soc_observed_at_entity"], (candidate.now_utc + timedelta(seconds=1)).isoformat())
+        store.records.clear()
+        candidate.args["car_charging_use_preconnection_soc_estimate"] = True
+
+        result = resolve_recurring_session(candidate, now=candidate.now_utc)
+
+        assert result["status"] == "blocked", (fault, result)
+        expected_reason = "recurring_arrival_soc_pending" if fault in ("missing_clock", "future_clock") else "recurring_observation_invalid"
+        assert result["reason"] == expected_reason, (fault, result)
+        record = store.records[("car_charging", "recurring_session")]
+        assert record["session"] is None and not record["active"], (fault, record)
+
+
+def test_recurring_old_full_preconnection_soc_is_not_observed_completion(base):
+    """An old 100% value may seed an estimate but cannot prove the target was reached."""
+    _, store, _ = arrival_baseline_inputs(base)
+    settings = car_settings(base)
+    settings["soc_entity_unit"] = "%"
+    source_at = datetime.fromisoformat(base.ha_interface.dummy_items[settings["soc_observed_at_entity"]]["state"])
+    _set_entity(base, settings["soc_entity"], 100, last_changed=source_at, last_updated=source_at, attributes={"retrievalstatus": "VALID"})
+    _set_entity(base, settings["soc_observed_at_entity"], source_at.isoformat())
+    store.records.clear()
+    base.args["car_charging_use_preconnection_soc_estimate"] = True
+
+    result = resolve_recurring_session(base, now=base.now_utc)
+
+    assert result["status"] == "ready", result
+    assert result["observation"]["ev_soc"] == 20
+    assert result["observation"]["ev_soc_is_estimate"] is True
+    assert result["observation"]["observed_target_met"] is False
+    assert result["observation"]["soc_observed_at"] == source_at.isoformat()
+    assert store.records[("car_charging", "recurring_session")]["session"]["assessment"]["observed_target_met"] is False
+
+    from car_charging_plan import evaluate_car_charging
+
+    report = evaluate_car_charging(base, publish=False)
+    assert report["confirmed_observation"]["ev_soc"] == 20
+    assert report["confirmed_observation"]["ev_soc_is_estimate"] is True
+    assert report["confirmed_observation"]["observed_target_met"] is False
+
+
+def test_recurring_preconnection_estimate_keeps_the_configured_target(base):
+    """The opt-in seeds SOC only; the household's lower charge target remains in force."""
+    _, store, _ = arrival_baseline_inputs(base)
+    settings = car_settings(base)
+    settings["soc_entity_unit"] = "%"
+    base.car_charging_limit = [10]
+    source_at = datetime.fromisoformat(base.ha_interface.dummy_items[settings["soc_observed_at_entity"]]["state"])
+    _set_entity(base, settings["soc_entity"], 40, last_changed=source_at, last_updated=source_at, attributes={"retrievalstatus": "VALID"})
+    store.records.clear()
+    base.args["car_charging_use_preconnection_soc_estimate"] = True
+
+    result = resolve_recurring_session(base, now=base.now_utc)
+
+    assert result["status"] == "ready", result
+    assert result["observation"]["ev_soc"] == 8
+    assert result["observation"]["observed_target_met"] is False
+    assert store.records[("car_charging", "recurring_session")]["session"]["assessment"]["shortfall_kwh"] == 2
+
+
+def test_recurring_preconnection_soc_opt_in_does_not_bypass_other_gates(base):
+    """The arrival estimate cannot waive connection, permission, power, counter or fault checks."""
+    from unit_test import create_predbat
+
+    expected_reasons = {
+        "connection": "connection_not_confirmed",
+        "permission": "permission_not_granted",
+        "power": "recurring_new_baseline_requires_off",
+        "counter": "recurring_meter_contradiction",
+        "fault": "recurring_meter_contradiction",
+        "authorization": "recurring_not_authorised",
+    }
+    for fault, expected_reason in expected_reasons.items():
+        candidate = create_predbat()
+        _, store, _ = arrival_baseline_inputs(candidate)
+        settings = car_settings(candidate)
+        candidate.args["car_charging_use_preconnection_soc_estimate"] = True
+        if fault in ("connection", "permission", "power", "authorization"):
+            store.records.clear()
+        if fault == "connection":
+            _set_entity(candidate, settings["connection_entity"], "disconnected", attributes={"retrievalstatus": "VALID"})
+        elif fault == "permission":
+            _set_entity(candidate, settings["permission_entity"], "off")
+        elif fault == "power":
+            _set_entity(candidate, "sensor.test_ev_power", "0.1", attributes={"unit_of_measurement": "kW"})
+        elif fault == "counter":
+            _set_entity(candidate, "sensor.test_ev_energy", "90", attributes={"unit_of_measurement": "kWh"})
+        elif fault == "fault":
+            store.records[("car_charging", "recurring_session")]["invalid"] = "recurring_meter_contradiction"
+        else:
+            settings["execution_authorised"] = False
+
+        result = resolve_recurring_session(candidate, settings=settings, now=candidate.now_utc)
+
+        assert result["status"] == "blocked" and result["reason"] == expected_reason, (fault, result)
+
+    candidate = create_predbat()
+    _, _, settings, store, _, _ = stopped_recurring_meter_inputs(candidate, unplugged_state=None)
+    candidate.args["car_charging_use_preconnection_soc_estimate"] = True
+
+    recovery = resolve_recurring_session(candidate, settings=settings, now=datetime(2026, 12, 11, 0, 55, tzinfo=timezone.utc))
+
+    assert recovery["reason"] == "recurring_unplugged_state_required", recovery
+    assert store.records[("car_charging", "recurring_session")]["invalid"] == "recurring_meter_stopped"
+
+
+def test_recurring_preconnection_soc_option_requires_a_boolean(base):
+    """A truthy string cannot silently opt a household into retained-SOC estimates."""
+    recurring_inputs(base)
+    base.args["car_charging_use_preconnection_soc_estimate"] = "true"
+
+    result = resolve_recurring_session(base, now=base.now_utc)
+
+    assert result["status"] == "blocked"
+    assert result["reason"] == "recurring_preconnection_soc_estimate_invalid"
+
+
 def run_car_planning_recurring_tests(base):
     """Run isolated standing-policy tests through the normal Predbat registry."""
     from unit_test import create_predbat
@@ -2285,6 +2472,13 @@ def run_car_planning_recurring_tests(base):
         test_recurring_stable_preconnection_soc_is_estimated_not_a_deadlock,
         test_recurring_preconnection_baseline_rejects_physical_relay_cycle,
         test_recurring_recent_lower_preplug_sample_is_only_an_estimate,
+        test_recurring_preconnection_soc_opt_in_uses_retained_value_as_estimate,
+        test_recurring_preconnection_soc_opt_in_accepts_a_real_zero,
+        test_recurring_preconnection_soc_opt_in_rejects_invalid_values_and_clocks,
+        test_recurring_old_full_preconnection_soc_is_not_observed_completion,
+        test_recurring_preconnection_estimate_keeps_the_configured_target,
+        test_recurring_preconnection_soc_opt_in_does_not_bypass_other_gates,
+        test_recurring_preconnection_soc_option_requires_a_boolean,
         test_vehicle_policy_contract,
     ):
         fresh = create_predbat()

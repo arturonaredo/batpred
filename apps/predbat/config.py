@@ -3063,6 +3063,7 @@ APPS_SCHEMA = {
     "car_charging_plugged_response": {"type": "string_list", "description": "Entity states that indicate a vehicle is physically plugged in."},
     "car_charging_control_model": {"type": "string", "description": "Selects the supported inverter and EV control model used for coupled planning."},
     "car_charging_allow_stale_soc_preview": {"type": "boolean", "description": "Allows stale vehicle charge readings for preview only, without authorising execution."},
+    "car_charging_use_preconnection_soc_estimate": {"type": "boolean", "description": "Allows a timestamped valid pre-connection vehicle SOC to seed an explicitly labelled estimate; it does not mark the target observed."},
     "car_charging_control_verified": {"type": "boolean", "description": "Records that the configured coupled inverter control path has been verified."},
     "car_charging_executor_verified": {"type": "boolean", "description": "Records that the external EV executor honours Predbat's authorisation lease."},
     "car_charging_deadline_grace_minutes": {"type": "integer", "min": 0, "max": 240, "description": "Maximum grace period after the target ready time for an eligible recurring ASAP session."},

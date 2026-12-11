@@ -230,6 +230,9 @@ def _resolve(base, settings, now):
     config = settings["recurring_session"]
     measurements = measurement_policy(base)
     power_factor = 1 + measurements["meter_power_tolerance_percent"] / 100
+    use_preconnection_soc_estimate = base.args.get("car_charging_use_preconnection_soc_estimate", False)
+    if type(use_preconnection_soc_estimate) is not bool:
+        raise ValueError("recurring_preconnection_soc_estimate_invalid")
     required_config = {"enabled", "policy_authorised_at", "energy_entity", "power_entity"}
     if not isinstance(config, dict) or set(config) not in (required_config, required_config | {"unplugged_state"}):
         raise ValueError("recurring_config_invalid")
@@ -477,10 +480,21 @@ def _resolve(base, settings, now):
             values.append(measured_at)
         return values
 
+    soc_observed_at = soc["last_updated"]
+    soc_source_at = soc["last_changed"]
     if new_session:
         if relay["state"] != "off" or power_kw > measurements["idle_power_kw"]:
             return unavailable("recurring_new_baseline_requires_off", end_session=False)
-        if measured >= target and (now - soc["last_updated"]).total_seconds() > measurements["soc_recent_seconds"]:
+        arrival_soc_at = None
+        arrival_connected_at = None
+        if use_preconnection_soc_estimate:
+            if not settings.get("soc_observed_at_entity") or not settings.get("connection_observed_at_entity"):
+                return unavailable("recurring_arrival_soc_pending", end_session=False)
+            try:
+                arrival_soc_at, arrival_connected_at = arrival_clocks()
+            except ValueError:
+                return unavailable("recurring_arrival_soc_pending", end_session=False)
+        if measured >= target and (now - soc["last_updated"]).total_seconds() > measurements["soc_recent_seconds"] and not (use_preconnection_soc_estimate and arrival_soc_at < arrival_connected_at):
             return unavailable("recurring_stale_full_soc", end_session=False)
         if recovering_meter_stop:
             try:
@@ -503,7 +517,12 @@ def _resolve(base, settings, now):
                 return unavailable("recurring_meter_stopped", end_session=False)
         # Give independently published arrival fields their configured recent
         # observation interval to settle before granting the first EV authority.
-        if measured > 0 and (settings.get("soc_observed_at_entity") or settings.get("connection_observed_at_entity")):
+        if use_preconnection_soc_estimate:
+            if arrival_soc_at < arrival_connected_at and relay["last_changed"] > min(arrival_connected_at, connection["value_last_changed"]):
+                return unavailable("recurring_arrival_soc_pending", end_session=False)
+            soc_observed_at = arrival_soc_at
+            soc_source_at = arrival_soc_at
+        elif measured > 0 and (settings.get("soc_observed_at_entity") or settings.get("connection_observed_at_entity")):
             try:
                 measured_at, connected_at = arrival_clocks()
             except ValueError:
@@ -525,7 +544,7 @@ def _resolve(base, settings, now):
             "connection_checked_at": connection["last_updated"].isoformat(),
             "initial_kwh": measured,
             "meter_baseline": total,
-            "soc_observed_at": soc["last_updated"].isoformat(),
+            "soc_observed_at": soc_observed_at.isoformat(),
             "last_energy": total,
             "last_checked": stamp,
             "last_energy_progress_at": stamp,
@@ -533,12 +552,28 @@ def _resolve(base, settings, now):
             "assessment": {},
             "anchor_kwh": measured,
             "anchor_energy": total,
-            "anchor_soc_at": soc["last_changed"].isoformat(),
+            "anchor_soc_at": soc_source_at.isoformat(),
             "last_vehicle_value": measured,
         }
         record.update(active=True, session=session)
+    else:
+        soc_observed_at = soc["last_updated"]
+        soc_source_at = soc["last_changed"]
     initial = _number(session["initial_kwh"], "initial", 0, capacity)
     started = _parse_entity_timestamp(session["started_at"], "session_start")
+    if use_preconnection_soc_estimate and not new_session:
+        try:
+            soc_clock = read(settings.get("soc_observed_at_entity"))
+            soc_source_at = _parse_entity_timestamp(soc_clock["state"], "soc_observed_at")
+            if soc_source_at > now:
+                raise ValueError("recurring_arrival_soc_pending")
+            soc_observed_at = soc_source_at
+        except ValueError:
+            soc_source_at = _parse_entity_timestamp(session["soc_observed_at"], "stored_soc_observed_at")
+            soc_observed_at = soc_source_at
+    stored_soc_at = _parse_entity_timestamp(session["soc_observed_at"], "stored_soc_observed_at")
+    if use_preconnection_soc_estimate and soc_source_at > stored_soc_at:
+        session["soc_observed_at"] = soc_source_at.isoformat()
     # Connection and SOC arrive independently. The first lower arrival value can
     # replace a pre-connection sample only before any possible local delivery.
     # Never reinterpret an already latched fault, a higher SOC, a relay cycle or
@@ -558,7 +593,9 @@ def _resolve(base, settings, now):
             return unavailable("recurring_arrival_soc_pending", end_session=False)
         if relay["last_changed"] > connected_at or (now - measured_at).total_seconds() > measurements["soc_recent_seconds"]:
             return unavailable("recurring_arrival_soc_pending", end_session=False)
-        session.update(initial_kwh=measured, anchor_kwh=measured, anchor_soc_at=soc["last_changed"].isoformat(), last_vehicle_value=measured, soc_observed_at=measured_at.isoformat())
+        soc_source_at = measured_at
+        soc_observed_at = measured_at
+        session.update(initial_kwh=measured, anchor_kwh=measured, anchor_soc_at=soc_source_at.isoformat(), last_vehicle_value=measured, soc_observed_at=soc_observed_at.isoformat())
         base.log("Info: EV delayed arrival SOC corrected before relay activation or AC delivery: {} to {} kWh".format(initial, measured))
         initial = measured
     elapsed = (now - started).total_seconds() / 3600
@@ -578,13 +615,13 @@ def _resolve(base, settings, now):
     ):
         invalid = "recurring_meter_contradiction"
     estimate = min(capacity, session["anchor_kwh"] + max(0, anchor_delta) * efficiency)
-    changed = soc["last_changed"] > started and abs(measured - initial) > 0.001
-    recent = changed and (now - soc["last_changed"]).total_seconds() <= measurements["soc_recent_seconds"]
+    changed = soc_source_at > started and abs(measured - initial) > 0.001
+    recent = changed and (now - soc_source_at).total_seconds() <= measurements["soc_recent_seconds"]
     tolerance = max(measurements["soc_tolerance_kwh"], capacity * measurements["soc_tolerance_percent"] / 100)
     if changed and (measured < initial - tolerance or measured > estimate + tolerance or (recent and abs(measured - estimate) > tolerance)):
         invalid = "recurring_soc_contradiction"
-    if not invalid and recent and measured != session["last_vehicle_value"] and soc["last_changed"] > _parse_entity_timestamp(session["anchor_soc_at"], "anchor_soc_at"):
-        session.update(anchor_kwh=measured, anchor_energy=total, anchor_soc_at=soc["last_changed"].isoformat())
+    if not invalid and recent and measured != session["last_vehicle_value"] and soc_source_at > _parse_entity_timestamp(session["anchor_soc_at"], "anchor_soc_at"):
+        session.update(anchor_kwh=measured, anchor_energy=total, anchor_soc_at=soc_source_at.isoformat(), soc_observed_at=soc_observed_at.isoformat())
     completed_observation = changed and measured >= target
     value = measured if recent or completed_observation else estimate
     if not invalid and progressed:
@@ -624,11 +661,18 @@ def _resolve(base, settings, now):
     if hard_end == departure:
         record.pop("deadline_grace_session", None)
     session["departure"] = departure.isoformat()
+    reported_soc_at = soc_observed_at if use_preconnection_soc_estimate else soc["last_updated"]
+    if recent or completed_observation:
+        soc_source = "changed_vehicle_value_under_standing_policy"
+    elif use_preconnection_soc_estimate and soc_source_at < started:
+        soc_source = "preconnection_vehicle_soc_estimate"
+    else:
+        soc_source = "standing_policy_meter_estimate"
     observation = {
         "ev_soc": value,
-        "ev_soc_source": "changed_vehicle_value_under_standing_policy" if recent or completed_observation else "standing_policy_meter_estimate",
-        "soc_observed_at": soc["last_updated"].isoformat(),
-        "soc_observation_age_minutes": (now - soc["last_updated"]).total_seconds() / 60,
+        "ev_soc_source": soc_source,
+        "soc_observed_at": reported_soc_at.isoformat(),
+        "soc_observation_age_minutes": (now - reported_soc_at).total_seconds() / 60,
         "ev_soc_is_estimate": not (recent or completed_observation),
         "ev_metered_ac_kwh": delta,
         "vehicle_value_kwh": measured,
@@ -654,7 +698,7 @@ def _resolve(base, settings, now):
         "status": "ready",
         "reason": None,
         "identity": session["identity"],
-        "session": {"available_from": session["started_at"], "departure": hard_end.isoformat(), "soc_kwh": value, "soc_observed_at": soc["last_updated"].isoformat()},
+        "session": {"available_from": session["started_at"], "departure": hard_end.isoformat(), "soc_kwh": value, "soc_observed_at": reported_soc_at.isoformat()},
         "ready_at": departure.isoformat(),
         "observation": observation,
         "latest_deadline": record["latest_deadline"],

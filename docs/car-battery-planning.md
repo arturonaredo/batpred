@@ -82,6 +82,7 @@ as session evidence remain values of their documented flat argument.
 | `car_charging_state_validity` | Optional `{attribute, valid_states}` telemetry quality policy; no vendor-specific marker is assumed. |
 | `car_charging_permission` | Schedule permission observation; only exact `on` grants permission. |
 | `car_charging_allow_stale_soc_preview` | Default false; allow a labelled last-known SOC assumption in shadow only, retaining freshness blockers. |
+| `car_charging_use_preconnection_soc_estimate` | Default false; for recurring sessions, allow an old but valid numeric SOC as an explicitly labelled starting estimate when both actual SOC and connection timestamps are configured. Republishing the cached value is not a new observation, and an old 100% never marks the target observed. |
 | `car_charging_control_verified` | Default false; operator attestation of commissioning for the selected hardware, topology, limits and controller. Not physical proof. |
 | `car_charging_executor_verified` | Default false; separate attestation that the sole external executor independently rejects invalid and expired version-1 leases, even if Predbat stops. |
 | `car_charging_plugged_observed_at` / `car_charging_soc_observed_at` | Offset-aware timestamps of the actual field observations, not cache-read times or unrelated messages. |
@@ -475,6 +476,17 @@ After that interval, a retained preconnection value may form an **estimated**
 baseline only if the relay remained OFF since both physical connection and its
 HA transition. Change-only integrations need not publish an identical SOC again
 to avoid a deadlock; this never relabels the retained reading as fresh.
+
+Households may explicitly set
+`car_charging_use_preconnection_soc_estimate: true` to skip that settling wait
+for a recurring-session baseline. Both
+`car_charging_soc_observed_at` and `car_charging_plugged_observed_at` must report
+the actual field times; the SoC time is retained in the estimate and is never
+replaced with the HA republish time. Numeric 0% remains valid, while unknown,
+unavailable, invalid, future or out-of-range values fail closed. Relay, power,
+meter, fault/recovery, target and execution-authorisation checks remain
+independent. No manual SOC confirmation or extra Storage record is introduced.
+The option does not assert that a stale 100% target was observed.
 
 A recent lower SOC can correct an initial sample that predates connection only
 with a recent, non-future physical measurement, idle power,
