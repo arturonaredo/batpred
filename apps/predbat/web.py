@@ -3370,6 +3370,7 @@ chart.render();
 
         # Get JSON data (with timestamps embedded in the JSON)
         plan_json = self.get_state_wrapper(entity_id=plan_entity, attribute="raw", default=None)
+        demand_text = None
         if plan_json:
             # Work on our own copy rather than modifying the
             # object returned from Home Assistant state.
@@ -3378,6 +3379,17 @@ chart.render();
             plan_json["car_charging_from_battery"] = bool(getattr(self.base, "car_charging_from_battery", True))
 
             plan_json["car_energy_reported_load"] = bool(getattr(self.base, "car_energy_reported_load", False))
+            report = getattr(self.base, "car_charging_report", None)
+            if isinstance(report, dict) and report.get("ev_available") is False:
+                forecast = report.get("conditional_ev_demand")
+                if isinstance(forecast, dict) and forecast.get("execution_permission") is False and isinstance(forecast.get("summary"), str):
+                    try:
+                        age = datetime.now(timezone.utc) - datetime.fromisoformat(report["generated_at"])
+                        if timedelta(0) <= age < timedelta(minutes=10):
+                            demand_text = forecast["summary"]
+                            plan_json["description"] = [*(plan_json.get("description") or []), demand_text]
+                    except (ValueError, KeyError, TypeError):
+                        pass
         plan_timestamp = plan_json.get("timestamp", None) if plan_json else None
 
         yesterday_json = self.get_state_wrapper(entity_id=yesterday_entity, attribute="json", default=None)
@@ -3423,6 +3435,9 @@ chart.render();
 
         # Calculate hash of overrides for change detection
         overrides_json = json.dumps(overrides, sort_keys=True)
+        if demand_text:
+            # The live explanation can appear or expire without a new native table timestamp.
+            overrides_json += json.dumps(demand_text)
         overrides_hash = hashlib.md5(overrides_json.encode()).hexdigest()
 
         # Find the newest timestamp among all data sources

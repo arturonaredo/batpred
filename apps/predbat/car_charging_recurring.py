@@ -698,7 +698,12 @@ def _resolve(base, settings, now):
             if arrival_soc_at < arrival_connected_at:
                 activated = _relay_activation_since(base, settings.get("relay_entity"), relay, arrival_connected_at, now, config["energy_entity"], meter, measurements["meter_stall_seconds"])
                 if activated is not False:
-                    return unavailable("recurring_arrival_soc_pending", end_session=False)
+                    blocked = unavailable("recurring_arrival_soc_pending", end_session=False)
+                    if activated is None and not recovering_meter_stop:
+                        # The percentage and its field clock passed validation, but delivery
+                        # since plug-in did not. This input belongs only to a demand scenario.
+                        blocked["demand_assumption"] = {"vehicle_kwh": measured, "measured_at": arrival_soc_at.isoformat(), "ready_by": departure.isoformat()}
+                    return blocked
             soc_observed_at = arrival_soc_at
             soc_source_at = arrival_soc_at
         elif measured > 0 and (settings.get("soc_observed_at_entity") or settings.get("connection_observed_at_entity")):

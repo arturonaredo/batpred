@@ -1710,7 +1710,8 @@ def evaluate_car_charging(base, publish=True):
             raise ValueError("Household economic fallback requires household handback opt-in")
         from car_charging_policy import household_reason
 
-        reason = household_reason(base)
+        planning_evidence = {}
+        reason = household_reason(base, planning_evidence=planning_evidence)
         if reason:
             from power_readiness import readiness_enabled
 
@@ -1718,18 +1719,23 @@ def evaluate_car_charging(base, publish=True):
                 from car_charging_household import evaluate_household_fallback
 
                 report = evaluate_household_fallback(base, settings, reason)
-                _publish_report(base, report, publish)
-                return report
-            report = _empty_report("household_fallback")
-            report.update(execution_reason=reason, requested_mode="apply", ev_available=False, household_executor="native", ev_soc_not_required=True)
-            from car_charging_recurring import recurring_enabled, resolve_recurring_session
+            else:
+                report = _empty_report("household_fallback")
+                report.update(execution_reason=reason, requested_mode="apply", ev_available=False, household_executor="native", ev_soc_not_required=True)
+                if planning_evidence:
+                    report["recurring_evidence"] = {"status": planning_evidence["status"], "latest_deadline": planning_evidence.get("latest_deadline")}
+                    from car_charging_arrival import arrival_evidence
 
-            if recurring_enabled(settings):
-                recurring = resolve_recurring_session(base)
-                report["recurring_evidence"] = {"status": recurring["status"], "latest_deadline": recurring.get("latest_deadline")}
-                from car_charging_arrival import arrival_evidence
+                    report["arrival_forecast"] = arrival_evidence(base)
+            from car_charging_arrival import conditional_ev_demand
 
-                report["arrival_forecast"] = arrival_evidence(base)
+            forecast = conditional_ev_demand(base, planning_evidence, _observation_clock())
+            if forecast and isinstance(report, dict):
+                report["conditional_ev_demand"] = forecast
+                # Domestic replay may republish its detached report; do not touch any commands or slots.
+                pending = getattr(base, "car_charging_pending", None)
+                if isinstance(pending, dict) and pending.get("domestic_only") is True and isinstance(pending.get("report"), dict):
+                    pending["report"]["conditional_ev_demand"] = deepcopy(forecast)
             _publish_report(base, report, publish)
             return report
         options = _options(base)

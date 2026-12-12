@@ -101,6 +101,16 @@ def test_web_preview_entry_points(base):
     cached = json.loads(asyncio.run(page.html_api_plan_data(request)).text)
     assert cached["unchanged"] is True
     assert not any(row[0] == "predbat.best_import_limit" for row in reads)
+    # Show only current model-only demand, without replacing native rows or leaking it into history.
+    summary = "Conditional EV demand: not authorised."
+    holder.car_charging_report = {"ev_available": False, "generated_at": now.isoformat(), "conditional_ev_demand": {"execution_permission": False, "summary": summary}}
+    shown = json.loads(asyncio.run(page.html_api_plan_data(request)).text)
+    assert shown["unchanged"] is False and shown["plan"]["description"] == [summary]
+    assert shown["plan"]["rows"] == native["rows"] and "description" not in native
+    request.rel_url.query["overrides_hash"] = shown["overrides_hash"]
+    holder.car_charging_report["generated_at"] = (now - timedelta(hours=1)).isoformat()
+    expired = json.loads(asyncio.run(page.html_api_plan_data(request)).text)
+    assert expired["unchanged"] is False and "description" not in expired["plan"]
 
 
 def test_domestic_readiness_preview_uses_paired_replay_and_no_ev_surface(base):

@@ -222,3 +222,73 @@ def arrival_evidence(base):
     """Expose assumptions in Show Debug without projecting them into an execution lease."""
     report = getattr(base, "car_charging_arrival_forecast", None)
     return {key: deepcopy(value) for key, value in report.items() if not key.startswith("_")} if isinstance(report, dict) else None
+
+
+def conditional_ev_demand(base, decision, now):
+    """Size a non-executable contiguous demand scenario at the configured AC rate."""
+    from car_charging_plan import _ev_charging_priority, _number, _parse_entity_timestamp
+
+    if decision.get("status") != "blocked" or decision.get("reason") != "recurring_arrival_soc_pending" or not decision.get("demand_assumption"):
+        return None
+    try:
+        source = decision["demand_assumption"]
+        capacity = _number(base.car_charging_battery_size[0], "capacity", 0.001)
+        initial = _number(source["vehicle_kwh"], "initial", 0, capacity)
+        target = _number(base.car_charging_limit[0], "target", 0, capacity)
+        rate = _number(base.car_charging_rate[0], "rate", 0.001)
+        efficiency = _number(base.car_charging_loss, "efficiency", 0.001, 1)
+        measured = _parse_entity_timestamp(source["measured_at"], "vehicle_measurement")
+        departure = _parse_entity_timestamp(source["ready_by"], "ready_by")
+        if not measured <= now < departure:
+            return None
+        zone = ZoneInfo(base.args["timezone"])
+        midnight = base.midnight_utc.astimezone(timezone.utc)
+        start = max(base.minutes_now, math.ceil((now - midnight).total_seconds() / (60 * PREDICT_STEP)) * PREDICT_STEP)
+        stop = min(base.minutes_now + base.forecast_minutes, math.floor((departure - midnight).total_seconds() / (60 * PREDICT_STEP)) * PREDICT_STEP)
+        needed = max(0.0, target - initial)
+        ac = needed / efficiency
+        minutes = math.ceil(ac / rate * 60)
+        count = min(max(0, (stop - start) // PREDICT_STEP), math.ceil(minutes / PREDICT_STEP))
+        forecast = {
+            "basis": "last_valid_vehicle_measurement_not_current_soc",
+            "soc_measured_at": measured.isoformat(),
+            "soc_percent": round(initial * 100 / capacity, 3),
+            "target_percent": round(target * 100 / capacity, 3),
+            "required_battery_kwh": needed,
+            "required_ac_kwh": ac,
+            "assumed_rate_kw": rate,
+            "minimum_minutes": minutes,
+            "ready_by_local": departure.astimezone(zone).isoformat(),
+            "execution_permission": False,
+            "site_feasibility": "not_validated",
+            "authority_blocker": decision["reason"],
+            "requested_window": None,
+            "summary": (
+                "Conditional EV demand: last vehicle reading {:.1f}% at {}; {:.2f} kWh to the requested target by {} (at least {} minutes at {:.2f} kW). " "Not authorised; site power and reserve have not been validated. No delivery is inferred."
+            ).format(initial * 100 / capacity, measured.astimezone(zone).isoformat(), needed, departure.astimezone(zone).isoformat(), minutes, rate),
+        }
+        priority = _ev_charging_priority(base)
+        if count <= 0 or priority not in ("cost", "asap"):
+            return forecast
+        if priority == "cost":
+            # Compare every complete contiguous block. Missing prices never become free energy.
+            totals = [0.0]
+            for minute in range(start, stop, PREDICT_STEP):
+                prices = [base.rate_import.get(m) for m in range(minute, minute + PREDICT_STEP)]
+                if any(type(p) not in (int, float) or not math.isfinite(p) for p in prices):
+                    return forecast
+                totals.append(totals[-1] + sum(prices))
+            offset = min(range(len(totals) - count), key=lambda i: round(totals[i + count] - totals[i], 8))
+            start += offset * PREDICT_STEP
+        end = start + count * PREDICT_STEP
+        forecast["requested_window"] = {
+            "basis": "tariff_only" if priority == "cost" else "earliest_only",
+            "start_local": (midnight + timedelta(minutes=start)).astimezone(zone).isoformat(),
+            "end_local": (midnight + timedelta(minutes=end)).astimezone(zone).isoformat(),
+            "ac_kwh": min(ac, rate * (end - start) / 60),
+        }
+        window = forecast["requested_window"]
+        forecast["summary"] += " Requested interval only: {} to {} ({:.2f} kWh AC).".format(window["start_local"], window["end_local"], window["ac_kwh"])
+        return forecast
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError, ArithmeticError):
+        return None

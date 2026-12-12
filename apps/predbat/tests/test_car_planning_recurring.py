@@ -2847,6 +2847,43 @@ def test_recurring_preconnection_soc_option_requires_a_boolean(base):
     assert result["reason"] == "recurring_preconnection_soc_estimate_invalid"
 
 
+def test_blocked_arrival_publishes_only_conditional_demand(base):
+    """A retained 16% sizes a tariff forecast, not an executable window or a metered delivery."""
+    from car_charging_plan import evaluate_car_charging
+    from car_charging_publish import car_plan_attributes
+
+    (_, writes, _, _), store, _ = arrival_baseline_inputs(base)
+    store.records.clear()
+    settings = car_settings(base)
+    base.args["car_charging_use_preconnection_soc_estimate"] = True
+    base.args["timezone"] = "Europe/Madrid"
+    settings.update(soc_entity_unit="%", ev_charging_priority="cost")
+    base.car_charging_battery_size = [19.53]
+    base.car_charging_limit = [19.53]
+    base.car_charging_loss = 0.92
+    base.car_charging_rate = [6.77]
+    base.forecast_minutes = 360
+    base.car_charging_plan_time = [(base.now_utc + timedelta(hours=5)).astimezone(ZoneInfo("Europe/Madrid")).strftime("%H:%M:%S")]
+    base.rate_import = {minute: 8.1 if minute >= base.minutes_now + 30 else 24.0 for minute in range(base.minutes_now, base.minutes_now + 361)}
+    before = deepcopy(base.car_charging_slots)
+    with patch.object(base.ha_interface, "get_history_window", return_value=None):
+        report = evaluate_car_charging(base, publish=False)
+        forecast = car_plan_attributes(report)["plan"]["conditional_ev_demand"]
+        assert forecast["soc_percent"] == 16 and forecast["soc_measured_at"] == base.ha_interface.dummy_items[settings["soc_observed_at_entity"]]["state"]
+        assert abs(forecast["required_battery_kwh"] - 16.4052) < 0.00001
+        assert abs(forecast["required_ac_kwh"] - 16.4052 / 0.92) < 0.00001 and forecast["minimum_minutes"] == 159
+        window = forecast["requested_window"]
+        start, end = (datetime.fromisoformat(window[key]) for key in ("start_local", "end_local"))
+        assert start == base.midnight_utc + timedelta(minutes=base.minutes_now + 30) and end - start == timedelta(minutes=160), window
+        assert start.utcoffset() == start.astimezone(ZoneInfo("Europe/Madrid")).utcoffset()
+        assert forecast["execution_permission"] is False and forecast["site_feasibility"] == "not_validated"
+        assert report["proposed_ev_windows"] == [] and base.car_charging_slots == before and not base.car_charging_pending
+        assert not store.records[("car_charging", "recurring_session")]["active"] and not writes
+        _set_entity(base, settings["permission_entity"], "off")
+        withdrawn = evaluate_car_charging(base, publish=False)
+        assert "conditional_ev_demand" not in withdrawn and withdrawn["proposed_ev_windows"] == [] and not writes
+
+
 def run_car_planning_recurring_tests(base):
     """Run isolated standing-policy tests through the normal Predbat registry."""
     from unit_test import create_predbat
@@ -2858,6 +2895,7 @@ def run_car_planning_recurring_tests(base):
         return False
 
     for test in (
+        test_blocked_arrival_publishes_only_conditional_demand,
         test_recurring_native_ready_and_dst,
         test_recurring_stored_baseline_and_real_timestamps,
         test_recurring_absence_and_reconnection,

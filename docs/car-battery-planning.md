@@ -749,3 +749,21 @@ as separate evidence. Synthetic fixtures use synthetic quantities; for example,
 additional supply, not invented EV modulation. Existing Python/kernel parity and
 ordinary disabled-path behaviour still matter. Sustained physical delivery,
 independent expiry response and departure success need separate measured evidence.
+
+### Conditional EV demand while waiting for arrival evidence
+
+With the pre-connection estimate enabled, a valid traction-battery reading can
+still describe **demand**, even when there is not enough charger history to
+open a metered session. The live Plan explanation and the car slot sensor's
+`plan.conditional_ev_demand` show the original measurement time, required
+battery and AC energy, minimum charging time and next local departure.
+If there is time in the forecast, ASAP uses the earliest interval; cost mode
+uses the cheapest contiguous interval with complete tariff data (earliest on
+a tie). An interval cut short by departure or horizon contains only the AC
+energy that fits. Missing prices leave the demand visible without an interval.
+
+This is a request at the configured charge rate, **not** a jointly validated
+EV/house schedule or a statement that the target is attainable. It does not
+reserve grid capacity, change the domestic reserve, add native EV slots, grant
+a lease, or credit any delivery. An observed relay activation, invalid SoC,
+unusable vehicle clocks, or withdrawn permission cannot create this forecast.

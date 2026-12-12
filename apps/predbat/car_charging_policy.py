@@ -7,7 +7,7 @@ import json
 import math
 
 
-def household_reason(base):
+def household_reason(base, *, planning_evidence=None):
     """Check availability BEFORE reading vehicle SOC or the confirmed-session meter."""
     settings = read_car_charging_config(base)
     if not isinstance(settings, dict) or settings.get("mode") != "apply" or settings.get("household_fallback") is not True:
@@ -15,7 +15,10 @@ def household_reason(base):
     from car_charging_recurring import recurring_enabled, resolve_recurring_session
 
     if recurring_enabled(settings):
-        return resolve_recurring_session(base)["reason"]
+        decision = resolve_recurring_session(base)
+        if planning_evidence is not None:
+            planning_evidence.update(decision)
+        return decision["reason"]
     from car_charging_plan import _read_entity_state, _observation_clock, _parse_entity_timestamp
 
     now = _observation_clock()
