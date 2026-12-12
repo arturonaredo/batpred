@@ -49,6 +49,8 @@ def _record_valid(record, now):
     if not isinstance(record, dict) or type(record.get("version")) is not int or record["version"] != 1 or type(record.get("active")) is not bool or not isinstance(record.get("policy"), str) or not isinstance(record.get("invalid"), str):
         raise ValueError("recurring_storage_corrupt")
     if record.get("session") is None:
+        if "meter_cycle" in record:
+            raise ValueError("recurring_storage_corrupt")
         return
     session = record["session"]
     required = {
@@ -79,6 +81,12 @@ def _record_valid(record, now):
         _number(session[name], name)
     if not isinstance(session["assessment"], dict):
         raise ValueError("recurring_storage_corrupt")
+    if "meter_cycle" in record:
+        cycle = record["meter_cycle"]
+        if not isinstance(cycle, dict) or set(cycle) != {"identity", "last_reset"} or cycle["identity"] != session["identity"]:
+            raise ValueError("recurring_storage_corrupt")
+        if cycle["last_reset"] is not None and _parse_entity_timestamp(cycle["last_reset"], "stored_meter_cycle") > _parse_entity_timestamp(session["started_at"], "session_start"):
+            raise ValueError("recurring_storage_corrupt")
 
 
 def _close_deadline(record, now, unavailable=False):
@@ -130,6 +138,50 @@ def _home_history_continuous(base, entity, since, transition, now):
         base.car_charging_home_history_check = {"key": key, "at": now, "continuous": continuous}
 
 
+def _meter_epoch(attributes, updated):
+    """Canonical reset instant at publication, or None for a meter without a cycle marker."""
+    from car_charging_plan import _parse_entity_timestamp
+
+    marker = attributes.get("last_reset")
+    if marker is None:
+        return None
+    epoch = _parse_entity_timestamp(marker, "meter_last_reset")
+    if epoch > updated:
+        raise ValueError("recurring_meter_contradiction")
+    return epoch.isoformat()
+
+
+def _legacy_meter_cycle(base, entity, session, meter, now):
+    """Prove the old numeric baseline belongs to the current epoch; distinguish missing evidence from a witnessed reset."""
+    from car_charging_plan import _parse_entity_timestamp
+
+    since = _parse_entity_timestamp(session["started_at"], "session_start")
+    try:
+        history = base.ha_interface.get_history_window(entity, since, now, significant_changes_only=False)
+        if not isinstance(history, list) or len(history) != 1 or not isinstance(history[0], list) or not history[0]:
+            return None
+        previous = None
+        cache_epoch = _meter_epoch(meter["attributes"], meter["last_updated"])
+        for row in history[0]:
+            if row["entity_id"] != entity:
+                return None
+            changed = _parse_entity_timestamp(row["last_changed"], "meter_history_changed")
+            updated = _parse_entity_timestamp(row["last_updated"], "meter_history_updated")
+            total = normalise_car_meter(base, row, "kWh")["state"]
+            if changed > updated or updated > now or (previous and (changed < previous[0] or updated < previous[1])):
+                return None
+            if (previous is None and updated > since) or (updated <= since and total != session["meter_baseline"]):
+                return None
+            if _meter_epoch(row["attributes"], updated) != cache_epoch or (previous and total < previous[2]):
+                return False
+            previous = (changed, updated, total)
+        if previous != (meter["last_changed"], meter["last_updated"], meter["state"]) or previous[1] < since:
+            return None
+        return True
+    except Exception:
+        return None
+
+
 def _meter_confirms_idle_restores(base, entity, meter, since, now, restores, max_age):
     """Require the same AC total at plug-in and through the latest post-connection meter publication."""
     from car_charging_plan import _parse_entity_timestamp
@@ -139,8 +191,7 @@ def _meter_confirms_idle_restores(base, entity, meter, since, now, restores, max
         return False
     # A reset can hide delivery even when the displayed total stays exactly flat.
     # Meters without a reset marker may still supply a lifetime total.
-    marker = meter["attributes"].get("last_reset")
-    cache_epoch = _parse_entity_timestamp(marker, "meter_last_reset") if marker is not None else None
+    cache_epoch = _meter_epoch(meter["attributes"], meter["last_updated"])
     stamps = []
     previous = None
     for row in history[0]:
@@ -148,9 +199,7 @@ def _meter_confirms_idle_restores(base, entity, meter, since, now, restores, max
             return False
         changed = _parse_entity_timestamp(row["last_changed"], "meter_history_changed")
         updated = _parse_entity_timestamp(row["last_updated"], "meter_history_updated")
-        marker = row["attributes"].get("last_reset")
-        epoch = _parse_entity_timestamp(marker, "meter_history_last_reset") if marker is not None else None
-        if epoch != cache_epoch or (epoch is not None and epoch > updated):
+        if _meter_epoch(row["attributes"], updated) != cache_epoch:
             return False
         if changed > updated or updated > now or (previous and (changed < stamps[-1] or updated < previous)) or (not stamps and updated > since):
             return False
@@ -468,8 +517,17 @@ def _resolve(base, settings, now):
         }
         record.pop("meter_stopped_at", None)
 
+    try:
+        meter_epoch = _meter_epoch(meter["attributes"], meter["last_updated"])
+    except ValueError:
+        if session is None:
+            return unavailable("recurring_arrival_soc_pending", end_session=False)
+        if recovering_meter_stop:
+            archive_meter_stop()
+        record["invalid"] = "recurring_meter_contradiction"
+        return unavailable(record["invalid"], end_session=False)
     if session is not None:
-        if total < session["last_energy"]:
+        if total < session["last_energy"] or ("meter_cycle" in record and record["meter_cycle"]["last_reset"] != meter_epoch):
             if recovering_meter_stop:
                 archive_meter_stop()
             record["invalid"] = "recurring_meter_contradiction"
@@ -558,6 +616,16 @@ def _resolve(base, settings, now):
             ):
                 return unavailable("recurring_meter_stopped", end_session=False)
     new_session = (not record["active"] and not acknowledged) or session is None or new_home or new_connection
+    if session is not None and "meter_cycle" not in record and (not new_session or recovering_meter_stop):
+        consistent = _legacy_meter_cycle(base, config["energy_entity"], session, meter, now)
+        if consistent is None:
+            return unavailable("recurring_meter_cycle_unproven", end_session=False)
+        if not consistent:
+            if recovering_meter_stop:
+                archive_meter_stop()
+            record["invalid"] = "recurring_meter_contradiction"
+            return unavailable(record["invalid"], end_session=False)
+        record["meter_cycle"] = {"identity": session["identity"], "last_reset": meter_epoch}
     _close_deadline(record, now, unavailable=new_session)
 
     def arrival_clocks():
@@ -648,7 +716,7 @@ def _resolve(base, settings, now):
             "anchor_soc_at": soc_source_at.isoformat(),
             "last_vehicle_value": measured,
         }
-        record.update(active=True, session=session)
+        record.update(active=True, session=session, meter_cycle={"identity": session["identity"], "last_reset": meter_epoch})
     else:
         soc_observed_at = soc["last_updated"]
         soc_source_at = soc["last_changed"]

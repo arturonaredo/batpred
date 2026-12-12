@@ -497,6 +497,15 @@ the first and last totals match.
 This establishes no **metered delivery**, not uninterrupted physical relay
 continuity. A stale 100% reading is never an observed completion.
 
+Every recurring session retains the AC counter's `last_reset` (or its absence)
+with the session identity. A later change blocks the session before any new
+kWh are credited, even if the total appears stable or increases plausibly.
+Restarting Predbat or rolling over a deadline does not clear this fault.
+For a session saved by an older version, Predbat checks Recorder from the
+original numeric baseline through the current reading instead of assuming they
+share a cycle. Missing evidence leaves the old baseline intact and blocks
+the estimate. A new, independently established session uses its own baseline.
+
 A recent lower SOC can correct an initial sample that predates connection only
 with a recent, non-future physical measurement, idle power,
 exactly unchanged cumulative energy and relay OFF since before connection, not

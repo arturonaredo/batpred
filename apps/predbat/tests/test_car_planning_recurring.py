@@ -140,6 +140,109 @@ def test_recurring_counter_failure_survives_restart_and_rollover(base):
         assert resolve_recurring_session(base, now=base.now_utc + timedelta(hours=hours))["reason"] == "recurring_meter_contradiction"
 
 
+def test_recurring_meter_epoch_survives_restart(base):
+    """Only energy from the original meter cycle may advance a resumed session's estimate."""
+    (_, writes, _, _), store = recurring_inputs(base)
+    key = ("car_charging", "recurring_session")
+    entity = "sensor.test_ev_energy"
+    now = base.now_utc
+    old = (now - timedelta(days=1)).isoformat()
+    later = now + timedelta(minutes=10)
+    reset = (later - timedelta(minutes=1)).isoformat()
+
+    def publish(total, marker, at):
+        """Publish cached meter metadata without sending a command."""
+        attrs = {"unit_of_measurement": "kWh"}
+        if marker is not None:
+            attrs["last_reset"] = marker
+        _set_entity(base, entity, total, attributes=attrs, last_changed=at, last_updated=at)
+
+    for baseline, current, total, allowed in (
+        (old, reset, "100", False),
+        (old, reset, "100.25", False),
+        (old, None, "100.25", False),
+        (None, reset, "100.25", False),
+        (old, "unknown", "100", False),
+        (old, (later + timedelta(minutes=1)).isoformat(), "100", False),
+        (old, datetime.fromisoformat(old).astimezone(ZoneInfo("Europe/Madrid")).isoformat(), "100.25", True),
+        (None, None, "100.25", True),
+    ):
+        store.records.clear()
+        base.components = SimpleNamespace(get_component=lambda name: store)
+        publish("100", baseline, now)
+        first = resolve_recurring_session(base, now=now)
+        assert first["status"] == "ready", first
+        restored = RecurringStorage()
+        restored.records = deepcopy(store.records)
+        base.components = SimpleNamespace(get_component=lambda name: restored)
+        publish(total, current, later)
+        result = resolve_recurring_session(base, now=later)
+        if allowed:
+            assert result["identity"] == first["identity"] and result["observation"]["ev_metered_ac_kwh"] == 0.25
+        else:
+            assert result.get("reason") == "recurring_meter_contradiction", (baseline, current, total, result["status"])
+            assert restored.records[key]["session"] == store.records[key]["session"]
+            publish("100", baseline, later)
+            assert resolve_recurring_session(base, now=later + timedelta(days=1)).get("reason") == "recurring_meter_contradiction"
+        assert not writes
+
+
+def test_recurring_legacy_meter_epoch_requires_history(base):
+    """A stored pre-upgrade baseline cannot acquire the current epoch by assumption."""
+    (_, writes, _, _), store = recurring_inputs(base)
+    entity = "sensor.test_ev_energy"
+    now = base.now_utc
+    earlier = now - timedelta(minutes=1)
+    later = now + timedelta(minutes=10)
+    old = (now - timedelta(days=1)).isoformat()
+    units = {"unit_of_measurement": "kWh"}
+    key = ("car_charging", "recurring_session")
+
+    def sample(total, marker, at):
+        """Construct one complete Recorder observation."""
+        return {"entity_id": entity, "state": total, "attributes": {**units, "last_reset": marker}, "last_changed": at.isoformat(), "last_updated": at.isoformat()}
+
+    _set_entity(base, entity, "100", attributes={**units, "last_reset": old}, last_changed=earlier, last_updated=earlier)
+    assert resolve_recurring_session(base, now=now)["status"] == "ready"
+    legacy = deepcopy(store.records[key])
+    legacy.pop("meter_cycle", None)
+    _set_entity(base, entity, "100.25", attributes={**units, "last_reset": old}, last_changed=later, last_updated=later)
+    anchor, end = sample("100", old, earlier), sample("100.25", old, later)
+    for rows, allowed in (
+        ([], False),
+        ([end], False),
+        ([anchor], False),
+        ([sample("99", old, earlier), end], False),
+        ([anchor, sample("100.25", old, now), end], False),
+        ([anchor, sample("100", now.isoformat(), now), end], False),
+        ([anchor, sample("99", old, now), end], False),
+        ([anchor, end], True),
+    ):
+        store.records[key] = deepcopy(legacy)
+        with patch.object(base.ha_interface, "get_history_window", return_value=[rows], create=True):
+            decision = resolve_recurring_session(base, now=later)
+        if allowed:
+            assert decision["status"] == "ready" and decision["observation"]["ev_metered_ac_kwh"] == 0.25, decision
+            assert store.records[key]["meter_cycle"]["last_reset"] == old
+        else:
+            assert decision["status"] == "blocked" and store.records[key]["session"] == legacy["session"]
+        assert not writes
+
+
+def test_recurring_meter_epoch_is_bound_to_the_saved_session(base):
+    """Malformed cycle data or a different session identity cannot authorise an estimate after restart."""
+    (_, writes, _, _), store = recurring_inputs(base)
+    key = ("car_charging", "recurring_session")
+    now = base.now_utc
+    assert resolve_recurring_session(base, now=now)["status"] == "ready"
+    saved = deepcopy(store.records[key])
+    for cycle in (None, {}, {"identity": "other", "last_reset": None}, {"identity": saved["session"]["identity"], "last_reset": (now + timedelta(seconds=1)).isoformat()}):
+        store.records[key] = {**deepcopy(saved), "meter_cycle": cycle}
+        decision = resolve_recurring_session(base, now=now)
+        assert decision.get("reason") == "recurring_storage_corrupt", decision
+        assert store.records[key]["session"] == saved["session"] and not writes
+
+
 def test_recurring_storage_and_unauthorised_gates(base):
     """Missing/failed/corrupt storage and a disabled policy cannot grant authority."""
     _, store = recurring_inputs(base)
@@ -2685,6 +2788,9 @@ def run_car_planning_recurring_tests(base):
         test_recurring_stored_baseline_and_real_timestamps,
         test_recurring_absence_and_reconnection,
         test_recurring_counter_failure_survives_restart_and_rollover,
+        test_recurring_meter_epoch_survives_restart,
+        test_recurring_legacy_meter_epoch_requires_history,
+        test_recurring_meter_epoch_is_bound_to_the_saved_session,
         test_recurring_storage_and_unauthorised_gates,
         test_recurring_rollover_preserves_energy_and_evidence,
         test_recurring_fetch_does_not_read_vehicle_soc,
