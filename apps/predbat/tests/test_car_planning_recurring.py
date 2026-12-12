@@ -1772,6 +1772,31 @@ def handoff_inputs(base, next_ev=True):
     return fixture
 
 
+def test_midnight_ev_handoff(base):
+    """Keep the original dispatch clock when fetch resets the planning day."""
+    from car_charging_execute import publish_car_charging_slot
+
+    with patch("tests.test_car_planning_native.FIXTURE_MINUTES_NOW", 1435):
+        _, writes, _, _ = handoff_inputs(base)
+    count = len(writes)
+    boundary = base.midnight_utc + timedelta(days=1)
+    assert base.car_charging_execution["command"]["end"] == 1440
+    with patch("car_charging_plan._observation_clock", return_value=boundary - timedelta(seconds=15)):
+        publish_car_charging_slot(base, renew=True)
+    assert base.car_charging_execution is not None
+    base.midnight_utc = base.now_utc = boundary
+    base.minutes_now = 0
+    base.rate_import[0] = 10
+    for seconds, renew in ((2, False), (29, True), (30, True)):
+        with patch("car_charging_plan._observation_clock", return_value=boundary + timedelta(seconds=seconds)):
+            publish_car_charging_slot(base, renew=renew)
+        slot = base.dashboard_values["binary_sensor." + base.prefix + "_car_charging_slot"]
+        assert slot["state"] == ("on" if seconds < 30 else "off"), (seconds, base.car_charging_report.get("execution_reason"))
+        if seconds < 30:
+            assert datetime.fromisoformat(slot["attributes"]["valid_until"]) == boundary + timedelta(seconds=30)
+        assert len(writes) == count
+
+
 def test_recurring_domestic_boundary_keeps_only_bounded_ev_handoff(base):
     """An already-ON EV survives domestic target-boundary latency, never an off slot or stale plan."""
     from car_charging_execute import publish_car_charging_slot
@@ -3022,6 +3047,7 @@ def run_car_planning_recurring_tests(base):
         test_recurring_stop_acknowledgement_scope,
         test_recurring_acknowledged_stop_native_lease,
         test_recurring_stop_acknowledgement_keeps_electrical_guards,
+        test_midnight_ev_handoff,
         test_recurring_domestic_boundary_keeps_only_bounded_ev_handoff,
         test_recurring_handoff_cannot_waive_independent_guards,
         test_recurring_acknowledgement_survives_proven_cold_home_heartbeat,

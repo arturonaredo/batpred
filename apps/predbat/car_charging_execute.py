@@ -818,7 +818,7 @@ def _ev_handoff_until(base, options, run, commands):
 def _receipt_authority_end(base, options, receipt):
     """Keep overlap non-rolling and independently capped, while retaining every live guard."""
     command = receipt["command"]
-    end = base.midnight_utc + timedelta(minutes=command["end"])
+    end = _stamp(receipt["dispatch_midnight"]) + timedelta(minutes=command["end"])
     handoff = receipt.get("ev_handoff_until")
     if handoff is None:
         return end
@@ -933,6 +933,7 @@ def execute_car_charging_plan(base):
         base.car_charging_execution = {
             "generated_at": now.isoformat(),
             "plan_generated_at": pending["report"]["generated_at"],
+            "dispatch_midnight": base.midnight_utc.isoformat(),
             "expires_at": expires.isoformat(),
             "command": run,
             "ev_handoff_until": handoff,
@@ -1005,7 +1006,8 @@ def publish_car_charging_slot(base, renew=False):
         command = receipt["command"]
         _intent(command, inverter, bool(options.get("grid_charge_support_w")))
         authority_end = _receipt_authority_end(base, options, receipt)
-        _require(command["start"] <= minute and now < authority_end, "command_authority_expired")
+        start = _stamp(receipt["dispatch_midnight"]) + timedelta(minutes=command["start"])
+        _require(start <= now < authority_end, "command_authority_expired")
         solar = _ev_permitted(base, options, relay, now, command["ev_on"])
         if solar:
             _require(command["target_soc"] == 0 and not command["freeze"], "solar_requires_demand")
