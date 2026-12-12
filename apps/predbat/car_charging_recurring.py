@@ -83,8 +83,12 @@ def _record_valid(record, now):
         raise ValueError("recurring_storage_corrupt")
     if "meter_cycle" in record:
         cycle = record["meter_cycle"]
-        if not isinstance(cycle, dict) or set(cycle) != {"identity", "last_reset"} or cycle["identity"] != session["identity"]:
+        if not isinstance(cycle, dict) or set(cycle) not in ({"identity", "last_reset"}, {"identity", "last_reset", "publication"}) or cycle["identity"] != session["identity"]:
             raise ValueError("recurring_storage_corrupt")
+        if "publication" in cycle:
+            pub = cycle["publication"]
+            if not isinstance(pub, list) or len(pub) != 2 or not _parse_entity_timestamp(pub[0], "meter_changed") <= _parse_entity_timestamp(pub[1], "meter_updated") <= _parse_entity_timestamp(session["last_checked"], "last_checked"):
+                raise ValueError("recurring_storage_corrupt")
         if cycle["last_reset"] is not None and _parse_entity_timestamp(cycle["last_reset"], "stored_meter_cycle") > _parse_entity_timestamp(session["started_at"], "session_start"):
             raise ValueError("recurring_storage_corrupt")
 
@@ -151,17 +155,19 @@ def _meter_epoch(attributes, updated):
     return epoch.isoformat()
 
 
-def _legacy_meter_cycle(base, entity, session, meter, now):
-    """Prove the old numeric baseline belongs to the current epoch; distinguish missing evidence from a witnessed reset."""
+def _legacy_meter_cycle(base, entity, session, meter, now, publication=None):
+    """Check all recorded totals from an accepted sample (or the legacy session start) to cache."""
     from car_charging_plan import _parse_entity_timestamp
 
-    since = _parse_entity_timestamp(session["started_at"], "session_start")
+    since = _parse_entity_timestamp(publication[1] if publication else session["started_at"], "history_start")
+    anchor_total = session["last_energy"] if publication else session["meter_baseline"]
     try:
         history = base.ha_interface.get_history_window(entity, since, now, significant_changes_only=False)
         if not isinstance(history, list) or len(history) != 1 or not isinstance(history[0], list) or not history[0]:
             return None
         previous = None
         cache_epoch = _meter_epoch(meter["attributes"], meter["last_updated"])
+        anchored = False
         for row in history[0]:
             if row["entity_id"] != entity:
                 return None
@@ -170,12 +176,20 @@ def _legacy_meter_cycle(base, entity, session, meter, now):
             total = normalise_car_meter(base, row, "kWh")["state"]
             if changed > updated or updated > now or (previous and (changed < previous[0] or updated < previous[1])):
                 return None
-            if (previous is None and updated > since) or (updated <= since and total != session["meter_baseline"]):
+            if publication and updated < since:
+                # The HA request starts at whole-second precision.
+                if anchored:
+                    return None
+                continue
+            if (not anchored and updated > since) or (updated <= since and total != anchor_total):
                 return None
+            if publication and not anchored and (changed != _parse_entity_timestamp(publication[0], "meter_changed") or updated != since):
+                return None
+            anchored = True
             if _meter_epoch(row["attributes"], updated) != cache_epoch or (previous and total < previous[2]):
                 return False
             previous = (changed, updated, total)
-        if previous != (meter["last_changed"], meter["last_updated"], meter["state"]) or previous[1] < since:
+        if not anchored or previous != (meter["last_changed"], meter["last_updated"], meter["state"]) or previous[1] < since:
             return None
         return True
     except Exception:
@@ -616,8 +630,13 @@ def _resolve(base, settings, now):
             ):
                 return unavailable("recurring_meter_stopped", end_session=False)
     new_session = (not record["active"] and not acknowledged) or session is None or new_home or new_connection
-    if session is not None and "meter_cycle" not in record and (not new_session or recovering_meter_stop):
-        consistent = _legacy_meter_cycle(base, config["energy_entity"], session, meter, now)
+    if meter["last_changed"] > meter["last_updated"]:
+        return unavailable("recurring_meter_cycle_unproven", end_session=False)
+    publication = [meter[key].isoformat() for key in ("last_changed", "last_updated")]
+    cycle = record.get("meter_cycle", {})
+    previous_pub = cycle.get("publication")
+    if session is not None and (not new_session or recovering_meter_stop) and (not cycle or (meter_epoch is None and (previous_pub != publication or total != session["last_energy"]))):
+        consistent = _legacy_meter_cycle(base, config["energy_entity"], session, meter, now, previous_pub)
         if consistent is None:
             return unavailable("recurring_meter_cycle_unproven", end_session=False)
         if not consistent:
@@ -625,7 +644,6 @@ def _resolve(base, settings, now):
                 archive_meter_stop()
             record["invalid"] = "recurring_meter_contradiction"
             return unavailable(record["invalid"], end_session=False)
-        record["meter_cycle"] = {"identity": session["identity"], "last_reset": meter_epoch}
     _close_deadline(record, now, unavailable=new_session)
 
     def arrival_clocks():
@@ -716,7 +734,7 @@ def _resolve(base, settings, now):
             "anchor_soc_at": soc_source_at.isoformat(),
             "last_vehicle_value": measured,
         }
-        record.update(active=True, session=session, meter_cycle={"identity": session["identity"], "last_reset": meter_epoch})
+        record.update(active=True, session=session, meter_cycle={"identity": session["identity"], "last_reset": meter_epoch, "publication": publication})
     else:
         soc_observed_at = soc["last_updated"]
         soc_source_at = soc["last_changed"]
@@ -851,6 +869,7 @@ def _resolve(base, settings, now):
         last_vehicle_value=measured,
         assessment={"at": now.isoformat(), "soc_kwh": value, "shortfall_kwh": max(0, target - value), "is_estimate": observation["ev_soc_is_estimate"], "observed_target_met": observation["observed_target_met"]},
     )
+    record["meter_cycle"] = {"identity": session["identity"], "last_reset": meter_epoch, "publication": publication}
     if acknowledged:
         record["active"] = True
         session["home_transition"] = transition.isoformat()

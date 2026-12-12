@@ -501,6 +501,13 @@ Every recurring session retains the AC counter's `last_reset` (or its absence)
 with the session identity. A later change blocks the session before any new
 kWh are credited, even if the total appears stable or increases plausibly.
 Restarting Predbat or rolling over a deadline does not clear this fault.
+For a counter without `last_reset`, Predbat also saves the timestamps of the
+accepted meter publication. Before using a new publication in the same session,
+it checks every Recorder reading from that exact sample to the current one.
+A recorded decline blocks the session even if the total has since recovered.
+A missing endpoint, an unavailable reading or missing history blocks the
+estimate without advancing the saved sample. This checks recorded energy;
+a reset and recovery never reported by the meter cannot be detected from it.
 For a session saved by an older version, Predbat checks Recorder from the
 original numeric baseline through the current reading instead of assuming they
 share a cycle. Missing evidence leaves the old baseline intact and blocks
