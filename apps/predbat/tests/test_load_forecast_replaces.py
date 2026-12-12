@@ -305,6 +305,18 @@ def test_load_forecast_replaces(my_predbat):
         print("ERROR: weighted future space-heating removal is not observable")
         failed = True
 
+    # A validated scheduled component keeps its timing. Only the residual house load
+    # swings; neither scenario scaling nor the historical component may disappear.
+    for scheduled, peak, trough in [(False, 0.0135, 0.0045), (True, 0.0115, 0.0065)]:
+        _, _, combined_profile = _run_pair(my_predbat, now_utc, replacement_spec={"energy": ENERGY_ENTITY, "active": ACTIVE_ENTITY, **({"scheduled_profile": True} if scheduled else {})})
+        my_predbat.load_forecast = combined_profile
+        my_predbat.load_forecast_only = True
+        stepped = my_predbat.step_data_history({}, my_predbat.minutes_now, False, type_load=True, load_forecast=combined_profile, scale_fixed=2.0, cloud_factor=0.5)
+        if abs(stepped[5] - 2 * peak) > 0.0003 or abs(stepped[10] - 2 * trough) > 0.0003:
+            print("ERROR: scheduled profile divergence incorrect", scheduled, stepped[5], stepped[10])
+            failed = True
+    _run_pair(my_predbat, now_utc, shuffle=True, reset=True)
+
     # The raw whole-house bucket and EV meter are distinct inputs; replacement must not substitute one for the other.
     _, raw_house_bucket = my_predbat.get_filtered_load_minute(my_predbat.load_minutes, 1440, historical=False, step=5, base_in_raw=False)
     ev_bucket = sum(my_predbat.get_from_incrementing(my_predbat.car_charging_energy, minute) for minute in range(1440, 1445))

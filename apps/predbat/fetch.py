@@ -371,6 +371,8 @@ class Fetch:
             load_forecast = {}
         values = {}
         cloud_diff = 0
+        scheduled = getattr(self, "load_scheduled_profile", {}) if type_load and not forward and cloud_factor and load_forecast is getattr(self, "load_forecast", None) else {}
+        fixed_energy = {}
 
         for minute in range(0, self.forecast_minutes + self.plan_interval_minutes, step):
             value = 0
@@ -409,6 +411,11 @@ class Fetch:
                 load_extra += load_adjust.get(minute_absolute, 0) * step / float(self.plan_interval_minutes)  # The kWh figure is for the plan interval period, so divide by plan_interval_minutes and times by step
             load_extra = max(load_extra, -value)  # Don't allow going to negative load values
             values[minute] = dp4((value + load_extra) * scaling_dynamic * scale_slot * scale_fixed)
+            if scheduled:
+                # Same cumulative sampling and scaling as the aggregate above. This
+                # is a component of that aggregate, not energy to add a second time.
+                fixed = self.get_from_incrementing(scheduled, minute_absolute, backwards=False) * step * scaling_dynamic * scale_slot * scale_fixed
+                fixed_energy[minute] = max(0.0, min(values[minute], dp4(fixed)))
 
             # Apply dynamic baseline
             if minute_absolute in load_baseline:
@@ -523,13 +530,14 @@ class Fetch:
                     # past forecast_minutes, so values.get(minute + step) finds a real bucket that
                     # this loop will never reach to repay, leaking that borrow into the total.
                     if minute < last_minute:
-                        cloud_diff += min(values[minute] * cloud_factor, values.get(minute + step, 0) * cloud_factor)
+                        cloud_diff += min(values[minute] - fixed_energy.get(minute, 0), values.get(minute + step, 0) - fixed_energy.get(minute + step, 0)) * cloud_factor
                         values[minute] += cloud_diff
                 else:
                     # The dynamic load baseline is a floor, applied in the fill loop above. The
                     # subtract has to respect it or the modulation walks straight back through it -
                     # only ever an issue since the load arrays started being modulated at all.
                     floor = load_baseline.get(minute + minutes_now, 0.0) if load_baseline else 0.0
+                    floor = max(floor, fixed_energy.get(minute, 0))
                     subtract = min(cloud_diff, max(values[minute] - floor, 0.0))
                     values[minute] -= subtract
                     cloud_diff = 0
@@ -5136,6 +5144,7 @@ class Fetch:
         load_forecast_final = {}
         load_forecast_array = []
         load_forecast_replacements = []
+        self.load_scheduled_profile = {}
         # The double-underscore key is excluded from debug/MCP state snapshots; it holds live history arrays.
         setattr(self, "__load_forecast_replacements", load_forecast_replacements)
 
@@ -5188,7 +5197,7 @@ class Fetch:
             if isinstance(spec, str):
                 energy_entity = spec
                 active_entity = None
-            elif isinstance(spec, dict) and set(spec).issubset({"energy", "active"}):
+            elif isinstance(spec, dict) and set(spec).issubset({"energy", "active", "scheduled_profile"}) and isinstance(spec.get("scheduled_profile", False), bool):
                 energy_entity = spec.get("energy")
                 active_entity = spec.get("active")
             else:
@@ -5563,6 +5572,10 @@ class Fetch:
                     try:
                         load_forecast, replacement = prepare_replacement(source_ref, data)
                         load_forecast_replacements.append(replacement)
+                        source_spec = replacements_config[source_ref]
+                        if isinstance(source_spec, dict) and source_spec.get("scheduled_profile") is True:
+                            for minute, value in load_forecast.items():
+                                self.load_scheduled_profile[minute] = self.load_scheduled_profile.get(minute, 0.0) + value
                         self.log(
                             "Load forecast replacement binding accepted: source={} energy={} active={} forecast_age_minutes={:.1f} counter_history_covered_minutes={} counter_history_uncovered_minutes={} active_history_covered_minutes={} future_forecast_covered_minutes={}".format(
                                 replacement["source"],
