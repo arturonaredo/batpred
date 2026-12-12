@@ -13,7 +13,7 @@ from unittest.mock import patch, MagicMock
 from http_sync import HttpConnectionError, HttpError, HttpJSONDecodeError, HttpTimeout
 
 from tests.test_hainterface_common import MockBase, MockDatabaseManager, create_ha_interface, create_mock_requests_response, make_fake_time
-from ha import HAInterface, HA_OUTAGE_LIMIT_SECONDS, HA_STARTUP_API_RETRY_INTERVAL, HA_STARTUP_API_RETRY_TIMEOUT
+from ha import HAInterface, HA_OUTAGE_LIMIT_SECONDS, HA_STARTUP_API_RETRY_INTERVAL, HA_STARTUP_API_RETRY_TIMEOUT, TIME_FORMAT_HA
 
 
 def test_hainterface_api_call_get(my_predbat=None):
@@ -1111,6 +1111,25 @@ def test_hainterface_get_history_from_time(my_predbat=None):
     return failed
 
 
+def test_hainterface_get_history_window_all_changes(my_predbat=None):
+    """Request every recorded state change when a safety check needs a complete transition chain."""
+    mock_base = MockBase()
+    ha_interface = create_ha_interface(mock_base, ha_key="test_key", db_enable=False, db_mirror_ha=False, db_primary=False)
+    start = datetime(2026, 12, 11, 8, 0, tzinfo=timezone.utc)
+    end = datetime(2026, 12, 11, 9, 0, tzinfo=timezone.utc)
+
+    with patch.object(ha_interface, "api_call", return_value=[[]]) as api_call:
+        result = ha_interface.get_history_window("switch.test_relay", start, end, significant_changes_only=False)
+
+    assert result == [[]]
+    assert api_call.call_args.args[1] == {
+        "filter_entity_id": "switch.test_relay",
+        "end_time": end.strftime(TIME_FORMAT_HA),
+        "significant_changes_only": 0,
+    }
+    return 0
+
+
 def test_hainterface_get_history_from_time_db(my_predbat=None):
     """Test get_history() passes from_time to the database in db_primary mode"""
     print("\n=== Testing HAInterface get_history() with from_time from the database ===")
@@ -1173,6 +1192,7 @@ def run_hainterface_api_tests(my_predbat):
     failed += test_hainterface_get_history_no_key(my_predbat)
     failed += test_hainterface_get_history_api_error(my_predbat)
     failed += test_hainterface_get_history_from_time(my_predbat)
+    failed += test_hainterface_get_history_window_all_changes(my_predbat)
     failed += test_hainterface_get_history_from_time_db(my_predbat)
 
     print("\n" + "=" * 80)

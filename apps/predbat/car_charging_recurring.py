@@ -130,6 +130,48 @@ def _home_history_continuous(base, entity, since, transition, now):
         base.car_charging_home_history_check = {"key": key, "at": now, "continuous": continuous}
 
 
+def _relay_activation_since(base, entity, relay, since, now):
+    """Prove no activation from an arrival anchor through the current recorded relay publication."""
+    from car_charging_plan import _parse_entity_timestamp
+
+    try:
+        # HA history has no continuity token; request all rows and reject visible gaps.
+        # Silent Recorder loss that preserves these markers remains undetectable.
+        history = base.ha_interface.get_history_window(entity, since, now, significant_changes_only=False)
+        if not isinstance(history, list) or len(history) != 1 or not isinstance(history[0], list) or not history[0]:
+            return None
+        previous_changed = None
+        previous_updated = None
+        previous_state = None
+        anchor_state = None
+        activated = False
+        latest_state = None
+        latest_changed = None
+        latest_updated = None
+        for item in history[0]:
+            if not isinstance(item, dict) or item.get("entity_id") != entity or item.get("state") not in ("on", "off"):
+                return None
+            changed = _parse_entity_timestamp(item["last_changed"], "relay_history_changed")
+            updated = _parse_entity_timestamp(item["last_updated"], "relay_history_updated")
+            if changed > updated or updated > now or (previous_changed and changed < previous_changed) or (previous_updated and updated < previous_updated):
+                return None
+            if previous_state is not None and item["state"] == previous_state and changed != previous_changed:
+                return None
+            if changed <= since:
+                anchor_state = item["state"]
+            elif item["state"] == "on":
+                activated = True
+            previous_changed, previous_updated = changed, updated
+            previous_state = item["state"]
+            latest_state = item["state"]
+            latest_changed, latest_updated = changed, updated
+        if anchor_state is None or latest_state != relay["state"] or latest_changed != relay["last_changed"] or latest_updated < relay["last_updated"]:
+            return None
+        return activated or anchor_state == "on"
+    except Exception:
+        return None
+
+
 def _connection_history_status(base, entity, since, transition, current_state, current_updated, allowed, now, *, allow_inactive_reconnect=False, unplugged_state=None):
     """Classify a cold-cache connection gap only from complete, ordered Recorder evidence."""
     from car_charging_plan import _parse_entity_timestamp
@@ -518,8 +560,10 @@ def _resolve(base, settings, now):
         # Give independently published arrival fields their configured recent
         # observation interval to settle before granting the first EV authority.
         if use_preconnection_soc_estimate:
-            if arrival_soc_at < arrival_connected_at and relay["last_changed"] > min(arrival_connected_at, connection["value_last_changed"]):
-                return unavailable("recurring_arrival_soc_pending", end_session=False)
+            if arrival_soc_at < arrival_connected_at:
+                activated = _relay_activation_since(base, settings.get("relay_entity"), relay, arrival_connected_at, now)
+                if activated is not False:
+                    return unavailable("recurring_arrival_soc_pending", end_session=False)
             soc_observed_at = arrival_soc_at
             soc_source_at = arrival_soc_at
         elif measured > 0 and (settings.get("soc_observed_at_entity") or settings.get("connection_observed_at_entity")):

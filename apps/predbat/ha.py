@@ -1258,16 +1258,20 @@ class HAInterface(ComponentBase):
             return True
         return state.strip().upper() == "RUNNING"
 
-    def get_history_window(self, sensor, start, end):
+    def get_history_window(self, sensor, start, end, *, significant_changes_only=True):
         """
         Fetch a single window of history for a sensor.
 
         :param sensor: The sensor to get the history for.
         :param start: Start of the window.
         :param end: End of the window.
+        :param significant_changes_only: Return only significant changes (default), or every recorded change.
         :return: The raw API response, or None.
         """
-        res = self.api_call("/api/history/period/{}".format(start.strftime(TIME_FORMAT_HA)), {"filter_entity_id": sensor, "end_time": end.strftime(TIME_FORMAT_HA)})
+        params = {"filter_entity_id": sensor, "end_time": end.strftime(TIME_FORMAT_HA)}
+        if not significant_changes_only:
+            params["significant_changes_only"] = 0
+        res = self.api_call("/api/history/period/{}".format(start.strftime(TIME_FORMAT_HA)), params)
         if isinstance(res, list) and len(res) > 0:
             return res
         return None
