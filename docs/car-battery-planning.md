@@ -495,6 +495,8 @@ all three cached readings (relay off, zero power and the AC total) must predate
 plug-in. Recorder must independently return only the matching initial state
 for each, and Predbat's slot must have remained off with recorded renewals
 after plug-in and no gap longer than `car_charging_meter_stall_seconds`.
+The live slot must still be off, with the same transition time as the
+renewals and the same last update as Recorder. A lagging history must wait.
 This cannot recover a stopped meter. The lease history corroborates absence
 of a command, not device availability or delivered energy. The original SOC
 clock and meter publication stay unchanged; normal execution and stall checks

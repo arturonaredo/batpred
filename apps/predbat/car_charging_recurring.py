@@ -377,7 +377,7 @@ def _acknowledged_recurring_stop(base, settings, record, home, connection, now):
 
 def _silent_breaker_idle(base, settings, config, relay, meter, power, since, now, max_age):
     """Corroborate change-only breaker channels with the independently renewed Predbat OFF lease."""
-    from car_charging_plan import _parse_entity_timestamp
+    from car_charging_plan import _parse_entity_timestamp, _read_entity_state
 
     # Recorder clips an unchanged initial state to the requested whole second.
     # Accept only that single row, never an update, restore or unexplained gap.
@@ -405,6 +405,11 @@ def _silent_breaker_idle(base, settings, config, relay, meter, power, since, now
         history = base.ha_interface.get_history_window(lease, since, now, significant_changes_only=False)
         if len(history) != 1 or len(history[0]) < 2:
             return False
+        # A newer live grant can arrive before Recorder persists it. The first
+        # clipped row alone cannot establish the real OFF transition time.
+        live = _read_entity_state(base, lease)
+        if not live or live["state"] != "off" or live["last_changed"] > start:
+            return False
         previous = None
         for row in history[0]:
             changed = _parse_entity_timestamp(row["last_changed"], "lease_changed")
@@ -414,10 +419,10 @@ def _silent_breaker_idle(base, settings, config, relay, meter, power, since, now
             if previous is None:
                 if updated != start:
                     return False
-            elif not 0 < (updated - previous).total_seconds() <= max_age:
+            elif changed != live["last_changed"] or not 0 < (updated - previous).total_seconds() <= max_age:
                 return False
             previous = updated
-        return previous > since and (now - previous).total_seconds() <= max_age
+        return previous == live["last_updated"] and previous > since and (now - previous).total_seconds() <= max_age
     except Exception:
         return False
 

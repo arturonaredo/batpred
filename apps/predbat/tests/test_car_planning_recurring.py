@@ -2867,9 +2867,12 @@ def test_silent_idle_arrival_needs_continuous_off_lease(base):
         histories[entity] = [[dict(entity_id=entity, state=state, attributes=attrs, last_changed=start.isoformat(), last_updated=start.isoformat())]]
     for minutes in (5, 10):
         histories[lease][0].append({**histories[lease][0][0], "last_changed": anchor.isoformat(), "last_updated": (start + timedelta(minutes=minutes)).isoformat()})
-    for fault in ("lease", "gap", "meter", "relay", "power", "reset", "missing", None):
+    for fault in ("live_on", "recorder_lag", "changed", "lease", "gap", "meter", "relay", "power", "reset", "missing", None):
         store.records.clear()
         rows = deepcopy(histories)
+        live_updated = start + timedelta(minutes=11 if fault == "recorder_lag" else 10)
+        live_changed = live_updated if fault in ("live_on", "changed") else anchor
+        _set_entity(base, lease, "on" if fault == "live_on" else "off", last_changed=live_changed, last_updated=live_updated)
         if fault == "lease":
             rows[lease][0][1]["state"] = "on"
         elif fault == "gap":
@@ -2878,7 +2881,7 @@ def test_silent_idle_arrival_needs_continuous_off_lease(base):
             rows[energy][0][0]["attributes"]["last_reset"] = anchor.isoformat()
         elif fault == "missing":
             rows[power] = []
-        elif fault:
+        elif fault in ("meter", "relay", "power"):
             entity, state = {"meter": (energy, "100.01"), "relay": (relay, "on"), "power": (power, "0.5")}[fault]
             rows[entity][0].append({**rows[entity][0][0], "state": state, "last_updated": base.now_utc.isoformat()})
         with patch.object(base.ha_interface, "get_history_window", side_effect=lambda name, *args, **kwargs: rows[name]):
