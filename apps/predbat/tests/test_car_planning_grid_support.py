@@ -1133,6 +1133,45 @@ def test_failed_continuous_battery_replay_is_retained_for_native_alternative_onl
     assert attempts[0]["economic_rejection"] == "candidate_native_replay_unsafe_or_incomplete"
 
 
+def test_flat_cost_replan_preserves_only_accepted_active_charging():
+    """A cheaper delayed alternative must not repeatedly interrupt a safe run on a flat tariff."""
+    from car_charging_plan import _select_joint_cost_candidate
+
+    slots = [Slot(index, index * 5, 5, 0.1, 0, rate, 0) for index, rate in enumerate((8.1, 8.1, 1))]
+    options = dict(initially_on=True, deadline=10, grid_charge_support_w=6000, house_only=False)
+    delayed = dict(source="configured_beam", commands=[{"ev_on": False}], sort_costs={"nominal": 10, "pv10": 12}, slots=slots)
+    active = dict(delayed, commands=[{"ev_on": True}], sort_costs={"nominal": 11, "pv10": 13})
+    for alternatives in ([active, delayed], [delayed, active]):
+        assert _select_joint_cost_candidate(alternatives, options) is active
+        assert _select_joint_cost_candidate(alternatives, dict(options, initially_on=False)) is delayed
+        assert _select_joint_cost_candidate(alternatives, dict(options, deadline=15)) is delayed
+        assert _select_joint_cost_candidate(alternatives, dict(options, house_only=True)) is delayed
+    assert _select_joint_cost_candidate([delayed], options) is delayed
+
+
+def test_active_cost_search_replays_delayed_and_current_windows(base):
+    """Replan against two native schedules, rejecting a continuation when its site limit fails."""
+    from car_charging_plan import _replay_candidate, _search_joint_cost_candidates
+
+    snapshot = {"plan_valid": True, "charge_windows": [], "charge_limits": []}
+    for minutes in (25, 20, 15):
+        options, slots, current, _ = _generated_reference_inputs(base, minutes)
+        options.update(initially_on=True, initial_off_minutes=0, grid_charge_support_w=6000, import_limit_w=6000)
+        delayed = deepcopy(current)
+        delayed.actions[0].ev_action = "off"
+        delayed.actions[2].ev_action = "on"
+        windows, checks = _replay_candidate(base, options, current, slots)
+        attempt = {"_candidate": (current, slots, windows, checks, options, "continuous_block")}
+        selected, attempts = _search_joint_cost_candidates(base, options, snapshot, (delayed, slots), [attempt])
+        assert len(attempts) == 2 and all(item.get("reference_passed") for item in attempts), attempts
+        assert selected["commands"][0]["ev_on"], attempts
+        base.load_minutes_step[0] = base.load_minutes_step10[0] = 10 / 12
+        windows, checks = _replay_candidate(base, options, current, slots)
+        assert "site_import_exceeded" in checks["nominal"]["reasons"], checks
+        selected, _ = _search_joint_cost_candidates(base, options, snapshot, (current, slots), [])
+        assert selected is None
+
+
 def test_joint_cost_search_keeps_configured_and_continuous_candidates_when_512_fails(base):
     """A failed unrestricted refinement cannot erase an earlier continuous winner or its reasons."""
     from car_charging_plan import _search_joint_cost_candidates
@@ -2212,6 +2251,8 @@ def run_car_planning_grid_support_tests(base):
     test_generated_reference_targets_are_executable_with_and_without_shared_support(base)
     test_unsafe_ordinary_native_reference_uses_generated_alternative_without_savings(base)
     test_joint_cost_improvement_uses_raw_paired_vectors_and_switch_floor()
+    test_flat_cost_replan_preserves_only_accepted_active_charging()
+    test_active_cost_search_replays_delayed_and_current_windows(base)
     test_joint_cost_search_keeps_configured_and_continuous_candidates_when_512_fails(base)
     test_joint_cost_search_retains_equal_native_battery_plan_for_ev_delivery(base)
     test_cost_priority_shortlist_retains_baseline_and_samples_ties()

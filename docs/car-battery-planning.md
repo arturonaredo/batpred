@@ -181,7 +181,12 @@ explicit equal-cost alternative, with no claimed battery-plan saving. Changes
 to its eligible native windows invalidate the economic receipt.
 
 An already active relay first tries continuation without inventing another OFF
-interval. NOW still obeys availability, consent, reserve, hysteresis and cooldown;
+interval. When import prices are flat until departure and grid support is enabled,
+COST prefers the cheapest accepted plan that keeps an active EV on for the current
+step, even if delaying would lower household costs. If no such plan passes both
+replays and the economic checks, stopping remains possible. This preference never
+extends a lease or bypasses dispatch checks.
+NOW still obeys availability, consent, reserve, hysteresis and cooldown;
 `immediate_start_not_validated` is a bounded search result, not physical impossibility.
 A satisfied target requests no extra charging. Priority changes take effect on the
 next update-loop tick, not as direct relay commands.

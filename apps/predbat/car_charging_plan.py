@@ -1277,6 +1277,20 @@ def _continuous_charge_alternative(base, selected):
         return selected, {**rejected, "reason": "continuity_evidence_invalid"}
 
 
+def _select_joint_cost_candidate(accepted, options):
+    """Avoid interrupting an active supported EV on a flat tariff when a validated continuation exists."""
+    deadline = options.get("deadline", 0)
+    if options.get("initially_on") and options.get("grid_charge_support_w") and not options.get("house_only") and deadline > 0:
+        # All candidates use the same import tariff. Ignore prices after departure:
+        # they affect the household objective but cannot offer a cheaper EV start.
+        prices = {slot.import_price for slot in accepted[0]["slots"] if slot.start_min < deadline}
+        if len(prices) == 1:
+            continuing = [item for item in accepted if item["commands"] and item["commands"][0]["ev_on"]]
+            if continuing:
+                accepted = continuing
+    return min(accepted, key=lambda item: (max(item["sort_costs"].values()), sum(item["sort_costs"].values()), item["source"] != "native_reference_alternative"))
+
+
 def _search_joint_cost_candidates(base, options, native_snapshot, configured_candidate, continuous_attempts):
     """Compare all bounded COST candidates with a paired replay of the current native battery plan."""
     from car_charging_household import (
@@ -1639,7 +1653,7 @@ def _search_joint_cost_candidates(base, options, native_snapshot, configured_can
 
     if not accepted:
         return None, attempts
-    selected = min(accepted, key=lambda item: (max(item["sort_costs"].values()), sum(item["sort_costs"].values()), item["source"] != "native_reference_alternative"))
+    selected = _select_joint_cost_candidate(accepted, options)
     selected, continuity = _continuous_charge_alternative(base, selected)
     selected = {**selected, "economic_comparison": {**selected["economic_comparison"], "charge_continuity_attempt": continuity}}
     return selected, attempts
