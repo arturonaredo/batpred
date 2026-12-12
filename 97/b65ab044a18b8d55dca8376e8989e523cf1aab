@@ -1,0 +1,19 @@
+apps/predbat/predbat_ui.html
+  s_21494e808badbd::t_648756128efdaa 5,28-31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "97b65ab044a18b8d55dca8376e8989e523cf1aab",
+  "prompts": {},
+  "sessions": {
+    "s_21494e808badbd": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d9849de6affed97FoDF3Mkr5mY",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
