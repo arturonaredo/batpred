@@ -1,0 +1,19 @@
+apps/predbat/tests/test_car_planning_measurements.py
+  s_0d0ea69fa41f1a::t_fc2bc4ba84f540 46,58,96,105
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4e61be604ff1bdecf38a10dbcccbf822ccc2d623",
+  "prompts": {},
+  "sessions": {
+    "s_0d0ea69fa41f1a": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e8b1105aeffepAr0EBBG3Z7PeX",
+        "model": "gpt-6.2-astra-ultrafast"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
