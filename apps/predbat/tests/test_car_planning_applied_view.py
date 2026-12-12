@@ -12,7 +12,6 @@ preserved.
 """
 
 import re
-from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 
 from car_charging_view import (
