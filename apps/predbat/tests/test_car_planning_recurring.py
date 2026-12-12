@@ -2027,6 +2027,20 @@ def current_relay_recorder_history(base, entity):
     return [[{"entity_id": entity, **{key: relay[key].isoformat() for key in ("last_changed", "last_updated")}, "state": relay["state"]}]]
 
 
+def idle_arrival_history(base, relay, relay_history=None):
+    """Supply independent relay and energy histories, with an explicit meter anchor and endpoint."""
+    energy = car_settings(base)["recurring_session"]["energy_entity"]
+    start = base.now_utc - timedelta(hours=12)
+    units = {"unit_of_measurement": "kWh"}
+    _set_entity(base, energy, "100", attributes=units, last_changed=start, last_updated=base.now_utc)
+    row = {"entity_id": energy, "state": "100", "attributes": units, "last_changed": start.isoformat(), "last_updated": start.isoformat()}
+    if relay_history is None:
+        latest = current_relay_recorder_history(base, relay)[0][0]
+        relay_history = [[{**latest, "last_updated": latest["last_changed"]}, latest]]
+    histories = {relay: relay_history, energy: [[row, {**row, "last_updated": base.now_utc.isoformat()}]]}
+    return lambda entity, *args, **kwargs: histories[entity]
+
+
 def test_recurring_delayed_lower_arrival_soc_before_delivery(base):
     """A post-arrival lower reading corrects a pre-arrival baseline before energising."""
     (_, writes, _, _), store, first = arrival_baseline_inputs(base)
@@ -2234,10 +2248,8 @@ def test_recurring_preconnection_soc_opt_in_uses_retained_value_as_estimate(base
     assert conservative["reason"] == "recurring_arrival_soc_pending", conservative
     base.args["car_charging_use_preconnection_soc_estimate"] = True
 
-    history = current_relay_recorder_history(base, settings["relay_entity"])
-    with patch.object(base.ha_interface, "get_history_window", return_value=history, create=True) as recorder:
+    with patch.object(base.ha_interface, "get_history_window", side_effect=idle_arrival_history(base, settings["relay_entity"]), create=True):
         estimated = resolve_recurring_session(base, now=base.now_utc)
-    recorder.assert_called_once()
     assert estimated["status"] == "ready", estimated
     assert estimated["observation"]["ev_soc"] == 16
     assert estimated["observation"]["ev_soc_source"] == "preconnection_vehicle_soc_estimate"
@@ -2301,9 +2313,8 @@ def test_recurring_preconnection_estimate_accepts_restored_off_republication(bas
             "last_updated": relay_republished.isoformat(),
         },
     ]
-    with patch.object(base.ha_interface, "get_history_window", return_value=[history], create=True) as recorder:
+    with patch.object(base.ha_interface, "get_history_window", side_effect=idle_arrival_history(base, settings["relay_entity"], [history]), create=True):
         ready = resolve_recurring_session(base, now=base.now_utc)
-    recorder.assert_called_once()
 
     assert ready["status"] == "ready", ready
     assert ready["observation"]["ev_soc"] == 16
@@ -2423,6 +2434,45 @@ def test_recurring_preconnection_estimate_requires_history_when_relay_is_unchang
     assert not writes
 
 
+def test_recurring_unchanged_off_cannot_hide_counter_progress(base):
+    """Unchanged OFF and zero power cannot erase metered delivery or substitute for missing interval evidence."""
+    (_, writes, _, _), store, _ = arrival_baseline_inputs(base)
+    settings = car_settings(base)
+    store.records.clear()
+    base.args["car_charging_use_preconnection_soc_estimate"] = True
+    relay = settings["relay_entity"]
+    energy = settings["recurring_session"]["energy_entity"]
+    anchor = base.now_utc - timedelta(minutes=10)
+    _set_entity(base, relay, "off", last_changed=anchor, last_updated=anchor)
+    _set_entity(base, energy, "100", attributes={"unit_of_measurement": "kWh"}, last_changed=anchor, last_updated=base.now_utc)
+    relay_history = current_relay_recorder_history(base, relay)
+    before = {"entity_id": energy, "state": "100", "attributes": {"unit_of_measurement": "kWh"}, "last_changed": anchor.isoformat(), "last_updated": anchor.isoformat()}
+    after = {**before, "last_updated": base.now_utc.isoformat()}
+    for rows in (
+        [{**before, "state": "99.99"}, {**after, "last_changed": after["last_updated"]}],
+        [before, {**after, "state": "101"}, after],
+        [before, {**after, "state": "unavailable"}, after],
+        [before],
+        [after],
+        [],
+    ):
+        if rows:
+            _set_entity(base, energy, "100", attributes=before["attributes"], last_changed=datetime.fromisoformat(rows[-1]["last_changed"]), last_updated=datetime.fromisoformat(rows[-1]["last_updated"]))
+        histories = {relay: relay_history, energy: [rows]}
+        with patch.object(base.ha_interface, "get_history_window", side_effect=lambda name, *args, **kwargs: histories[name], create=True):
+            decision = resolve_recurring_session(base, now=base.now_utc)
+        assert decision.get("reason") == "recurring_arrival_soc_pending", (rows, decision)
+        assert not store.records[("car_charging", "recurring_session")]["active"] and not writes
+
+    # Even matching history/cache cannot make an old endpoint a recent observation.
+    histories = {relay: relay_history, energy: [[before, after]]}
+    _set_entity(base, energy, "100", attributes=before["attributes"], last_changed=anchor, last_updated=base.now_utc)
+    with patch.object(base.ha_interface, "get_history_window", side_effect=lambda name, *args, **kwargs: histories[name], create=True):
+        decision = resolve_recurring_session(base, now=base.now_utc + timedelta(minutes=11))
+    assert decision.get("reason") == "recurring_arrival_soc_pending", decision
+    assert not store.records[("car_charging", "recurring_session")]["active"] and not writes
+
+
 def test_recurring_preconnection_soc_opt_in_accepts_a_real_zero(base):
     """A valid numeric zero is an estimate, not missing data or measured completion."""
     _, store, _ = arrival_baseline_inputs(base)
@@ -2432,10 +2482,8 @@ def test_recurring_preconnection_soc_opt_in_accepts_a_real_zero(base):
     store.records.clear()
     base.args["car_charging_use_preconnection_soc_estimate"] = True
 
-    history = current_relay_recorder_history(base, settings["relay_entity"])
-    with patch.object(base.ha_interface, "get_history_window", return_value=history, create=True) as recorder:
+    with patch.object(base.ha_interface, "get_history_window", side_effect=idle_arrival_history(base, settings["relay_entity"]), create=True):
         result = resolve_recurring_session(base, now=base.now_utc)
-    recorder.assert_called_once()
 
     assert result["status"] == "ready", result
     assert result["observation"]["ev_soc"] == 0
@@ -2484,10 +2532,8 @@ def test_recurring_old_full_preconnection_soc_is_not_observed_completion(base):
     store.records.clear()
     base.args["car_charging_use_preconnection_soc_estimate"] = True
 
-    history = current_relay_recorder_history(base, settings["relay_entity"])
-    with patch.object(base.ha_interface, "get_history_window", return_value=history, create=True) as recorder:
+    with patch.object(base.ha_interface, "get_history_window", side_effect=idle_arrival_history(base, settings["relay_entity"]), create=True):
         result = resolve_recurring_session(base, now=base.now_utc)
-    recorder.assert_called_once()
 
     assert result["status"] == "ready", result
     assert result["observation"]["ev_soc"] == 20
@@ -2515,10 +2561,8 @@ def test_recurring_preconnection_estimate_keeps_the_configured_target(base):
     store.records.clear()
     base.args["car_charging_use_preconnection_soc_estimate"] = True
 
-    history = current_relay_recorder_history(base, settings["relay_entity"])
-    with patch.object(base.ha_interface, "get_history_window", return_value=history, create=True) as recorder:
+    with patch.object(base.ha_interface, "get_history_window", side_effect=idle_arrival_history(base, settings["relay_entity"]), create=True):
         result = resolve_recurring_session(base, now=base.now_utc)
-    recorder.assert_called_once()
 
     assert result["status"] == "ready", result
     assert result["observation"]["ev_soc"] == 8
@@ -2677,6 +2721,7 @@ def run_car_planning_recurring_tests(base):
         test_recurring_preconnection_estimate_accepts_restored_off_republication,
         test_recurring_preconnection_estimate_rejects_incomplete_relay_history,
         test_recurring_preconnection_estimate_requires_history_when_relay_is_unchanged,
+        test_recurring_unchanged_off_cannot_hide_counter_progress,
         test_recurring_preconnection_soc_opt_in_accepts_a_real_zero,
         test_recurring_preconnection_soc_opt_in_rejects_invalid_values_and_clocks,
         test_recurring_old_full_preconnection_soc_is_not_observed_completion,

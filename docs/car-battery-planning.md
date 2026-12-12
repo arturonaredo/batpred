@@ -486,7 +486,13 @@ replaced with the HA republish time. Numeric 0% remains valid, while unknown,
 unavailable, invalid, future or out-of-range values fail closed. Relay, power,
 meter, fault/recovery, target and execution-authorisation checks remain
 independent. No manual SOC confirmation or extra Storage record is introduced.
-The option does not assert that a stale 100% target was observed.
+Even if the relay's OFF timestamp has not changed, Recorder must show OFF
+at plug-in and no later activation, and the independent AC counter must stay
+exactly flat from plug-in to its latest cached publication. That publication
+must be after plug-in and no older than `car_charging_meter_stall_seconds`.
+Missing evidence, a counter reset or an increase leaves arrival SOC pending.
+This establishes no **metered delivery**, not uninterrupted physical relay
+continuity. A stale 100% reading is never an observed completion.
 
 A recent lower SOC can correct an initial sample that predates connection only
 with a recent, non-future physical measurement, idle power,
