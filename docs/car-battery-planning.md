@@ -489,7 +489,16 @@ independent. No manual SOC confirmation or extra Storage record is introduced.
 Even if the relay's OFF timestamp has not changed, Recorder must show OFF
 at plug-in and no later activation, and the independent AC counter must stay
 exactly flat from plug-in to its latest cached publication. That publication
-must be after plug-in and no older than `car_charging_meter_stall_seconds`.
+normally must be after plug-in and no older than `car_charging_meter_stall_seconds`.
+For a change-only breaker there is one alternative during the first 24 hours:
+all three cached readings (relay off, zero power and the AC total) must predate
+plug-in. Recorder must independently return only the matching initial state
+for each, and Predbat's slot must have remained off with recorded renewals
+after plug-in and no gap longer than `car_charging_meter_stall_seconds`.
+This cannot recover a stopped meter. The lease history corroborates absence
+of a command, not device availability or delivered energy. The original SOC
+clock and meter publication stay unchanged; normal execution and stall checks
+still apply.
 If the counter reports `last_reset`, it must identify the same cycle in every
 recorded reading and in the current cache. A changed or inconsistent cycle,
 missing interval evidence or an increase leaves arrival SOC pending even if

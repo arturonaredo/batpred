@@ -375,6 +375,53 @@ def _acknowledged_recurring_stop(base, settings, record, home, connection, now):
     return True
 
 
+def _silent_breaker_idle(base, settings, config, relay, meter, power, since, now, max_age):
+    """Corroborate change-only breaker channels with the independently renewed Predbat OFF lease."""
+    from car_charging_plan import _parse_entity_timestamp
+
+    # Recorder clips an unchanged initial state to the requested whole second.
+    # Accept only that single row, never an update, restore or unexplained gap.
+    start = since.replace(microsecond=0)
+    if power["state"] != 0 or relay["state"] != "off" or now - since > timedelta(hours=24):
+        return False
+    try:
+        for entity, cached, unit in ((settings["relay_entity"], relay, None), (config["energy_entity"], meter, "kWh"), (config["power_entity"], power, "kW")):
+            if not cached["last_changed"] <= cached["last_updated"] < start:
+                return False
+            if any(_parse_entity_timestamp(item["at"], "transition") >= start for item in cached.get("value_history") or []):
+                return False
+            history = base.ha_interface.get_history_window(entity, since, now, significant_changes_only=False)
+            if len(history) != 1 or len(history[0]) != 1:
+                return False
+            row = history[0][0]
+            if row["entity_id"] != entity or any(_parse_entity_timestamp(row[key], key) != start for key in ("last_changed", "last_updated")):
+                return False
+            if (normalise_car_meter(base, row, unit) if unit else row)["state"] != cached["state"]:
+                return False
+            if unit == "kWh" and _meter_epoch(row["attributes"], start) != _meter_epoch(cached["attributes"], cached["last_updated"]):
+                return False
+
+        lease = "binary_sensor." + base.prefix + "_car_charging_slot"
+        history = base.ha_interface.get_history_window(lease, since, now, significant_changes_only=False)
+        if len(history) != 1 or len(history[0]) < 2:
+            return False
+        previous = None
+        for row in history[0]:
+            changed = _parse_entity_timestamp(row["last_changed"], "lease_changed")
+            updated = _parse_entity_timestamp(row["last_updated"], "lease_updated")
+            if row["entity_id"] != lease or row["state"] != "off" or changed > start or updated > now:
+                return False
+            if previous is None:
+                if updated != start:
+                    return False
+            elif not 0 < (updated - previous).total_seconds() <= max_age:
+                return False
+            previous = updated
+        return previous > since and (now - previous).total_seconds() <= max_age
+    except Exception:
+        return False
+
+
 def _resolve(base, settings, now):
     """Resolve cached observations, reconciling cold home continuity against Recorder if needed."""
     from ha import run_async
@@ -696,7 +743,11 @@ def _resolve(base, settings, now):
         # observation interval to settle before granting the first EV authority.
         if use_preconnection_soc_estimate:
             if arrival_soc_at < arrival_connected_at:
-                activated = _relay_activation_since(base, settings.get("relay_entity"), relay, arrival_connected_at, now, config["energy_entity"], meter, measurements["meter_stall_seconds"])
+                max_age = measurements["meter_stall_seconds"]
+                if not recovering_meter_stop and all(item["last_updated"] < arrival_connected_at for item in (relay, meter, power)):
+                    activated = False if _silent_breaker_idle(base, settings, config, relay, meter, power, arrival_connected_at, now, max_age) else None
+                else:
+                    activated = _relay_activation_since(base, settings.get("relay_entity"), relay, arrival_connected_at, now, config["energy_entity"], meter, max_age)
                 if activated is not False:
                     blocked = unavailable("recurring_arrival_soc_pending", end_session=False)
                     if activated is None and not recovering_meter_stop:
