@@ -1,0 +1,21 @@
+apps/predbat/tests/test_load_forecast_replaces.py
+  s_0d0ea69fa41f1a::t_6cd7fdcdc913e8 308-319
+apps/predbat/fetch.py
+  s_0d0ea69fa41f1a::t_1601d08f8a8b68 374-375,414-418,533,540,5147,5200,5575-5578
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "24dcf6cb91e6482ac7624dcb9721ac1fda3ad7ac",
+  "prompts": {},
+  "sessions": {
+    "s_0d0ea69fa41f1a": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e8b1105aeffepAr0EBBG3Z7PeX",
+        "model": "gpt-6.2-astra-ultrafast"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
