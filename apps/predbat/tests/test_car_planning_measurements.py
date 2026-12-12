@@ -43,8 +43,7 @@ class CarPlanningMeasurementTests(unittest.TestCase):
     def test_normalised_meter_keeps_one_physical_baseline(self):
         """Wh/W telemetry reaches the real session path without rebasing or fabricated energy."""
         from car_charging_recurring import resolve_recurring_session
-        from tests.test_car_planning_recurring import recurring_inputs
-        from tests.test_car_planning_actual import _set_entity
+        from tests.test_car_planning_recurring import _set_entity, recurring_inputs
 
         recurring_inputs(self.base)
         start = self.base.now_utc
@@ -56,6 +55,7 @@ class CarPlanningMeasurementTests(unittest.TestCase):
         stamp = start + timedelta(minutes=1)
         _set_entity(self.base, "sensor.test_ev_energy", "100.0", last_changed=stamp, last_updated=stamp, attributes={"unit_of_measurement": "kWh"})
         same = resolve_recurring_session(self.base, now=stamp)
+        self.assertEqual(same["status"], "ready", same)
         self.assertEqual(same["identity"], first["identity"])
         self.assertEqual(same["observation"]["ev_metered_ac_kwh"], 0)
         stamp = start + timedelta(minutes=5)
@@ -93,8 +93,7 @@ class CarPlanningMeasurementTests(unittest.TestCase):
         from car_charging_recurring import resolve_recurring_session
         from car_charging_storage import migrate_car_storage
         from tests.test_car_planning_storage import MemoryCarStorage
-        from tests.test_car_planning_recurring import recurring_inputs
-        from tests.test_car_planning_actual import _set_entity
+        from tests.test_car_planning_recurring import _set_entity, recurring_inputs
 
         _, original = recurring_inputs(self.base)
         start = self.base.now_utc
@@ -103,6 +102,7 @@ class CarPlanningMeasurementTests(unittest.TestCase):
         later = start + timedelta(minutes=5)
         _set_entity(self.base, "sensor.test_ev_energy", "100.5", last_changed=later, last_updated=later, attributes={"unit_of_measurement": "kWh"})
         delivered = resolve_recurring_session(self.base, now=later)
+        self.assertEqual(delivered["status"], "ready", delivered)
         self.assertEqual(delivered["identity"], first["identity"])
         storage = MemoryCarStorage()
         source = deepcopy(original.records[("car_charging", "recurring_session")])
