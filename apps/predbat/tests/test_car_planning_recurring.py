@@ -2933,6 +2933,46 @@ def test_blocked_arrival_publishes_only_conditional_demand(base):
         assert "conditional_ev_demand" not in withdrawn and withdrawn["proposed_ev_windows"] == [] and not writes
 
 
+def test_active_cost_meter_race(base):
+    """Recalculate once before dispatch; a second reading must still invalidate the replacement."""
+    from car_charging_plan import evaluate_car_charging
+    from car_charging_execute import execute_car_charging_plan
+    from unit_test import create_predbat
+
+    for repeated in (False, True):
+        base = create_predbat()
+        (_, writes, _, _), _store = recurring_inputs(base)
+        settings = car_settings(base)
+        settings["ev_charging_priority"] = "cost"
+        base.car_charging_limit[0] = 2.0
+        base.car_charging_rate[0] = 6.77
+        now = base.now_utc
+        with patch("car_charging_plan._observation_clock", side_effect=lambda: now):
+            assert resolve_recurring_session(base, now=now)["status"] == "ready"
+            _set_entity(base, settings["relay_entity"], "on", last_changed=now, last_updated=now)
+            _set_entity(base, "sensor.test_ev_power", "5.9", attributes={"unit_of_measurement": "kW"}, last_changed=now, last_updated=now)
+            assert evaluate_car_charging(base, publish=False)["status"] == "candidate"
+            assert base.car_charging_pending["commands"][0]["ev_on"]
+            now += timedelta(seconds=10)
+            _set_entity(base, "sensor.test_ev_energy", "100.01", attributes={"unit_of_measurement": "kWh"}, last_changed=now, last_updated=now)
+
+            def replan(*args, **kwargs):
+                """Race the second calculation only in the negative case."""
+                nonlocal now
+                report = evaluate_car_charging(*args, **kwargs)
+                if repeated:
+                    now += timedelta(seconds=10)
+                    _set_entity(base, "sensor.test_ev_energy", "100.02", attributes={"unit_of_measurement": "kWh"}, last_changed=now, last_updated=now)
+                return report
+
+            with patch("car_charging_plan.evaluate_car_charging", side_effect=replan) as retry:
+                execute_car_charging_plan(base)
+            assert retry.call_count == 1, base.car_charging_report.get("execution_reason")
+            assert base.dashboard_values["binary_sensor." + base.prefix + "_car_charging_slot"]["state"] == ("off" if repeated else "on")
+            if repeated:
+                assert not writes and base.car_charging_report["execution_reason"] == "economic_ev_state_changed"
+
+
 def run_car_planning_recurring_tests(base):
     """Run isolated standing-policy tests through the normal Predbat registry."""
     from unit_test import create_predbat
@@ -2944,6 +2984,7 @@ def run_car_planning_recurring_tests(base):
         return False
 
     for test in (
+        test_active_cost_meter_race,
         test_blocked_arrival_publishes_only_conditional_demand,
         test_recurring_native_ready_and_dst,
         test_recurring_stored_baseline_and_real_timestamps,

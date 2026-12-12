@@ -847,7 +847,39 @@ def execute_car_charging_plan(base):
         options, inverter, relay, now, minute = _evidence(base, allow_read_only_transition=True)
         read_only_transition = bool(getattr(base, "inverter_needs_reset", False))
         pending = getattr(base, "car_charging_pending", None)
-        command, run = _candidate(base, pending, inverter, now, minute, current_options=options)
+        try:
+            command, run = _candidate(base, pending, inverter, now, minute, current_options=options)
+        except CarChargingBlocked as exc:
+            # A meter update can invalidate the receipt while planning. Rebuild
+            # once before any writes, never extend the old permission on error.
+            if str(exc) != "economic_ev_state_changed" or read_only_transition or relay["state"] != "on":
+                raise
+            previous = pending["options"]
+            identity = (previous.get("recurring_evidence") or {}).get("identity")
+            before = (previous.get("confirmed_observation") or {}).get("ev_metered_ac_kwh")
+            after = (options.get("confirmed_observation") or {}).get("ev_metered_ac_kwh")
+            if not identity or identity != (options.get("recurring_evidence") or {}).get("identity") or not previous.get("initially_on") or not pending["commands"][0]["ev_on"]:
+                raise
+            if not options.get("grid_charge_support_w") or type(before) not in (int, float) or type(after) not in (int, float) or not after > before:
+                raise
+            from car_charging_plan import evaluate_car_charging
+
+            if not options["ev_soc"] > previous["ev_soc"]:
+                raise
+            if (evaluate_car_charging(base, publish=False) or {}).get("status") != "candidate":
+                raise
+            reason = household_reason(base)
+            if reason:
+                return _withdraw_for_household(base, reason)
+            options, inverter, relay, now, minute = _evidence(base)
+            replacement = getattr(base, "car_charging_pending", None)
+            if not replacement or replacement is pending or replacement.get("domestic_only") or relay["state"] != "on":
+                raise
+            for evidence in (replacement["options"], options):
+                if (evidence.get("recurring_evidence") or {}).get("identity") != identity or evidence.get("ev_charging_priority") != "cost" or not evidence.get("grid_charge_support_w"):
+                    raise
+            pending = replacement
+            command, run = _candidate(base, pending, inverter, now, minute, current_options=options)
         if options.get("grid_charge_support_w"):
             _require(abs(options["ev_soc"] - pending["options"]["ev_soc"]) <= 0.002, "dispatch_ev_soc_changed")
         _ev_permitted(base, options, relay, now, command["ev_on"])
