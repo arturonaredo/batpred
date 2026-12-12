@@ -2958,6 +2958,88 @@ def test_blocked_arrival_publishes_only_conditional_demand(base):
         assert "conditional_ev_demand" not in withdrawn and withdrawn["proposed_ev_windows"] == [] and not writes
 
 
+def test_recurring_measured_rate_and_late_batch(base):
+    """Reserve nominal AC, learn sustained power and reconcile one delayed batch only at rest."""
+    from car_charging_plan import evaluate_car_charging
+    from car_charging_execute import execute_car_charging_plan
+
+    recurring_inputs(base)
+    settings = car_settings(base)
+    settings["ev_charging_priority"] = "cost"
+    base.car_charging_rate[0] = 6.77
+    base.car_charging_limit[0] = 2.4
+    start = base.now_utc
+    first = resolve_recurring_session(base, now=start)
+    relay = settings["relay_entity"]
+    _set_entity(base, relay, "on", last_changed=start, last_updated=start)
+    for seconds in (0, 240, 841):
+        now = start + timedelta(seconds=seconds)
+        _set_entity(base, "sensor.test_ev_power", "5.9", attributes={"unit_of_measurement": "kW"}, last_changed=start, last_updated=now)
+        if seconds == 240:
+            _set_entity(base, "sensor.test_ev_energy", "100.39", attributes={"unit_of_measurement": "kWh"}, last_changed=now, last_updated=now)
+        state = resolve_recurring_session(base, now=now)
+        if seconds == 240:
+            assert state["observation"].get("forecast_ac_kw") == 5.9, state
+            with patch("car_charging_plan._observation_clock", side_effect=lambda: now):
+                assert evaluate_car_charging(base, publish=False)["status"] == "candidate"
+                assert sum(cmd["ev_on"] for cmd in base.car_charging_pending["commands"]) == 5
+                execute_car_charging_plan(base)
+                assert base.dashboard_values["binary_sensor." + base.prefix + "_car_charging_slot"]["state"] == "on", base.car_charging_report.get("execution_reason")
+            assert base.car_charging_rate[0] == 6.77
+    assert state["status"] == "blocked", state
+    off = now + timedelta(seconds=5)
+    _set_entity(base, relay, "off", last_changed=off, last_updated=off)
+    _set_entity(base, "sensor.test_ev_power", "0", attributes={"unit_of_measurement": "kW"}, last_changed=off, last_updated=off)
+    assert resolve_recurring_session(base, now=off)["status"] == "blocked"
+    late = off + timedelta(seconds=90)
+    _set_entity(base, "sensor.test_ev_energy", "101.47", attributes={"unit_of_measurement": "kWh"}, last_changed=late, last_updated=late)
+    with patch.object(base.ha_interface, "get_history_window", return_value=None):
+        assert resolve_recurring_session(base, now=late)["status"] == "blocked"
+    for _ in range(2):
+        recovered = resolve_recurring_session(base, now=late)
+        assert recovered.get("identity") == first["identity"], recovered
+        assert abs(recovered["observation"]["ev_metered_ac_kwh"] - 1.47) < 0.001
+
+
+def test_recurring_batch_failures(base):
+    """A pending batch cannot survive a reset, timeout, restart of the relay or inadequate delivery."""
+    from unit_test import create_predbat
+
+    for fault in ("reset", "tiny", "timeout", "restart", "repeat", "stale"):
+        base = create_predbat()
+        recurring_inputs(base)
+        base.car_charging_rate[0] = 6.77
+        base.car_charging_limit[0] = 3.0
+        relay = car_settings(base)["relay_entity"]
+        start = base.now_utc
+        assert resolve_recurring_session(base, now=start)["status"] == "ready"
+        _set_entity(base, relay, "on", last_changed=start, last_updated=start)
+        pause = start + timedelta(seconds=601)
+        _set_entity(base, "sensor.test_ev_power", "5.9", attributes={"unit_of_measurement": "kW"}, last_changed=start, last_updated=start if fault == "stale" else pause)
+        result = resolve_recurring_session(base, now=pause)
+        if fault == "stale":
+            assert result["reason"] == "recurring_meter_stopped", result
+            continue
+        assert result["reason"] == "recurring_meter_batch_pending", result
+        off = pause + timedelta(seconds=5)
+        _set_entity(base, relay, "off", last_changed=off, last_updated=off)
+        _set_entity(base, "sensor.test_ev_power", "0", attributes={"unit_of_measurement": "kW"}, last_changed=off, last_updated=off)
+        late = pause + timedelta(seconds=901 if fault == "timeout" else 90)
+        total = {"reset": "99", "tiny": "100.01"}.get(fault, "100.98")
+        _set_entity(base, "sensor.test_ev_energy", total, attributes={"unit_of_measurement": "kWh"}, last_changed=late, last_updated=late)
+        if fault == "restart":
+            _set_entity(base, relay, "on", last_changed=late, last_updated=late)
+        result = resolve_recurring_session(base, now=late)
+        if fault == "repeat":
+            assert result["status"] == "ready", result
+            _set_entity(base, relay, "on", last_changed=late, last_updated=late)
+            again = late + timedelta(seconds=601)
+            _set_entity(base, "sensor.test_ev_power", "5.9", attributes={"unit_of_measurement": "kW"}, last_changed=late, last_updated=again)
+            result = resolve_recurring_session(base, now=again)
+            assert result["reason"] == "recurring_meter_stopped", result
+        assert result["status"] == "blocked", (fault, result)
+
+
 def test_active_cost_meter_race(base):
     """Recalculate once before dispatch; a second reading must still invalidate the replacement."""
     from car_charging_plan import evaluate_car_charging
@@ -3047,6 +3129,8 @@ def run_car_planning_recurring_tests(base):
         test_recurring_stop_acknowledgement_scope,
         test_recurring_acknowledged_stop_native_lease,
         test_recurring_stop_acknowledgement_keeps_electrical_guards,
+        test_recurring_measured_rate_and_late_batch,
+        test_recurring_batch_failures,
         test_midnight_ev_handoff,
         test_recurring_domestic_boundary_keeps_only_bounded_ev_handoff,
         test_recurring_handoff_cannot_waive_independent_guards,

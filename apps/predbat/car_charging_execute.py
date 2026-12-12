@@ -226,6 +226,7 @@ def economic_input_fingerprint(base, options, native_snapshot):
             "planning_reference_at": options.get("planning_reference_at"),
         },
         "native_snapshot": native_snapshot,
+        "forecast_ac_kw": (options.get("confirmed_observation") or {}).get("forecast_ac_kw"),
         "options": {name: options.get(name) for name in option_names},
         "physical": {
             name: getattr(base, name, None)

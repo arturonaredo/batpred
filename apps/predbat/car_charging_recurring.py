@@ -687,7 +687,33 @@ def _resolve(base, settings, now):
     publication = [meter[key].isoformat() for key in ("last_changed", "last_updated")]
     cycle = record.get("meter_cycle", {})
     previous_pub = cycle.get("publication")
-    if session is not None and (not new_session or recovering_meter_stop) and (not cycle or (meter_epoch is None and (previous_pub != publication or total != session["last_energy"]))):
+    delay = record.get("pending_meter_batch")
+    if delay:
+        paused = _parse_entity_timestamp(delay["at"], "batch_pause")
+        age = (now - paused).total_seconds()
+        if (
+            new_session
+            or acknowledged
+            or session["identity"] != delay["identity"]
+            or connection["value_last_changed"] > paused
+            or not 0 <= age <= min(900, 2 * measurements["meter_stall_seconds"])
+            or (relay["state"] == "on" and relay["last_changed"].isoformat() != delay["on"])
+        ):
+            record.pop("pending_meter_batch")
+            record.update(invalid="recurring_meter_stopped", meter_stopped_at=paused.isoformat())
+            return unavailable(record["invalid"], end_session=False)
+        if not (
+            relay["state"] == "off"
+            and paused <= relay["last_changed"] <= paused + timedelta(seconds=300)
+            and power_kw <= measurements["idle_power_kw"]
+            and power["last_updated"] >= relay["last_changed"]
+            and all((now - item["last_updated"]).total_seconds() <= 600 for item in (relay, power, meter))
+            and paused < meter["last_changed"] <= meter["last_updated"]
+            and total > session["last_energy"]
+            and previous_pub
+        ):
+            return unavailable("recurring_meter_batch_pending", end_session=False)
+    if session is not None and (not new_session or recovering_meter_stop) and (delay or not cycle or (meter_epoch is None and (previous_pub != publication or total != session["last_energy"]))):
         consistent = _legacy_meter_cycle(base, config["energy_entity"], session, meter, now, previous_pub)
         if consistent is None:
             return unavailable("recurring_meter_cycle_unproven", end_session=False)
@@ -712,6 +738,8 @@ def _resolve(base, settings, now):
     soc_observed_at = soc["last_updated"]
     soc_source_at = soc["last_changed"]
     if new_session:
+        record.pop("forecast_ac_kw", None)
+        record.pop("batch_recovered", None)
         if relay["state"] != "off" or power_kw > measurements["idle_power_kw"]:
             return unavailable("recurring_new_baseline_requires_off", end_session=False)
         arrival_soc_at = None
@@ -860,20 +888,40 @@ def _resolve(base, settings, now):
     tolerance = max(measurements["soc_tolerance_kwh"], capacity * measurements["soc_tolerance_percent"] / 100)
     if changed and (measured < initial - tolerance or measured > estimate + tolerance or (recent and abs(measured - estimate) > tolerance)):
         invalid = "recurring_soc_contradiction"
-    if not invalid and recent and measured != session["last_vehicle_value"] and soc_source_at > _parse_entity_timestamp(session["anchor_soc_at"], "anchor_soc_at"):
-        session.update(anchor_kwh=measured, anchor_energy=total, anchor_soc_at=soc_source_at.isoformat(), soc_observed_at=soc_observed_at.isoformat())
     completed_observation = changed and measured >= target
     value = measured if recent or completed_observation else estimate
+    if not invalid and delay:
+        # Bound the batch by actual ON time, not by the subsequent idle wait.
+        hours_on = (relay["last_changed"] - max(progress_at, _parse_entity_timestamp(delay["on"], "relay_on"))).total_seconds() / 3600
+        delivered = total - session["last_energy"]
+        if delivered > rate * hours_on * power_factor + increment_tolerance:
+            invalid = "recurring_meter_contradiction"
+        elif delivered < _number(delay["kw"], "batch_kw", rate * 0.5, rate) * hours_on * 0.7:
+            return unavailable("recurring_meter_batch_pending", end_session=False)
+        else:
+            record.pop("pending_meter_batch")
+            record["batch_recovered"] = True
+    if not invalid and recent and measured != session["last_vehicle_value"] and soc_source_at > _parse_entity_timestamp(session["anchor_soc_at"], "anchor_soc_at"):
+        session.update(anchor_kwh=measured, anchor_energy=total, anchor_soc_at=soc_source_at.isoformat(), soc_observed_at=soc_observed_at.isoformat())
+    active_sample = relay["state"] == "on" and rate * 0.5 <= power_kw <= rate and (now - power["last_updated"]).total_seconds() <= 120 and power["last_updated"] >= relay["last_changed"]
     if not invalid and progressed:
+        if active_sample and relay["last_changed"] <= progress_at and 240 <= recent_hours * 3600 <= 600 and abs((total - session["last_energy"]) / recent_hours - power_kw) <= power_kw * 0.1:
+            record["forecast_ac_kw"] = power_kw
         progress_at = meter["last_changed"]
         session["last_energy_progress_at"] = progress_at.isoformat()
-    if value < target and relay["state"] == "on" and min((now - relay["last_changed"]).total_seconds(), (now - progress_at).total_seconds()) > measurements["meter_stall_seconds"]:
+    if not invalid and value < target and relay["state"] == "on" and min((now - relay["last_changed"]).total_seconds(), (now - progress_at).total_seconds()) > measurements["meter_stall_seconds"]:
+        if active_sample and not progressed and not acknowledged and not record.get("batch_recovered") and previous_pub:
+            record["pending_meter_batch"] = {"identity": session["identity"], "at": now.isoformat(), "on": relay["last_changed"].isoformat(), "kw": power_kw}
+            return unavailable("recurring_meter_batch_pending", end_session=False)
         invalid = "recurring_meter_stopped"
     if invalid:
         if invalid == "recurring_meter_stopped":
             record["meter_stopped_at"] = now.isoformat()
         record["invalid"] = invalid
         return unavailable(invalid, end_session=False)
+    if not rate * 0.5 <= record.get("forecast_ac_kw", rate) <= rate:
+        record.pop("forecast_ac_kw", None)
+    forecast_kw = _number(record.get("forecast_ac_kw", rate), "forecast_ac_kw", rate * 0.5, rate)
     grace_minutes = base.args.get("car_charging_deadline_grace_minutes", 0)
     if type(grace_minutes) is not int or not 0 <= grace_minutes <= 240:
         raise ValueError("recurring_deadline_grace_invalid")
@@ -882,7 +930,7 @@ def _resolve(base, settings, now):
         prior_due = _parse_entity_timestamp(session["departure"], "previous_departure")
         same_ready_time = prior_due.astimezone(ZoneInfo(base.args["timezone"])).strftime("%H:%M:%S") == base.car_charging_plan_time[0]
         extending = record.get("deadline_grace_session") == session["identity"] and same_ready_time
-        minimum_minutes = max(0, target - value) * 60 / (rate * efficiency) + 5
+        minimum_minutes = max(0, target - value) * 60 / (forecast_kw * efficiency) + 5
         # An active relay still needs a freshly validated plan. Do not make
         # today's target disappear at midnight or at the target-time rollover.
         continuing = relay["state"] == "on" and same_ready_time and not new_session and now < prior_due + timedelta(minutes=grace_minutes)
@@ -915,6 +963,7 @@ def _resolve(base, settings, now):
         "soc_observation_age_minutes": (now - reported_soc_at).total_seconds() / 60,
         "ev_soc_is_estimate": not (recent or completed_observation),
         "ev_metered_ac_kwh": delta,
+        "forecast_ac_kw": forecast_kw,
         "vehicle_value_kwh": measured,
         "policy_authorised_at": config["policy_authorised_at"],
         "sensor_session_started_at": session["started_at"],

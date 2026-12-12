@@ -591,6 +591,13 @@ def build_native_slots(base, options):
     return slots
 
 
+def _forecast_efficiency(base, options):
+    """Scale useful EV gain only; reserve nominal AC in every grid and battery check."""
+    nominal = base.car_charging_rate[0]
+    forecast = (options.get("confirmed_observation") or {}).get("forecast_ac_kw", nominal)
+    return base.car_charging_loss if forecast == nominal else base.car_charging_loss * forecast / nominal
+
+
 def build_candidate(base, options):
     """Search coupled fixed-rate EV and battery decisions using native forecast inputs."""
     from car_charging_solver import BatteryConfig, EVConfig, PlannerConfig, SiteConfig, plan
@@ -614,7 +621,7 @@ def build_candidate(base, options):
         start_soc_kwh=options["ev_soc"],
         stop_soc_kwh=options["ev_soc"] if options.get("house_only") else base.car_charging_limit[0],
         rate_kw=base.car_charging_rate[0],
-        efficiency=base.car_charging_loss,
+        efficiency=_forecast_efficiency(base, options),
         deadline_min=options["deadline"],
         availability=tuple(
             s.index
@@ -760,6 +767,7 @@ def _replay(base, options, result, slots, windows, scenario):
     ev_windows, charge_windows, limits = windows
     model = copy(base)
     model.car_charging_soc = [options["ev_soc"]] * PREDBAT_MAX_CARS
+    model.car_charging_loss = _forecast_efficiency(base, options)
     model.car_charging_soc_next = [None] * PREDBAT_MAX_CARS
     full_slot_target = options["ev_soc"] + sum(w["kwh"] for w in ev_windows) * base.car_charging_loss + 1
     model.car_charging_limit_model = [full_slot_target] * PREDBAT_MAX_CARS
@@ -1117,7 +1125,7 @@ def _continuous_grid_support_shadow(base, options):
     if not options.get("grid_charge_support_w") or options.get("mode") not in ("shadow", "apply") or options.get("control_model") != "deye_solarman" or options.get("house_only"):
         return None, []
     required = max(base.car_charging_limit[0] - options["ev_soc"], 0)
-    duration = math.ceil(required / (base.car_charging_rate[0] * base.car_charging_loss) * 60 / PREDICT_STEP - 1e-9) * PREDICT_STEP
+    duration = math.ceil(required / (base.car_charging_rate[0] * _forecast_efficiency(base, options)) * 60 / PREDICT_STEP - 1e-9) * PREDICT_STEP
     first = 0 if options["initially_on"] else max(options["arrival"], math.ceil(max(options["off_minutes"] - options["initial_off_minutes"], 0) / PREDICT_STEP) * PREDICT_STEP)
     last = options["deadline"] - duration
     if duration <= 0 or last < first:
