@@ -1,0 +1,24 @@
+docs/car-battery-planning.md
+  s_0d0ea69fa41f1a::t_532bae25ad9edd 498-499
+apps/predbat/tests/test_car_planning_recurring.py
+  s_0d0ea69fa41f1a::t_07eb0dd261a680 2870,2873-2875
+  s_0d0ea69fa41f1a::t_d92af6a4b07a78 2884
+apps/predbat/car_charging_recurring.py
+  s_0d0ea69fa41f1a::t_532bae25ad9edd 380,408-412,422,425
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8f3fa6dbf33c71554e4020a6ff7818dd1447ff53",
+  "prompts": {},
+  "sessions": {
+    "s_0d0ea69fa41f1a": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e8b1105aeffepAr0EBBG3Z7PeX",
+        "model": "gpt-6.3-astra-fast"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
