@@ -2389,6 +2389,18 @@ def test_recurring_preconnection_estimate_rejects_incomplete_relay_history(base)
     assert not store.records[("car_charging", "recurring_session")]["active"]
     assert not writes
 
+    # A device reload republishes BOTH its relay and cumulative meter. Only
+    # corroborating equal meter readings across the whole interval clear it.
+    entity = settings["recurring_session"]["energy_entity"]
+    _set_entity(base, entity, "100", attributes={"unit_of_measurement": "kWh"}, last_changed=relay_republished, last_updated=base.now_utc)
+    for first, last, expected in (("99", "100", "blocked"), ("unknown", "100", "blocked"), ("100", "100", "ready")):
+        readings = [{**r, "entity_id": entity, "state": v, "attributes": {"unit_of_measurement": "kWh"}} for r, v in zip(silent_gap_history, (first, last))]
+        histories = {entity: [readings], settings["relay_entity"]: [silent_gap_history]}
+        with patch.object(base.ha_interface, "get_history_window", side_effect=lambda name, *a, **kw: histories[name], create=True):
+            decision = resolve_recurring_session(base, now=base.now_utc)
+        assert decision["status"] == expected, decision
+    assert decision["observation"]["ev_soc_is_estimate"] and not writes
+
 
 def test_recurring_preconnection_estimate_requires_history_when_relay_is_unchanged(base):
     """An old relay timestamp cannot substitute for missing Recorder evidence."""

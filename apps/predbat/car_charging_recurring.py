@@ -130,7 +130,32 @@ def _home_history_continuous(base, entity, since, transition, now):
         base.car_charging_home_history_check = {"key": key, "at": now, "continuous": continuous}
 
 
-def _relay_activation_since(base, entity, relay, since, now):
+def _meter_confirms_idle_restores(base, entity, meter, since, now, restores):
+    """Corroborate each OFF republication with an unchanged, independently recorded AC counter."""
+    from car_charging_plan import _parse_entity_timestamp
+
+    history = base.ha_interface.get_history_window(entity, since, now, significant_changes_only=False)
+    if not isinstance(history, list) or len(history) != 1 or not isinstance(history[0], list) or not history[0]:
+        return False
+    stamps = []
+    previous = None
+    for row in history[0]:
+        if row.get("entity_id") != entity or normalise_car_meter(base, row, "kWh")["state"] != meter["state"]:
+            return False
+        changed = _parse_entity_timestamp(row["last_changed"], "meter_history_changed")
+        updated = _parse_entity_timestamp(row["last_updated"], "meter_history_updated")
+        if changed > updated or updated > now or (previous and (changed < stamps[-1] or updated < previous)) or (not stamps and updated > since):
+            return False
+        stamps.append(changed)
+        previous = updated
+    if stamps[-1] != meter["last_changed"] or previous != meter["last_updated"]:
+        return False
+    # Timestamps of sibling entities restored from one device update can differ
+    # by milliseconds. The energy comparison itself is exact.
+    return all(any(stamp > since and abs((stamp - restore).total_seconds()) <= 1 for stamp in stamps) for restore in restores)
+
+
+def _relay_activation_since(base, entity, relay, since, now, meter_entity, meter):
     """Prove no activation from an arrival anchor through the current recorded relay publication."""
     from car_charging_plan import _parse_entity_timestamp
 
@@ -148,6 +173,7 @@ def _relay_activation_since(base, entity, relay, since, now):
         latest_state = None
         latest_changed = None
         latest_updated = None
+        restores = []
         for item in history[0]:
             if not isinstance(item, dict) or item.get("entity_id") != entity or item.get("state") not in ("on", "off"):
                 return None
@@ -156,7 +182,9 @@ def _relay_activation_since(base, entity, relay, since, now):
             if changed > updated or updated > now or (previous_changed and changed < previous_changed) or (previous_updated and updated < previous_updated):
                 return None
             if previous_state is not None and item["state"] == previous_state and changed != previous_changed:
-                return None
+                if item["state"] != "off":
+                    return None
+                restores.append(changed)
             if changed <= since:
                 anchor_state = item["state"]
             elif item["state"] == "on":
@@ -167,6 +195,11 @@ def _relay_activation_since(base, entity, relay, since, now):
             latest_changed, latest_updated = changed, updated
         if anchor_state is None or latest_state != relay["state"] or latest_changed != relay["last_changed"] or latest_updated < relay["last_updated"]:
             return None
+        if restores and not activated and anchor_state == "off":
+            if any(row["state"] != "off" and _parse_entity_timestamp(row["at"], "relay_transition") >= since for row in relay.get("value_history") or []):
+                return None
+            if not _meter_confirms_idle_restores(base, meter_entity, meter, since, now, restores):
+                return None
         return activated or anchor_state == "on"
     except Exception:
         return None
@@ -561,7 +594,7 @@ def _resolve(base, settings, now):
         # observation interval to settle before granting the first EV authority.
         if use_preconnection_soc_estimate:
             if arrival_soc_at < arrival_connected_at:
-                activated = _relay_activation_since(base, settings.get("relay_entity"), relay, arrival_connected_at, now)
+                activated = _relay_activation_since(base, settings.get("relay_entity"), relay, arrival_connected_at, now, config["energy_entity"], meter)
                 if activated is not False:
                     return unavailable("recurring_arrival_soc_pending", end_session=False)
             soc_observed_at = arrival_soc_at
