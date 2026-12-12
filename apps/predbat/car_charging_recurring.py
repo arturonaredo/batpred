@@ -137,6 +137,10 @@ def _meter_confirms_idle_restores(base, entity, meter, since, now, restores, max
     history = base.ha_interface.get_history_window(entity, since, now, significant_changes_only=False)
     if not isinstance(history, list) or len(history) != 1 or not isinstance(history[0], list) or not history[0]:
         return False
+    # A reset can hide delivery even when the displayed total stays exactly flat.
+    # Meters without a reset marker may still supply a lifetime total.
+    marker = meter["attributes"].get("last_reset")
+    cache_epoch = _parse_entity_timestamp(marker, "meter_last_reset") if marker is not None else None
     stamps = []
     previous = None
     for row in history[0]:
@@ -144,6 +148,10 @@ def _meter_confirms_idle_restores(base, entity, meter, since, now, restores, max
             return False
         changed = _parse_entity_timestamp(row["last_changed"], "meter_history_changed")
         updated = _parse_entity_timestamp(row["last_updated"], "meter_history_updated")
+        marker = row["attributes"].get("last_reset")
+        epoch = _parse_entity_timestamp(marker, "meter_history_last_reset") if marker is not None else None
+        if epoch != cache_epoch or (epoch is not None and epoch > updated):
+            return False
         if changed > updated or updated > now or (previous and (changed < stamps[-1] or updated < previous)) or (not stamps and updated > since):
             return False
         stamps.append(changed)

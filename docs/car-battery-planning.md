@@ -490,7 +490,10 @@ Even if the relay's OFF timestamp has not changed, Recorder must show OFF
 at plug-in and no later activation, and the independent AC counter must stay
 exactly flat from plug-in to its latest cached publication. That publication
 must be after plug-in and no older than `car_charging_meter_stall_seconds`.
-Missing evidence, a counter reset or an increase leaves arrival SOC pending.
+If the counter reports `last_reset`, it must identify the same cycle in every
+recorded reading and in the current cache. A changed or inconsistent cycle,
+missing interval evidence or an increase leaves arrival SOC pending even if
+the first and last totals match.
 This establishes no **metered delivery**, not uninterrupted physical relay
 continuity. A stale 100% reading is never an observed completion.
 

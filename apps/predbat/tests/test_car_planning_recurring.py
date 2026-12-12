@@ -2473,6 +2473,49 @@ def test_recurring_unchanged_off_cannot_hide_counter_progress(base):
     assert not store.records[("car_charging", "recurring_session")]["active"] and not writes
 
 
+def test_recurring_flat_meter_must_remain_in_one_reset_cycle(base):
+    """Equal AC totals are not equivalent if Recorder or the cached endpoint indicates another meter cycle."""
+    (_, writes, _, _), store, _ = arrival_baseline_inputs(base)
+    settings = car_settings(base)
+    base.args["car_charging_use_preconnection_soc_estimate"] = True
+    relay = settings["relay_entity"]
+    energy = settings["recurring_session"]["energy_entity"]
+    anchor = base.now_utc - timedelta(minutes=10)
+    middle = base.now_utc - timedelta(seconds=3)
+    old = (anchor - timedelta(days=1)).isoformat()
+    reset = middle.isoformat()
+    _set_entity(base, relay, "off", last_changed=anchor, last_updated=anchor)
+    units = {"unit_of_measurement": "kWh"}
+    for cycles, cached, expected in (
+        ((old, reset, reset), reset, "blocked"),
+        ((old, reset, old), old, "blocked"),
+        ((old, old, old), reset, "blocked"),
+        ((None, old, old), old, "blocked"),
+        ((old, None, old), old, "blocked"),
+        ((reset, reset, reset), reset, "blocked"),
+        (("unknown",) * 3, "unknown", "blocked"),
+        ((old,) * 3, old, "ready"),
+        ((None,) * 3, None, "ready"),
+    ):
+        store.records.clear()
+        rows = []
+        for epoch, updated in zip(cycles, (anchor, middle, base.now_utc)):
+            attrs = units if epoch is None else {**units, "last_reset": epoch}
+            rows.append({"entity_id": energy, "state": "100", "attributes": attrs, "last_changed": anchor.isoformat(), "last_updated": updated.isoformat()})
+        attrs = units if cached is None else {**units, "last_reset": cached}
+        _set_entity(base, energy, "100", attributes=attrs, last_changed=anchor, last_updated=base.now_utc)
+        history = {energy: [rows], relay: current_relay_recorder_history(base, relay)}
+        with patch.object(base.ha_interface, "get_history_window", side_effect=lambda name, *args, **kwargs: history[name], create=True):
+            decision = resolve_recurring_session(base, now=base.now_utc)
+        assert decision["status"] == expected, (cycles, cached, decision["status"])
+        if expected == "blocked":
+            assert decision["reason"] == "recurring_arrival_soc_pending"
+            assert not store.records[("car_charging", "recurring_session")]["active"]
+        else:
+            assert decision["observation"]["ev_soc_is_estimate"] and not decision["observation"]["observed_target_met"]
+        assert not writes
+
+
 def test_recurring_preconnection_soc_opt_in_accepts_a_real_zero(base):
     """A valid numeric zero is an estimate, not missing data or measured completion."""
     _, store, _ = arrival_baseline_inputs(base)
@@ -2722,6 +2765,7 @@ def run_car_planning_recurring_tests(base):
         test_recurring_preconnection_estimate_rejects_incomplete_relay_history,
         test_recurring_preconnection_estimate_requires_history_when_relay_is_unchanged,
         test_recurring_unchanged_off_cannot_hide_counter_progress,
+        test_recurring_flat_meter_must_remain_in_one_reset_cycle,
         test_recurring_preconnection_soc_opt_in_accepts_a_real_zero,
         test_recurring_preconnection_soc_opt_in_rejects_invalid_values_and_clocks,
         test_recurring_old_full_preconnection_soc_is_not_observed_completion,
