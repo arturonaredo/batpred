@@ -1,0 +1,29 @@
+apps/predbat/web_helper.py
+  s_a529bb387b0446::t_aff9902b1a2c20 7231,7256-7261,7266-7268,7352-7368,7537-7542
+apps/predbat/tests/test_plan_staleness_js.py
+  s_a529bb387b0446::t_2def138e9d298c 57
+  s_a529bb387b0446::t_cc095add323775 27-32
+  s_a529bb387b0446::t_e24e131cd756e1 15,18-20,25,36,39-47,50-56,58-65,69-87,89-93,95-100,102-111
+  s_a529bb387b0446::t_f6bdd5fd56048d 48-49,66-68,101
+coverage/memory_benchmark_tools/test_load_ml_driver.py
+  s_a529bb387b0446::t_2bfa490d5264eb 269-271
+frontend/tests/apps-editor.test.mjs
+  s_a529bb387b0446::t_e24e131cd756e1 224,235-239
+  s_a529bb387b0446::t_39624425aa957b 240-241
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5b36abbcd313ef9d01e7d8285bc66485da0265ae",
+  "prompts": {},
+  "sessions": {
+    "s_a529bb387b0446": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d9acf712effeNvczkxGnVIOGFT",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
