@@ -51,6 +51,7 @@ aspectmode
 aspectratio
 astimezone
 asyncio
+atexit
 atfork
 atleast
 authoriser
@@ -376,6 +377,7 @@ getaffinity
 getall
 getattr
 getframe
+getitem
 getmembers
 getpid
 getrusage
@@ -391,6 +393,7 @@ gndean
 gnueabihf
 GOELEC
 goldens
+gpgsign
 gridcharge
 gridcode
 gridcolor
@@ -448,6 +451,7 @@ idetails
 idxs
 IEND
 iess
+iface
 iflux
 IHDR
 IIBBBBB
@@ -522,6 +526,7 @@ larr
 lastrowid
 lectura
 leyenda
+lgladdy
 libbi
 libc
 libfaketime
@@ -652,6 +657,7 @@ nordpool
 noreferrer
 nosc
 nosuchrun
+NOSYSTEM
 notgithub
 notsn
 nrgheat
@@ -807,6 +813,7 @@ remotecontrol
 renderable
 replayer
 repr
+representer
 reserva
 reservada
 reservados
@@ -832,6 +839,7 @@ saverestore
 savez
 scalarstring
 scalings
+sched
 searr
 securetoken
 Segoe
@@ -867,6 +875,7 @@ slugified
 slugifies
 slugify
 slugifying
+smarch
 smartflex
 snakeviz
 snprintf

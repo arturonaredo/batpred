@@ -288,7 +288,7 @@ For example, the following generic values show the required shape only:
 
 ### Link Predheat to Predbat
 
-Add a **load_forecast** entry in `apps.yaml` to configure Predbat to use the [Predheat load forecast](apps-yaml.md#load-forecast):
+Add a **load_forecast** entry in `apps.yaml` to configure Predbat to use the [Predheat load forecast](apps-yaml-forecasts.md#load-forecast):
 
 ```yaml
   load_forecast:
@@ -327,7 +327,7 @@ affected buckets; the rest of the traceable history can still be replaced. A sta
 history, or counter inconsistency keeps the complete historical load. Automatic history (`days_previous_auto`)
 must be enabled, and configured `load_forecast_only` must be false when extra forecasts are fetched (Predbat may
 set its runtime flag true later after building the weighted-history forecast). See
-[Load Forecast](apps-yaml.md#replace-a-component-of-the-historical-load-with-its-forecast) for freshness,
+[Load Forecast](apps-yaml-forecasts.md#replace-a-component-of-the-historical-load-with-its-forecast) for freshness,
 coverage, and history requirements.
 
 Do not use `car_charging_energy` for heating: that setting affects EV load filtering and vehicle accounting.
