@@ -8,7 +8,7 @@ candidate for the native executor; staging alone cannot energise an EV or invert
 from car_charging_config import read_car_charging_config
 
 from copy import copy, deepcopy
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 import math
@@ -184,6 +184,7 @@ def _options(base):
         "home_entity",
         "ev_partial_target_authorised",
         "recurring_session",
+        "breaker_witness",
     }
     if set(settings) - allowed:
         raise ValueError("Unknown car planning input")
@@ -332,7 +333,7 @@ def _options(base):
         # vehicle observation, even when another vehicle timestamp is recent.
         entity_blockers.append("measured_ev_soc_required")
     if confirmed_observation:
-        ev_soc = confirmed_observation["ev_soc"]
+        ev_soc = confirmed_observation.get("planning_soc_kwh", confirmed_observation["ev_soc"])
         ev_soc_source = confirmed_observation["ev_soc_source"]
         soc_observed_at = confirmed_observation["soc_observed_at"]
         soc_age_minutes = confirmed_observation["soc_observation_age_minutes"]
@@ -1751,6 +1752,7 @@ def evaluate_car_charging(base, publish=True):
                     report["arrival_forecast"] = arrival_evidence(base)
             from car_charging_arrival import conditional_ev_demand
 
+            report["ev_withdrawal_reason"] = reason
             forecast = conditional_ev_demand(base, planning_evidence, _observation_clock())
             if forecast and isinstance(report, dict):
                 report["conditional_ev_demand"] = forecast
@@ -1779,11 +1781,13 @@ def evaluate_car_charging(base, publish=True):
             model_base.set_charge_low_power = False
             model_base.export_limit = 0
             execution_requirements = ["deye_hardware_commissioning", "standing_hardware_current_limits", "native_executor_equivalence", "connection_and_session_permission", "tou_table_validation"]
+        observed_soc = (options["confirmed_observation"] or {}).get("ev_soc", options["ev_soc"])
         evidence = {
+            "vehicle_finishing": (options["confirmed_observation"] or {}).get("vehicle_finishing", False),
             "ev_initial_state": {
                 "initially_on": options["initially_on"],
                 "initial_off_minutes": options["initial_off_minutes"],
-                "ev_soc_kwh": options["ev_soc"],
+                "ev_soc_kwh": observed_soc,
                 "ev_soc_source": options["ev_soc_source"],
                 **options["entity_observations"],
             },
@@ -2070,7 +2074,7 @@ def evaluate_car_charging(base, publish=True):
                     "initial_off_minutes": options["initial_off_minutes"],
                     "elapsed_minutes_since_relay_change": options["elapsed_minutes_since_relay_change"],
                     "ev_soc_source": options["ev_soc_source"],
-                    "ev_soc_kwh": options["ev_soc"],
+                    "ev_soc_kwh": observed_soc if options["confirmed_observation"] else options["ev_soc"],
                 },
                 entity_observations=entity_observations,
                 solver_ev_ac_kwh=getattr(getattr(result, "diagnostics", None), "ev_delivered_total_kwh", sum(window.get("kwh", 0) for window in windows[0])),
@@ -2097,6 +2101,8 @@ def evaluate_car_charging(base, publish=True):
             if options["mode"] == "apply" and report["status"] == "candidate":
                 from car_charging_execute import execution_fingerprint, command_fingerprint
 
+                if windows[0] and report.get("requested_ev_target_met") and not report.get("vehicle_finishing"):
+                    report["ev_window_end_at"] = (base.midnight_utc + timedelta(minutes=windows[0][-1]["end"])).isoformat()
                 report["apply_candidate_staged"] = True
                 pending = {
                     "report": deepcopy(report),
@@ -2190,7 +2196,7 @@ def evaluate_car_charging(base, publish=True):
                     enforced=False,
                     actuator_signals_modified=False,
                     execution_blockers=list(blockers),
-                    ev_initial_state={**evidence["ev_initial_state"], "ev_soc_kwh": options["ev_soc"], "ev_soc_source": options["ev_soc_source"]},
+                    ev_initial_state={**evidence["ev_initial_state"], "ev_soc_source": options["ev_soc_source"]},
                     charge_limit_convention="paired_native_replay_window_peak_plus_one_percentage_point_revalidated",
                     cost_unit=base.currency_symbols[1],
                     cost_convention="solver_objective_includes_cycle_cost_and_terminal_credit; native_horizon_energy_cost_excludes_both_and_standing_charge",

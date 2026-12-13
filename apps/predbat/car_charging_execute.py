@@ -483,6 +483,8 @@ def _ev_permitted(base, options, relay, now, on):
         return
     _require(not options["departure_passed"], "departure_passed")
     _require(base.soc_kw > options["pause"] * base.soc_max / 100, "ev_pause_threshold")
+    if (options.get("confirmed_observation") or {}).get("vehicle_finishing"):
+        _require(relay["state"] == "on", "ev_finishing_requires_active_relay")
     _require(options["ev_soc"] < base.car_charging_limit[0], "ev_target_already_reached")
     session = options["settings"]["session"]
     _require(_stamp(session["available_from"]) <= now < _stamp(session["departure"]), "ev_outside_session")
@@ -715,6 +717,8 @@ def _withdraw_for_household(base, reason, attempted=False):
     pending = getattr(base, "car_charging_pending", None)
     receipt = getattr(base, "car_charging_execution", None)
     prior_report = getattr(base, "car_charging_report", None)
+    if isinstance(prior_report, dict):
+        base.car_charging_report = {**prior_report, "ev_withdrawal_reason": ev_withdrawal_reason}
     domestic_context = settings.get("household_economic_fallback") is True or any(isinstance(value, dict) and value.get("domestic_only") is True for value in (pending, receipt, prior_report))
     temporary_authority = attempted or isinstance(receipt, dict) and bool(receipt)
     base.car_charging_execution = None

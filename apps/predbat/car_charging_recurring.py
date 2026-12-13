@@ -457,6 +457,69 @@ def _silent_breaker_idle(base, settings, config, relay, meter, power, since, now
         return False
 
 
+def _recovery_breaker_witness(base, settings, since, now, max_age, *, silent):
+    """Reject live contradictions and require a recorded voltage change for a silent breaker."""
+    from car_charging_plan import _parse_entity_timestamp, _read_entity_state
+
+    witness = settings.get("breaker_witness")
+    if not isinstance(witness, dict) or set(witness) != {"voltage_entity", "current_entity", "fault_entity"}:
+        return False
+    start = since.replace(microsecond=0)
+    try:
+        if len(set(witness.values())) != 3:
+            return False
+        for key, unit in (("current_entity", "A"), ("fault_entity", None), ("voltage_entity", "V")):
+            entity = witness[key]
+            if not entity.startswith("sensor." if unit else "binary_sensor."):
+                return False
+            live = _read_entity_state(base, entity)
+            if not live or not live["last_changed"] <= live["last_updated"] <= now:
+                return False
+            if unit and (live["attributes"]["unit_of_measurement"] != unit or isinstance(live["state"], bool)):
+                return False
+            current_value = float(live["state"]) if unit else live["state"]
+            if unit == "V":
+                if not 100 <= current_value <= 260:
+                    return False
+            elif current_value != (0 if unit else "off"):
+                return False
+            if not silent:
+                continue
+            history = base.ha_interface.get_history_window(entity, since, now, significant_changes_only=False)
+            if len(history) != 1 or not history[0]:
+                return False
+            previous = last_change = updated = None
+            for row in history[0]:
+                stamp = _parse_entity_timestamp(row["last_updated"], "witness_updated")
+                if row["entity_id"] != entity or stamp > now or (stamp != start if updated is None else stamp <= updated):
+                    return False
+                updated = stamp
+                value = row["state"]
+                if unit:
+                    if row["attributes"]["unit_of_measurement"] != unit or isinstance(value, bool):
+                        return False
+                    value = float(value)
+                if unit == "V":
+                    if not 100 <= value <= 260:
+                        return False
+                    if previous is not None and value != previous:
+                        last_change = _parse_entity_timestamp(row["last_changed"], "voltage_changed")
+                        if last_change != stamp:
+                            return False
+                elif value != (0 if unit else "off"):
+                    return False
+                previous = value
+            if previous != current_value or updated != max(start, live["last_updated"]):
+                return False
+            if unit == "V" and (not last_change or not since < last_change == live["last_changed"] or (now - last_change).total_seconds() > min(60, max_age)):
+                return False
+            if unit != "V" and live["last_changed"] >= start:
+                return False
+        return True
+    except Exception:
+        return False
+
+
 def _resolve(base, settings, now):
     """Resolve cached observations, reconciling cold home continuity against Recorder if needed."""
     from ha import run_async
@@ -653,7 +716,7 @@ def _resolve(base, settings, now):
                     cache_gap = _parse_entity_timestamp(history[0]["at"], "connection_history") > history_since
                 except Exception:
                     return unavailable("connection_not_confirmed", end_session=False)
-            if cache_gap:
+            if cache_gap or recovering_meter_stop:
                 cache_disconnected = False
                 if history:
                     try:
@@ -704,13 +767,15 @@ def _resolve(base, settings, now):
         if recovering_meter_stop:
             reconnect_at = connection.get("value_last_changed", connection["last_changed"])
             recovery_max_age = min(measurements["meter_stall_seconds"], 600)
-            if (
-                not new_connection
-                or total != session["last_energy"]
-                or relay["state"] != "off"
-                or power_kw > measurements["idle_power_kw"]
-                or any(item["last_updated"] < reconnect_at or now - item["last_updated"] > timedelta(seconds=recovery_max_age) for item in (relay, meter, power))
-            ):
+            if not new_connection or total != session["last_energy"] or relay["state"] != "off" or power_kw > measurements["idle_power_kw"]:
+                return unavailable("recurring_meter_stopped", end_session=False)
+            fresh = all(item["last_updated"] >= reconnect_at and now - item["last_updated"] <= timedelta(seconds=recovery_max_age) for item in (relay, meter, power))
+            silent = all(item["last_updated"] < reconnect_at for item in (relay, meter, power))
+            if not (fresh or silent):
+                return unavailable("recurring_meter_stopped", end_session=False)
+            if (silent or "breaker_witness" in settings) and not _recovery_breaker_witness(base, settings, reconnect_at, now, recovery_max_age, silent=silent):
+                return unavailable("recurring_meter_stopped", end_session=False)
+            if silent and not _silent_breaker_idle(base, settings, config, relay, meter, power, reconnect_at, now, recovery_max_age):
                 return unavailable("recurring_meter_stopped", end_session=False)
     new_session = (not record["active"] and not acknowledged) or session is None or new_home or new_connection
     if meter["last_changed"] > meter["last_updated"]:
@@ -935,7 +1000,9 @@ def _resolve(base, settings, now):
         else:
             record.pop("pending_meter_batch")
             record["batch_recovered"] = True
-    if not invalid and recent and measured != session["last_vehicle_value"] and soc_source_at > _parse_entity_timestamp(session["anchor_soc_at"], "anchor_soc_at"):
+    # A new vehicle value can already include the energy in the next breaker
+    # batch. Keep reporting it, but never pair it with an older AC counter.
+    if not invalid and recent and measured != session["anchor_kwh"] and _parse_entity_timestamp(session["anchor_soc_at"], "anchor_soc_at") < soc_source_at <= meter["last_changed"]:
         session.update(anchor_kwh=measured, anchor_energy=total, anchor_soc_at=soc_source_at.isoformat(), soc_observed_at=soc_observed_at.isoformat())
     active_sample = relay["state"] == "on" and rate * 0.5 <= power_kw <= rate and (now - power["last_updated"]).total_seconds() <= 120 and power["last_updated"] >= relay["last_changed"]
     if not invalid and progressed:
@@ -943,7 +1010,19 @@ def _resolve(base, settings, now):
             record["forecast_ac_kw"] = power_kw
         progress_at = meter["last_changed"]
         session["last_energy_progress_at"] = progress_at.isoformat()
-    if not invalid and value < target and relay["state"] == "on" and min((now - relay["last_changed"]).total_seconds(), (now - progress_at).total_seconds()) > measurements["meter_stall_seconds"]:
+    priority = _ev_charging_priority(base)
+    # At full capacity the car may still be drawing power while balancing.
+    # This can continue an existing charge only, never start or restart one.
+    finishing_draw = (
+        target == capacity
+        and priority in ("now", "cost")
+        and not acknowledged
+        and relay["state"] == "on"
+        and power_kw > measurements["idle_power_kw"]
+        and relay["last_changed"] <= power["last_changed"] <= power["last_updated"]
+        and (now - power["last_updated"]).total_seconds() <= 120
+    )
+    if not invalid and (value < target or finishing_draw) and relay["state"] == "on" and min((now - relay["last_changed"]).total_seconds(), (now - progress_at).total_seconds()) > measurements["meter_stall_seconds"]:
         if active_sample and not progressed and not acknowledged and not record.get("batch_recovered") and previous_pub:
             record["pending_meter_batch"] = {"identity": session["identity"], "at": now.isoformat(), "on": relay["last_changed"].isoformat(), "kw": power_kw}
             return unavailable("recurring_meter_batch_pending", end_session=False)
@@ -960,8 +1039,10 @@ def _resolve(base, settings, now):
     if type(grace_minutes) is not int or not 0 <= grace_minutes <= 240:
         raise ValueError("recurring_deadline_grace_invalid")
     hard_end = departure
-    priority = _ev_charging_priority(base)
-    if priority in ("now", "cost") and not acknowledged and value < target - 0.002:
+    # Reserve the current and following step at the normal rate for paired
+    # replay. This planning margin neither changes the ledger nor extends a lease.
+    planning_soc = min(value, max(0, target - 2 * PREDICT_STEP * forecast_kw * efficiency / 60)) if finishing_draw else value
+    if priority in ("now", "cost") and not acknowledged and planning_soc < target - 0.002:
         # A missed ready time is not a departure while the same plug session continues.
         prior_due = _parse_entity_timestamp(session["departure"], "previous_departure")
         zone = ZoneInfo(base.args["timezone"])
@@ -977,7 +1058,7 @@ def _resolve(base, settings, now):
             cooldown = _number(settings.get("min_off_minutes", 10), "min_off_minutes", PREDICT_STEP, 60)
             earliest = max(earliest, relay["last_changed"] + timedelta(minutes=cooldown))
         wait_steps = max(0, math.ceil((earliest - cycle).total_seconds() / (60 * PREDICT_STEP)))
-        charge_steps = math.ceil((target - value) * 60 / (forecast_kw * efficiency * PREDICT_STEP) - 1e-9)
+        charge_steps = math.ceil((target - planning_soc) * 60 / (forecast_kw * efficiency * PREDICT_STEP) - 1e-9)
         minutes = min((wait_steps + charge_steps) * PREDICT_STEP, base.forecast_minutes)
         hard_end = max(departure, cycle + timedelta(minutes=minutes))
     elif grace_minutes and priority == "asap" and not acknowledged:
@@ -1012,6 +1093,8 @@ def _resolve(base, settings, now):
         soc_source = "standing_policy_meter_estimate"
     observation = {
         "ev_soc": value,
+        "planning_soc_kwh": planning_soc,
+        "vehicle_finishing": planning_soc < value,
         "ev_soc_source": soc_source,
         "soc_observed_at": reported_soc_at.isoformat(),
         "soc_observation_age_minutes": (now - reported_soc_at).total_seconds() / 60,

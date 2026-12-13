@@ -45,6 +45,7 @@ CAR_SETTING_KEYS = {
     "home_entity": "car_charging_home",
     "ev_partial_target_authorised": "car_charging_partial_target",
     "recurring_session": "car_charging_recurring_session",
+    "breaker_witness": "car_charging_breaker_witness",
 }
 
 # These existing argument shapes follow native car order. The currently supported

@@ -3271,6 +3271,178 @@ def test_active_cost_meter_race(base):
                 assert not writes and base.car_charging_report["execution_reason"] == "economic_ev_state_changed"
 
 
+def test_recover_silent_breaker(base):
+    """Only independent, recent proof of an idle breaker can replace three unchanged publications."""
+    start, initial, settings, store, first, stopped = stopped_recurring_meter_inputs(base)
+    unplug, plug = start + timedelta(hours=1), start + timedelta(hours=4)
+    now = plug + timedelta(seconds=90)
+    energy, power = (settings["recurring_session"][key] for key in ("energy_entity", "power_entity"))
+    connection, cycle = set_meter_stop_recovery_observations(base, settings, initial, unplug, plug, stopped["last_energy"])
+    base.ha_interface.dummy_items[connection]["value_history"] = [{"at": row["last_changed"], "state": row["state"]} for row in cycle]
+    set_meter_stop_soc_observation(base, settings, plug, 5)
+    with recovery_recorder(base, []):
+        assert resolve_recurring_session(base, now=now)["status"] != "ready"
+    key = ("car_charging", "recurring_session")
+    assert store.records[key]["invalid"] == "recurring_meter_stopped"
+    voltage, current, fault = "sensor.test_voltage", "sensor.test_current", "binary_sensor.test_fault"
+    lease = "binary_sensor." + base.prefix + "_car_charging_slot"
+    settings["breaker_witness"] = {"voltage_entity": voltage, "current_entity": current, "fault_entity": fault}
+    _set_entity(base, voltage, "230", last_changed=unplug, last_updated=unplug, attributes={"unit_of_measurement": "V"})
+    _set_entity(base, current, "0", last_changed=unplug, last_updated=unplug, attributes={"unit_of_measurement": "A"})
+    _set_entity(base, fault, "on", last_changed=unplug, last_updated=unplug)
+    with recovery_recorder(base, cycle):
+        assert resolve_recurring_session(base, now=now)["status"] != "ready", "Fresh readings cannot override a breaker fault"
+    histories = {connection: [cycle]}
+    base.test_meter_history.pop()
+    for entity, state, unit in ((settings["relay_entity"], "off", None), (energy, "100", "kWh"), (power, "0", "kW"), (current, "0", "A"), (fault, "off", None), (lease, "off", None), (voltage, "230", "V")):
+        attrs = {"unit_of_measurement": unit} if unit else {}
+        old = unplug if entity != energy else initial
+        _set_entity(base, entity, state, last_changed=old, last_updated=old, attributes=attrs)
+        histories[entity] = [[dict(entity_id=entity, state=state, attributes=attrs, last_changed=plug.isoformat(), last_updated=plug.isoformat())]]
+    stamp = now - timedelta(seconds=5)
+    histories[lease][0].append({**histories[lease][0][0], "last_changed": unplug.isoformat(), "last_updated": stamp.isoformat()})
+    _set_entity(base, lease, "off", last_changed=unplug, last_updated=stamp)
+    histories[voltage][0].append({**histories[voltage][0][0], "state": "231", "last_changed": stamp.isoformat(), "last_updated": stamp.isoformat()})
+    _set_entity(base, voltage, "231", last_changed=stamp, last_updated=stamp, attributes={"unit_of_measurement": "V"})
+    cached = deepcopy(base.ha_interface.dummy_items)
+    for case in ("missing", "no_change", "old", "lag", "wrong_unit", "current", "fault", "relay", "energy", "lease", "soc", "valid"):
+        rows = deepcopy(histories)
+        base.ha_interface.dummy_items = deepcopy(cached)
+        live = base.ha_interface.dummy_items
+        if case == "missing":
+            rows[voltage] = []
+        elif case == "no_change":
+            rows[voltage][0][0]["state"] = "231"
+        elif case == "old":
+            earlier = plug + timedelta(seconds=1)
+            _set_entity(base, voltage, "231", last_changed=earlier, last_updated=earlier, attributes={"unit_of_measurement": "V"})
+            rows[voltage][0][-1].update(last_changed=earlier.isoformat(), last_updated=earlier.isoformat())
+        elif case == "lag":
+            rows[voltage][0].pop()
+        elif case == "wrong_unit":
+            live[voltage]["attributes"]["unit_of_measurement"] = "mV"
+        elif case == "current":
+            live[current]["state"] = "0.5"
+        elif case == "fault":
+            rows[fault][0][0]["state"] = "on"
+        elif case == "relay":
+            rows[settings["relay_entity"]][0][0]["state"] = "on"
+        elif case == "energy":
+            rows[energy][0][0]["state"] = "99"
+        elif case == "lease":
+            rows[lease][0].pop()
+        elif case == "soc":
+            set_meter_stop_soc_observation(base, settings, plug, 5, physical_at=unplug)
+        with patch.object(base.ha_interface, "get_history_window", side_effect=lambda entity, *args, **kwargs: rows[entity]):
+            outcome = resolve_recurring_session(base, now=now)
+        if case == "valid":
+            assert outcome["status"] == "ready" and outcome["identity"] != first["identity"], outcome
+            assert store.records[key]["previous_stopped_session"]["session"] == stopped
+        else:
+            assert outcome["status"] != "ready" and store.records[key]["invalid"] == "recurring_meter_stopped", case
+
+
+def test_vehicle_finishes_full_charge(base):
+    """An active car, not a delayed batch or a rounded 100%, decides when the final draw stops."""
+    from car_charging_execute import execute_car_charging_plan, refresh_car_charging_lease
+    from car_charging_plan import evaluate_car_charging
+    from unit_test import create_predbat
+
+    for priority in ("now", "cost"):
+        for case in ("before", "together", "meter_full", "vehicle_full", "lower", "stalled", "stale", "relay_off"):
+            base = create_predbat()
+            recurring_inputs(base)
+            settings = car_settings(base)
+            settings.update(ev_charging_priority=priority, soc_entity_unit="%")
+            settings.pop("home_entity", None)
+            start = base.now_utc
+            base.car_charging_rate[0] = 6.77
+            base.car_charging_battery_size[0] = 20.0
+            base.car_charging_limit[0] = 19.6 if case == "lower" else 20.0
+            base.car_charging_loss = 0.9
+            initial = start - timedelta(minutes=1)
+            _set_entity(base, settings["soc_entity"], "98" if case == "meter_full" else "96", last_changed=initial, last_updated=initial, attributes={"retrievalstatus": "VALID"})
+            assert resolve_recurring_session(base, now=start)["status"] == "ready"
+            _set_entity(base, settings["relay_entity"], "on", last_changed=start, last_updated=start)
+            batch = start + timedelta(minutes=5)
+            sample = batch - timedelta(seconds=1)
+            power = "sensor.test_ev_power"
+            _set_entity(base, power, "6", last_changed=start, last_updated=sample, attributes={"unit_of_measurement": "kW"})
+            if case != "meter_full":
+                _set_entity(base, settings["soc_entity"], "100" if case in ("vehicle_full", "stalled", "stale", "relay_off") else "98", last_changed=sample, last_updated=sample, attributes={"retrievalstatus": "VALID"})
+            if case != "together":
+                assert resolve_recurring_session(base, now=sample)["status"] == "ready"
+            _set_entity(base, "sensor.test_ev_energy", "100.5", last_changed=batch, last_updated=batch, attributes={"unit_of_measurement": "kWh"})
+            assert resolve_recurring_session(base, now=batch)["status"] == "ready"
+            end = batch + timedelta(seconds=601 if case == "stalled" else 181)
+            if case == "relay_off":
+                _set_entity(base, settings["relay_entity"], "off", last_changed=end, last_updated=end)
+            if case != "stale":
+                _set_entity(base, power, "0.6", last_changed=end, last_updated=end, attributes={"unit_of_measurement": "kW"})
+            outcome = resolve_recurring_session(base, now=end)
+            if case == "stalled":
+                assert outcome["reason"] == "recurring_meter_stopped", outcome
+                continue
+            obs = outcome["observation"]
+            expected = 20 if case in ("meter_full", "vehicle_full", "stale", "relay_off") else 19.6
+            assert abs(obs["ev_soc"] - expected) < 1e-6, (case, obs)
+            base.now_utc = base.plan_last_updated = batch
+            base.minutes_now += 5
+            base.plan_last_updated_minutes = base.minutes_now
+            for minute in range(base.minutes_now, base.minutes_now + base.forecast_minutes):
+                base.rate_import.setdefault(minute, 10)
+                base.rate_export.setdefault(minute, 0)
+            slot = "binary_sensor." + base.prefix + "_car_charging_slot"
+            with patch("car_charging_plan._observation_clock", return_value=end):
+                report = evaluate_car_charging(base, publish=False)
+                if getattr(base, "car_charging_pending", None):
+                    execute_car_charging_plan(base)
+                state = base.dashboard_values.get(slot, {}).get("state")
+            if case in ("lower", "stale", "relay_off"):
+                assert state == "off" and not obs["vehicle_finishing"], (priority, case, state, report.get("execution_reason"))
+                continue
+            assert state == "on", (priority, case, state, report.get("execution_reason"))
+            assert report["vehicle_finishing"] and report["ev_initial_state"]["ev_soc_kwh"] == obs["ev_soc"]
+            assert obs["observed_target_met"] == (case == "vehicle_full")
+            if expected == 20:
+                idle = end + timedelta(seconds=10)
+                _set_entity(base, power, "0.003", last_changed=idle, last_updated=idle, attributes={"unit_of_measurement": "kW"})
+                with patch("car_charging_plan._observation_clock", return_value=idle):
+                    refresh_car_charging_lease(base)
+                assert base.dashboard_values[slot]["state"] == "off", case
+
+
+def test_ev_charging_messages(base):
+    """Keep EV and domestic reasons separate; show an estimate only for an accepted full plan."""
+    from car_charging_execute import execute_car_charging_plan
+    from car_charging_plan import evaluate_car_charging
+    from car_charging_publish import car_plan_attributes
+
+    recurring_inputs(base)
+    car_settings(base)["ev_charging_priority"] = "now"
+    base.car_charging_limit[0] = 2.0
+    base.car_charging_rate[0] = 6.77
+    with patch("car_charging_plan._observation_clock", return_value=base.now_utc):
+        report = evaluate_car_charging(base, publish=False)
+        assert report["status"] == "candidate" and report["proposed_ev_windows"]
+        assert car_plan_attributes(report).get("ev_estimated_finish") is None
+        execute_car_charging_plan(base)
+    applied = base.dashboard_values["binary_sensor." + base.prefix + "_car_charging_slot"]["attributes"]
+    expected = base.midnight_utc + timedelta(minutes=report["proposed_ev_windows"][-1]["end"])
+    assert applied["plan_status"] == "applied" and applied.get("ev_estimated_finish") == expected.isoformat(), applied["plan_status"]
+    for override in ({"status": "apply_blocked"}, {"requested_ev_target_met": False}, {"vehicle_finishing": True}, {"domestic_only": True}):
+        assert car_plan_attributes({**applied["plan"], **override})["ev_estimated_finish"] is None
+    finish = car_plan_attributes({**applied["plan"], "vehicle_finishing": True})["plan_message_es"]
+    assert "100 %" in finish
+    conflict = {"status": "safety_economics_conflict", "execution_reason": "native_baseline_unavailable", "ev_withdrawal_reason": "connection_not_confirmed"}
+    attrs = car_plan_attributes(conflict)
+    assert attrs["household_message_es"] and attrs["plan_reason"] == conflict["execution_reason"] and attrs["plan"] == conflict
+    messages = [attrs["plan_message_es"]]
+    for reason in ("recurring_meter_stopped", "ev_pause_threshold", "ev_target_already_reached"):
+        messages.append(car_plan_attributes({"status": "household_waiting", "execution_reason": reason})["plan_message_es"])
+    assert all(messages) and len(set(messages + [finish])) == 5
+
+
 def run_car_planning_recurring_tests(base):
     """Run isolated standing-policy tests through the normal Predbat registry."""
     from unit_test import create_predbat
@@ -3282,6 +3454,9 @@ def run_car_planning_recurring_tests(base):
         return False
 
     for test in (
+        test_ev_charging_messages,
+        test_recover_silent_breaker,
+        test_vehicle_finishes_full_charge,
         test_active_cost_meter_race,
         test_blocked_arrival_publishes_only_conditional_demand,
         test_recurring_native_ready_and_dst,

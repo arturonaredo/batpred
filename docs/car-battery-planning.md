@@ -511,7 +511,7 @@ for each, and Predbat's slot must have remained off with recorded renewals
 after plug-in and no gap longer than `car_charging_meter_stall_seconds`.
 The live slot must still be off, with the same transition time as the
 renewals and the same last update as Recorder. A lagging history must wait.
-This cannot recover a stopped meter. The lease history corroborates absence
+This alone cannot recover a stopped meter. The lease history corroborates absence
 of a command, not device availability or delivered energy. The original SOC
 clock and meter publication stay unchanged; normal execution and stall checks
 still apply.
@@ -534,6 +534,21 @@ to store the latest reading. A decrease observed live still blocks the session,
 even if the total has since recovered. A reset and recovery absent from the
 live samples can go undetected. Invalid timestamps, implausible energy gains
 and a stalled meter still prevent charging.
+
+A vehicle SOC update may already include energy still missing from the AC
+counter. Predbat displays that reading but waits until the meter catches up
+before pairing it with a new energy baseline. This avoids counting the next
+batch twice.
+
+For a recurring `now` or `cost` session targeting **100%**, a rounded or
+estimated full battery is not a stop command while the car still draws power.
+With the relay already ON and a draw above the idle threshold measured since
+switch-on and updated within 120 seconds, the planner allows for at least two
+five-minute steps of demand near the target. It replays that demand against
+both forecasts without changing the displayed SOC, meter ledger or lease
+expiry. `vehicle_finishing` identifies this allowance. It cannot start a full
+car, override a lower target or bypass permission, stall, battery or grid
+limits. Once the draw stops the allowance disappears.
 
 With the relay OFF, when reconciling a delayed batch or a stopped meter, or
 when relying on an acknowledged connection error, Predbat still checks the
@@ -569,6 +584,26 @@ adding that field to an already latched meter-stop record; unrelated policy edit
 still require explicit reconciliation. Legacy meter-stop records without their
 original `meter_stopped_at` remain blocked: do not infer or backfill a stall time.
 
+For a breaker which publishes only on change, an optional mapping can prove
+the device is still reporting while **all three** idle readings predate the
+reconnect. Use sensors from the **same breaker**, not the house supply:
+
+```yaml
+car_charging_breaker_witness:
+  voltage_entity: sensor.ev_breaker_voltage
+  current_entity: sensor.ev_breaker_current
+  fault_entity: binary_sensor.ev_breaker_fault
+```
+
+In addition to the reconnect and fresh vehicle SOC above, this requires
+the continuous OFF lease and unchanged relay, zero power and counter history
+described above. Recorder must agree with the live readings: a real change
+of voltage in volts after reconnect within the last 60 seconds, zero current
+in amperes and no fault. Contradictory live witness data blocks recovery even
+when the normal three readings are fresh. Partial updates, missing history
+or an unchanged voltage do not qualify for the silent path. No timestamps
+are refreshed artificially and no switch is operated to obtain evidence.
+
 ### Anticipated arrival is model-only demand
 
 While a recurring-policy car is observed away with relay OFF, native household
@@ -593,6 +628,13 @@ Missing history, faults, changed intent, stale assumptions or actual return
 withdraw it without granting EV authority.
 
 ## Native replay and plan display
+
+The car charging slot exposes `plan_message_es` for the vehicle and
+`household_message_es` for a separate household conflict. `plan_reason` and
+the underlying report remain available for diagnosis. `ev_estimated_finish`
+is the end of the last forecast EV window for an applied, target-reaching
+plan, not a measured completion time. It is absent or null during the
+vehicle-controlled finish, for a partial target or without an accepted plan.
 
 Every accepted candidate passes fresh complete nominal and PV10 native replay,
 including reserves, time-local manual domestic floors, import/rate constraints,

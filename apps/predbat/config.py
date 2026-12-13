@@ -3081,6 +3081,7 @@ APPS_SCHEMA = {
     "car_charging_home": {"type": "sensor|sensor_list", "sensor_type": "string", "entries": "num_cars", "description": "Optional Home Assistant entity reporting vehicle presence for each car."},
     "car_charging_partial_target": {"type": "boolean", "description": "Allows a validated partial EV charge when no full-target plan is feasible."},
     "car_charging_recurring_session": {"type": "dict", "description": "Configures recurring EV sessions and the evidence used to reconcile their energy."},
+    "car_charging_breaker_witness": {"type": "dict", "description": "Optional same-breaker voltage, current and fault sensors to corroborate unchanged idle readings after a physical reconnect."},
     "car_charging_meter_stall_seconds": {"type": "float", "description": "Time in seconds before absent EV meter progress is treated as a stall."},
     "car_charging_soc_recent_seconds": {"type": "float", "description": "Time in seconds for which an EV state of charge observation is considered recent."},
     "car_charging_soc_tolerance_kwh": {"type": "float", "description": "Permitted absolute discrepancy in vehicle charge observations, in kWh."},
