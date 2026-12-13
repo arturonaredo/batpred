@@ -1,0 +1,44 @@
+frontend/src/pages/OverviewPage.tsx
+  s_56e0cc36928e12::t_b94b681e3c4428 27,39,105-106,109,111,208,214-217,224-241,244,246-251,253-262,397,533-534,647-648,659-665
+  s_56e0cc36928e12::t_8d0c3e16e11660 112-113,218-223,242-243,245,252
+apps/predbat/predbat_ui_KrakenKeyPage.js
+  s_56e0cc36928e12::t_43d7aeec3f9c99 1
+frontend/src/pages/OverviewPage.css
+  s_56e0cc36928e12::t_8d0c3e16e11660 202,757-761
+  s_56e0cc36928e12::t_8f4890aed80267 754-756,762-765,768-801,813,820-824,848-853,1222-1225
+apps/predbat/predbat_ui.js
+  s_56e0cc36928e12::t_43d7aeec3f9c99 1-2,10,13
+apps/predbat/predbat_ui_BrowsePage.js
+  s_56e0cc36928e12::t_43d7aeec3f9c99 1
+frontend/tests/overview-updated.test.mjs
+  s_56e0cc36928e12::t_fb4efc84384789 296-300,302-320,322-334
+  s_56e0cc36928e12::t_de92c6e6e6be7d 266-267,272,301,321
+apps/predbat/predbat_ui_AppsEditorPage.js
+  s_56e0cc36928e12::t_43d7aeec3f9c99 1
+apps/predbat/predbat_ui_pages.js
+  s_56e0cc36928e12::t_43d7aeec3f9c99 1
+apps/predbat/predbat_ui_PluginPage.js
+  s_56e0cc36928e12::t_43d7aeec3f9c99 1
+apps/predbat/predbat_ui.html
+  s_56e0cc36928e12::t_43d7aeec3f9c99 5,28-31
+apps/predbat/predbat_ui_OverviewPage.js
+  s_56e0cc36928e12::t_43d7aeec3f9c99 1
+apps/predbat/predbat_ui_style.css
+  s_56e0cc36928e12::t_43d7aeec3f9c99 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9c6e9629feac8b34f1708b60c348bc511dd03966",
+  "prompts": {},
+  "sessions": {
+    "s_56e0cc36928e12": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d91734480ffeo220uWKqpS2StX",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
