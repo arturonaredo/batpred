@@ -1,0 +1,74 @@
+apps/predbat/predbat_ui_BrowsePage.js
+  s_56e0cc36928e12::t_e8ff3540dea53d 1
+frontend/src/utils/overview.ts
+  s_56e0cc36928e12::t_ec02a6de8a1ba6 159-163,165-167,169,178-179,187-191,193-194,198,202-211
+  s_56e0cc36928e12::t_dd370dd1d0f058 164,168
+  s_56e0cc36928e12::t_af7b45a43b920b 2,172,180-186,192,195-197,199-201
+  s_56e0cc36928e12::t_d5597a7ec76947 212
+frontend/tests/fixtures/plan-data-ev-waiting.json
+  s_56e0cc36928e12::t_dd4e757cc41b08 1-10
+frontend/src/types/plan.ts
+  s_56e0cc36928e12::t_63b5da8c85307c 84-85
+  s_56e0cc36928e12::t_ec02a6de8a1ba6 82-83
+apps/predbat/predbat_ui_OverviewPage.js
+  s_56e0cc36928e12::t_e8ff3540dea53d 1
+apps/predbat/predbat_ui_AppsEditorPage.js
+  s_56e0cc36928e12::t_e8ff3540dea53d 1
+docs/car-battery-planning.md
+  s_56e0cc36928e12::t_dd370dd1d0f058 661-668
+frontend/src/pages/OverviewPage.css
+  s_56e0cc36928e12::t_59bf7c30ddb3e3 365-366,370-371
+  s_56e0cc36928e12::t_af7b45a43b920b 378-379
+  s_56e0cc36928e12::t_ec02a6de8a1ba6 354-364,367-369,372-377,380-387,790-815,819-822
+apps/predbat/predbat_ui_style.css
+  s_56e0cc36928e12::t_e8ff3540dea53d 1
+frontend/tests/overview.test.mjs
+  s_56e0cc36928e12::t_c428f95b2e2278 166,174-177,182-189
+  s_56e0cc36928e12::t_ec02a6de8a1ba6 28,165,167-168,171-173,178-181,190-196
+  s_56e0cc36928e12::t_dd370dd1d0f058 164
+apps/predbat/predbat_ui.html
+  s_56e0cc36928e12::t_e8ff3540dea53d 5,28-31
+apps/predbat/tests/test_car_planning_preview_integration.py
+  s_56e0cc36928e12::t_ec02a6de8a1ba6 93-98,101
+  s_56e0cc36928e12::t_c428f95b2e2278 99-100,122-142
+apps/predbat/web.py
+  s_56e0cc36928e12::t_63b5da8c85307c 236-266,3461,3471-3472,3528-3530
+apps/predbat/tests/test_web.py
+  s_56e0cc36928e12::t_ec02a6de8a1ba6 1605,1743-1744,1746-1748,1753-1755,1806-1809
+  s_56e0cc36928e12::t_c428f95b2e2278 1745
+apps/predbat/predbat_ui_pages.js
+  s_56e0cc36928e12::t_e8ff3540dea53d 1
+frontend/docs/api-contract.md
+  s_56e0cc36928e12::t_dd4e757cc41b08 15-33
+frontend/src/pages/OverviewPage.tsx
+  s_56e0cc36928e12::t_59bf7c30ddb3e3 294-296,298,304-306
+  s_56e0cc36928e12::t_af7b45a43b920b 297,308,311-313,316-320,357
+  s_56e0cc36928e12::t_ec02a6de8a1ba6 35,206-216,292-293,299-303,307,309-310,314-315,321-332,358-362,559,566-570,578,583,610
+  s_56e0cc36928e12::t_efb5a11fe70137 333
+apps/predbat/predbat_ui_PluginPage.js
+  s_56e0cc36928e12::t_e8ff3540dea53d 1
+apps/predbat/predbat_ui_KrakenKeyPage.js
+  s_56e0cc36928e12::t_e8ff3540dea53d 1
+frontend/tests/overview-updated.test.mjs
+  s_56e0cc36928e12::t_dd4e757cc41b08 231-232,235-245
+  s_56e0cc36928e12::t_ec02a6de8a1ba6 156,160,180,182-214,216-218,222,224-226,228-229,246-250,253-257,262-293
+  s_56e0cc36928e12::t_165cc6bcdb81c9 181,215,219-221,223,227,230,233-234,251-252,258-261
+apps/predbat/predbat_ui.js
+  s_56e0cc36928e12::t_e8ff3540dea53d 1-2,10,13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "759a263db89496bfc38fcaf5e87f0b40806c946d",
+  "prompts": {},
+  "sessions": {
+    "s_56e0cc36928e12": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d91734480ffeo220uWKqpS2StX",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
