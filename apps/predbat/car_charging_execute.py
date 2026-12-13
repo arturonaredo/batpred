@@ -833,6 +833,53 @@ def _receipt_authority_end(base, options, receipt):
     return handoff
 
 
+def _dispatch_soc_trace(base, trace, outcome):
+    """Keep one small diagnostic per dispatch decision, without identifiers or raw readings."""
+    event = {**trace, "outcome": outcome}
+    if isinstance(getattr(base, "car_charging_report", None), dict):
+        base.car_charging_report["dispatch_soc_trace"] = event
+    try:
+        base.log("Info: EV dispatch SOC recheck {}".format(event))
+    except Exception:
+        pass
+
+
+def _dispatch_soc_retry_allowed(options, identity):
+    """Only a live, explicitly selected NOW session may replace its paired replay."""
+    return (
+        options["ev_charging_priority"] == options["requested_ev_charging_priority"] == "now"
+        and options["initially_on"]
+        and options.get("grid_charge_support_w")
+        and (options.get("recurring_evidence") or {}).get("identity") == identity
+        and not options.get("connection_error_acknowledged")
+        and _finite(options.get("ev_soc"))
+    )
+
+
+def _retry_ev_soc_change(base, pending, options, relay, read_only_transition, trace):
+    """Replan once on a live NOW measurement race, before any command or permission is sent."""
+    from car_charging_plan import evaluate_car_charging
+    from car_charging_policy import household_reason
+
+    previous = pending["options"]
+    identity = (previous.get("recurring_evidence") or {}).get("identity")
+    reason = "dispatch_ev_soc_changed"
+    _require(not read_only_transition and identity and relay["state"] == "on" and pending["commands"][0]["ev_on"], reason)
+    _require(_dispatch_soc_retry_allowed(previous, identity) and _dispatch_soc_retry_allowed(options, identity), reason)
+    _require(trace["source_changed"] or trace["meter_advanced"] or trace["vehicle_updated"], reason)
+    _require((evaluate_car_charging(base, publish=False, retry_observed=True) or {}).get("status") == "candidate", reason)
+    unavailable = household_reason(base)
+    if unavailable:
+        raise CarChargingBlocked(unavailable)
+    fresh, inverter, relay, now, minute = _evidence(base)
+    replacement = getattr(base, "car_charging_pending", None)
+    _require(replacement and replacement is not pending and not replacement.get("domestic_only") and relay["state"] == "on", reason)
+    _require(_dispatch_soc_retry_allowed(replacement["options"], identity) and _dispatch_soc_retry_allowed(fresh, identity), reason)
+    command, run = _candidate(base, replacement, inverter, now, minute, current_options=fresh)
+    _require(command["ev_on"] and abs(fresh["ev_soc"] - replacement["options"]["ev_soc"]) <= 0.002, reason)
+    return replacement, fresh, inverter, relay, now, minute, command, run
+
+
 def execute_car_charging_plan(base):
     """Execute combined intents or hand back only after revocation and observed EV OFF."""
     if not _requested(base):
@@ -886,8 +933,26 @@ def execute_car_charging_plan(base):
             pending = replacement
             command, run = _candidate(base, pending, inverter, now, minute, current_options=options)
         if options.get("grid_charge_support_w"):
-            _require(abs(options["ev_soc"] - pending["options"]["ev_soc"]) <= 0.002, "dispatch_ev_soc_changed")
+            _require(_finite(options["ev_soc"]) and _finite(pending["options"]["ev_soc"]), "dispatch_ev_soc_changed")
+        if options.get("grid_charge_support_w") and abs(options["ev_soc"] - pending["options"]["ev_soc"]) > 0.002:
+            before = pending["options"].get("confirmed_observation") or {}
+            after = options.get("confirmed_observation") or {}
+            old_meter, new_meter = before.get("ev_metered_ac_kwh"), after.get("ev_metered_ac_kwh")
+            trace = {
+                "elapsed_ms": round((now - _stamp(pending["report"]["generated_at"])).total_seconds() * 1000),
+                "using_estimate": after.get("ev_soc_is_estimate") is True,
+                "source_changed": before.get("ev_soc_source") != after.get("ev_soc_source"),
+                "meter_advanced": _finite(old_meter, 0) and _finite(new_meter, 0) and new_meter > old_meter,
+                "vehicle_updated": before.get("vehicle_value_kwh") != after.get("vehicle_value_kwh"),
+            }
+            try:
+                pending, options, inverter, relay, now, minute, command, run = _retry_ev_soc_change(base, pending, options, relay, read_only_transition, trace)
+            except Exception:
+                _dispatch_soc_trace(base, trace, "rejected")
+                raise
+            _dispatch_soc_trace(base, trace, "revalidated")
         _ev_permitted(base, options, relay, now, command["ev_on"])
+        pending.pop("observed_proposal", None)
         _require(not read_only_transition or relay["state"] == "off", "waiting_for_ev_relay_off")
         if not command["ev_on"] and relay["state"] == "on":
             # Remove EV permission first, then wait for the sole EV executor's

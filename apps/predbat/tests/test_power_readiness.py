@@ -779,6 +779,67 @@ def test_no_ev_readiness_stages_and_dispatches_without_economic_fallback_or_vehi
     assert writes
 
 
+def test_readiness_respects_mode_dwell(base):
+    """Keep the most cheap minutes without clipping either side of a native mode run."""
+    from battery_window import commands_respect_windows
+    from car_charging_plan import _candidate_commands
+    from power_readiness import prepare_candidate
+
+    options, slots, seed = _inputs(base)
+    options.update(initial_window_mode=None, initial_window_remaining_minutes=0, battery_min_window_minutes=30)
+    # The cheap band ends at +360. Native Demand continues for only ten
+    # more minutes before a separately planned half-hour charge to 80%.
+    for action in seed.actions[74:80]:
+        action.battery_mode = "charge"
+    start = base.minutes_now + 370
+    windows = ([], [{"start": start, "end": start + 30, "average": 20}], [base.soc_max * 0.8])
+    prepared = prepare_candidate(base, options, seed, slots, windows)
+    trace = prepared.power_readiness["window_adjustment"]
+    assert (trace["from_mode"], trace["to_mode"], trace["offset_minutes"], trace["remaining_minutes"], trace["deferred_minutes"]) == ("demand", "charge", 370, 20, 20), trace
+    commands = _candidate_commands(base, prepared, slots, prepared.native_policy_windows)
+    assert commands_respect_windows(commands, 30)
+    assert [c["target_soc"] for c in commands] == [35] * 68 + [0] * 6 + [80] * 6 + [0] * (len(slots) - 80)
+    assert all(action.battery_mode == "demand" for action in seed.actions[:74])
+    assert all(not c["ev_on"] for c in commands)
+
+    # An already-committed Demand mode leaves too little time for a cheap
+    # run. Never extend readiness into an expensive minute to fill the gap.
+    for minute in range(base.minutes_now + 35, base.minutes_now + 360):
+        base.rate_import[minute] = 20.0
+    options.update(initial_window_mode="demand", initial_window_remaining_minutes=10)
+    prepared = prepare_candidate(base, options, seed, slots, windows)
+    assert all(action.battery_mode == "demand" for action in prepared.actions[:74])
+    assert prepared.power_readiness["window_adjustment"]["deferred_minutes"] == 25
+    assert prepared.native_policy_windows[2] == windows[2]
+
+    # At the other edge, retain Demand for the first 30 minutes and then
+    # enable readiness, not a blanket rejection of the entire band.
+    options.update(initial_window_mode=None, initial_window_remaining_minutes=0)
+    for minute in range(base.minutes_now, base.minutes_now + 390):
+        base.rate_import[minute] = 20.0 if minute < base.minutes_now + 10 else 8.1
+    prepared = prepare_candidate(base, options, seed, slots, windows)
+    assert all(action.battery_mode == "demand" for action in prepared.actions[:6])
+    assert all(action.battery_mode == "charge" for action in prepared.actions[6:80])
+    assert prepared.power_readiness["window_adjustment"]["deferred_minutes"] == 20
+
+
+def test_readiness_unrepairable_window(base):
+    """Never relax a real observed commitment or edit inherited commands outside the band."""
+    from power_readiness import prepare_candidate
+
+    options, slots, seed = _inputs(base)
+    options.update(initial_window_mode="charge", initial_window_remaining_minutes=30, battery_min_window_minutes=30)
+    for minute in range(base.minutes_now, base.minutes_now + 390):
+        base.rate_import[minute] = 20.0 if minute < base.minutes_now + 10 else 8.1
+    try:
+        prepare_candidate(base, options, seed, slots, ([], [], []))
+    except ValueError as exc:
+        assert exc.trace == {"from_mode": "charge", "to_mode": "demand", "offset_minutes": 0, "remaining_minutes": 30, "minimum_minutes": 30}
+        assert str(exc) == "Power readiness violates battery mode commitment"
+    else:
+        raise AssertionError("A real mode commitment was ignored")
+
+
 def test_mode_commitment_solar_ev_and_missing_forecast_are_not_overridden(base):
     """Readiness cannot override an existing Demand commitment, solar-only EV or incomplete physical inputs."""
     import power_readiness
@@ -1229,6 +1290,8 @@ def run_power_readiness_tests(base):
     test_dynamic_buffer_and_impossible_power_never_hide_import_violation(base)
     test_no_ev_readiness_stages_and_dispatches_without_economic_fallback_or_vehicle_reads(base)
     test_mode_commitment_solar_ev_and_missing_forecast_are_not_overridden(base)
+    test_readiness_respects_mode_dwell(base)
+    test_readiness_unrepairable_window(base)
     test_readiness_charge_intent_is_retained_above_target_on_the_real_shared_template(base)
     test_domestic_service_revokes_changed_tariff_or_disabled_policy_before_dispatch(base)
     test_ev_waits_when_house_peak_uses_the_available_battery_power(base)

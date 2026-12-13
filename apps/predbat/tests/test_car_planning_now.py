@@ -173,8 +173,8 @@ def test_now_future_peak(base):
             assert execute_car_charging_plan(base)[0] == "Charging" and not writes
 
 
-def test_now_recurring_replan(base):
-    """The same protection works on a standing session, without a confirmed-session override."""
+def _now_recurring_dispatch(base):
+    """Observe the first real template dispatch for a standing NOW session."""
     from tests.test_car_planning_recurring import recurring_inputs
 
     (inverter, writes, _, _), store = recurring_inputs(base)
@@ -190,11 +190,17 @@ def test_now_recurring_replan(base):
     assert evaluate_car_charging(base)["status"] == "candidate"
     assert execute_car_charging_plan(base)[0] == "Charging" and writes
     initial_ceiling = base.car_charging_execution["command"]["target_soc"]
-    before = deepcopy(store.records[("car_charging", "recurring_session")]["session"])
     writes.clear()
     on = base.now_utc + timedelta(seconds=5)
-    draw = on + timedelta(seconds=62)
     _set_entity(base, settings["relay_entity"], "on", last_changed=on, last_updated=on)
+    return writes, store, initial_ceiling
+
+
+def test_now_recurring_replan(base):
+    """The same protection works on a standing session, without a confirmed-session override."""
+    writes, store, initial_ceiling = _now_recurring_dispatch(base)
+    before = deepcopy(store.records[("car_charging", "recurring_session")]["session"])
+    draw = base.now_utc + timedelta(seconds=67)
     _set_entity(base, "sensor.test_ev_power", "6.64", attributes={"unit_of_measurement": "kW"}, last_changed=draw, last_updated=draw)
     with patch("car_charging_plan._observation_clock", return_value=draw + timedelta(seconds=6)):
         report = evaluate_car_charging(base)
@@ -203,6 +209,67 @@ def test_now_recurring_replan(base):
         assert not writes and base.car_charging_execution["command"]["target_soc"] == initial_ceiling
         after = store.records[("car_charging", "recurring_session")]["session"]
         assert before["started_at"] == after["started_at"] and before["meter_baseline"] == after["meter_baseline"]
+
+
+def test_now_soc_no_rewrite(base):
+    """A mid-dispatch switch from the car to the meter must not lose the observed programme."""
+    from tests.test_car_planning_recurring import _set_entity as publish_sample
+
+    writes, _, ceiling = _now_recurring_dispatch(base)
+    start = base.now_utc
+    for delay, total in ((40, "100.08"), (165, "100.25")):
+        at = start + timedelta(seconds=delay)
+        if delay == 40:
+            publish_sample(base, car_settings(base)["soc_entity"], 0.05, attributes={"retrievalstatus": "VALID"}, last_changed=at, last_updated=at)
+        publish_sample(base, "sensor.test_ev_energy", total, attributes={"unit_of_measurement": "kWh"}, last_changed=at, last_updated=at)
+        publish_sample(base, "sensor.test_ev_power", "5.87", attributes={"unit_of_measurement": "kW"}, last_changed=at, last_updated=at)
+        with patch("car_charging_plan._observation_clock", return_value=at):
+            publish_car_charging_slot(base, renew=True)
+    with patch("car_charging_plan._observation_clock", return_value=start + timedelta(seconds=219.946)):
+        assert evaluate_car_charging(base, publish=False)["ev_run_strategy"] == "immediate_revalidated_schedule"
+    with patch("car_charging_plan._observation_clock", return_value=start + timedelta(seconds=220.248)):
+        assert execute_car_charging_plan(base)[0] == "Charging"
+    report = base.car_charging_report
+    assert not writes and base.car_charging_execution["command"]["target_soc"] == ceiling, (len(writes), ceiling, base.car_charging_execution["command"]["target_soc"])
+    assert report["dispatch_soc_trace"]["outcome"] == "revalidated" and report["ev_run_strategy"] == "immediate_revalidated_schedule"
+    assert set(report["native_checks"]) == {"nominal", "pv10"} and all(check["passed"] for check in report["native_checks"].values())
+    assert base.dashboard_values["binary_sensor." + base.prefix + "_car_charging_slot"]["state"] == "on"
+
+
+def test_now_readiness_window(base):
+    """A ten-minute gap is repairable and the selected adjustment is logged just once."""
+    writes = now_inputs(base)
+    car_settings(base).update(import_limit_w=6000, battery_min_window_minutes=30, power_readiness={"enabled": True, "minimum_cheap_minutes": 30, "target_soc_percent": 35})
+    base.import_limit = 6000
+    base.metric_battery_value_scaling = 0
+    _set_entity(base, "number.test_support", "6000")
+    base.rate_import.update({base.minutes_now + minute: 20 if minute < 10 else 4 for minute in range(60)})
+    base.rate_export.update({base.minutes_now + minute: 0 for minute in range(60)})
+    with patch.object(base, "log") as logger:
+        report = evaluate_car_charging(base, publish=False)
+    assert report["status"] == "candidate" and not writes, report["status"]
+    adjustment = report["power_readiness"]["window_adjustment"]
+    assert adjustment["deferred_minutes"] == 20 and adjustment["remaining_minutes"] == 20, adjustment
+    assert all(check["passed"] for check in report["native_checks"].values())
+    messages = [str(call) for call in logger.call_args_list if "EV readiness window" in str(call)]
+    assert len(messages) == 1 and "deferred_minutes" in messages[0], messages
+    with patch.object(base, "log", side_effect=RuntimeError("unavailable")):
+        assert evaluate_car_charging(base, publish=False)["status"] == "candidate"
+
+
+def test_readiness_failure_trace(base):
+    """A real conflict can explain its first transition without publishing exception values."""
+    from power_readiness import ReadinessWindowConflict
+
+    now_inputs(base)
+    evidence = {"from_mode": "charge", "to_mode": "demand", "minimum_minutes": 30, "remaining_minutes": 20, "offset_minutes": 10}
+    error = ReadinessWindowConflict({**evidence, "commands": "private"})
+    with patch("car_charging_plan.build_candidate", side_effect=error), patch.object(base, "log") as logger:
+        report = evaluate_car_charging(base, publish=False)
+    assert report["status"] == "error" and base.car_charging_pending is None
+    assert report.get("readiness_window_conflict") == evidence, report.get("readiness_window_conflict")
+    assert "remaining_minutes" in str(logger.call_args_list)
+    assert "private" not in str(report) + str(logger.call_args_list)
 
 
 def test_now_dispatch_recheck(base):
@@ -544,6 +611,9 @@ def run_car_planning_now_tests(base, template_available):
             test_now_next_interval,
             test_now_future_peak,
             test_now_recurring_replan,
+            test_now_soc_no_rewrite,
+            test_now_readiness_window,
+            test_readiness_failure_trace,
             test_now_dispatch_recheck,
             test_now_failed_proposal,
             test_now_active_availability,

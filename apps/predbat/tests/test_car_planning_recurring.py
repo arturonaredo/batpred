@@ -3337,6 +3337,113 @@ def test_recurring_batch_failures(base):
         assert result["status"] == "blocked", (fault, result)
 
 
+def _now_soc_inputs(base):
+    """Cross the exact three-minute freshness boundary while the breaker keeps delivering."""
+    from car_charging_plan import evaluate_car_charging
+
+    (_, writes, _, _), _store = recurring_inputs(base)
+    settings = car_settings(base)
+    settings["ev_charging_priority"] = "now"
+    base.car_charging_limit[0] = 2.0
+    base.car_charging_rate[0] = 6.77
+    start = base.now_utc
+    assert resolve_recurring_session(base, now=start)["status"] == "ready"
+    _set_entity(base, settings["relay_entity"], "on", last_changed=start, last_updated=start)
+    measured = start + timedelta(seconds=40)
+    _set_entity(base, settings["soc_entity"], 0.05, attributes={"retrievalstatus": "VALID"}, last_changed=measured, last_updated=measured)
+    _set_entity(base, "sensor.test_ev_energy", "100.08", attributes={"unit_of_measurement": "kWh"}, last_changed=measured, last_updated=measured)
+    assert resolve_recurring_session(base, now=measured)["status"] == "ready"
+    batch = measured + timedelta(seconds=125)
+    _set_entity(base, "sensor.test_ev_energy", "100.25", attributes={"unit_of_measurement": "kWh"}, last_changed=batch, last_updated=batch)
+    _set_entity(base, "sensor.test_ev_power", "5.87", attributes={"unit_of_measurement": "kW"}, last_changed=batch, last_updated=batch)
+    cutoff = measured + timedelta(seconds=180)
+    with patch("car_charging_plan._observation_clock", return_value=cutoff - timedelta(milliseconds=54)):
+        report = evaluate_car_charging(base, publish=False)
+    assert report["status"] == "candidate", report
+    assert base.car_charging_pending["options"]["ev_soc"] == 0.05
+    assert base.car_charging_pending["commands"][0]["ev_on"] and not writes
+    return cutoff + timedelta(milliseconds=248), writes
+
+
+def test_now_soc_clock_boundary(base):
+    """The same physical readings may need a new paired plan, not an automatic switch-off."""
+    from car_charging_execute import execute_car_charging_plan
+    from car_charging_plan import evaluate_car_charging
+
+    now, _writes = _now_soc_inputs(base)
+    old = base.car_charging_pending
+    with patch("car_charging_plan._observation_clock", return_value=now), patch("car_charging_plan.evaluate_car_charging", wraps=evaluate_car_charging) as retry:
+        execute_car_charging_plan(base)
+    report = base.car_charging_report
+    assert report["status"] == "applied", report.get("execution_reason")
+    assert retry.call_count == 1 and base.car_charging_pending is not old
+    assert base.car_charging_pending["options"]["ev_soc"] > 0.05
+    assert all(check["passed"] and check["checked_minutes"] == base.forecast_minutes for check in report["native_checks"].values())
+    assert base.dashboard_values["binary_sensor." + base.prefix + "_car_charging_slot"]["state"] == "on"
+    trace = report["dispatch_soc_trace"]
+    assert trace["source_changed"] and not trace["meter_advanced"] and trace["outcome"] == "revalidated", trace
+    assert trace["elapsed_ms"] == 302 and trace["using_estimate"] is True and not trace["vehicle_updated"]
+    assert set(trace) == {"elapsed_ms", "using_estimate", "source_changed", "meter_advanced", "vehicle_updated", "outcome"}
+    assert base.dashboard_values["binary_sensor." + base.prefix + "_car_charging_slot"]["attributes"]["plan"]["dispatch_soc_trace"] == trace
+
+    # A real, plausible meter update with the same source also needs a fresh
+    # pair of checks. A broken diagnostic sink must not revoke the new plan.
+    later = now + timedelta(seconds=30)
+    _set_entity(base, "sensor.test_ev_energy", "100.31", attributes={"unit_of_measurement": "kWh"}, last_changed=later, last_updated=later)
+    original_log = base.log
+
+    def log(message, *args, **kwargs):
+        """Break only the trace sink, not unrelated logging in the replay."""
+        if "EV dispatch SOC recheck" in str(message):
+            raise RuntimeError("unavailable")
+        return original_log(message, *args, **kwargs)
+
+    with patch("car_charging_plan._observation_clock", return_value=later), patch.object(base, "log", side_effect=log):
+        execute_car_charging_plan(base)
+    report = base.car_charging_report
+    assert report["status"] == "applied", report.get("execution_reason")
+    assert report["dispatch_soc_trace"]["meter_advanced"] and not report["dispatch_soc_trace"]["source_changed"]
+
+
+def test_now_soc_retry_guards(base):
+    """A second race, revoked permission or invalid fresh plan may never dispatch stale commands."""
+    from car_charging_execute import execute_car_charging_plan
+    from car_charging_plan import evaluate_car_charging
+    from unit_test import create_predbat
+
+    for fault in ("second_reading", "permission", "failed_plan", "changed_session", "priority", "native_rejection", "relay_off"):
+        base = create_predbat()
+        now, writes = _now_soc_inputs(base)
+        settings = car_settings(base)
+        if fault == "relay_off":
+            _set_entity(base, settings["relay_entity"], "off", last_changed=now, last_updated=now)
+
+        def replan(*args, **kwargs):
+            """Race only the replacement; all command write paths are still real fixture methods."""
+            if fault == "failed_plan":
+                return {"status": "error"}
+            report = evaluate_car_charging(*args, **kwargs)
+            if fault == "second_reading":
+                _set_entity(base, "sensor.test_ev_energy", "100.27", attributes={"unit_of_measurement": "kWh"}, last_changed=now, last_updated=now)
+            elif fault == "permission":
+                _set_entity(base, settings["permission_entity"], "off", last_changed=now, last_updated=now)
+            elif fault == "changed_session":
+                base.car_charging_pending["options"]["recurring_evidence"]["identity"] = "different"
+            elif fault == "priority":
+                settings["ev_charging_priority"] = "cost"
+            elif fault == "native_rejection":
+                base.car_charging_pending["report"]["native_checks"]["pv10"]["passed"] = False
+            return report
+
+        with patch("car_charging_plan._observation_clock", return_value=now), patch("car_charging_plan.evaluate_car_charging", side_effect=replan) as retry:
+            execute_car_charging_plan(base)
+        assert retry.call_count == (0 if fault == "relay_off" else 1), (fault, base.car_charging_report.get("execution_reason"))
+        assert not writes and not base.car_charging_execution, fault
+        if retry.call_count:
+            assert base.car_charging_report["dispatch_soc_trace"]["outcome"] == "rejected", fault
+        assert base.dashboard_values["binary_sensor." + base.prefix + "_car_charging_slot"]["state"] == "off", fault
+
+
 def test_active_cost_meter_race(base):
     """Recalculate once before dispatch; a second reading must still invalidate the replacement."""
     from car_charging_plan import evaluate_car_charging
@@ -3707,6 +3814,8 @@ def run_car_planning_recurring_tests(base):
         return False
 
     for test in (
+        test_now_soc_clock_boundary,
+        test_now_soc_retry_guards,
         test_now_waits_for_draw,
         test_now_recovery_clocks,
         test_now_recovers_idle_stop,

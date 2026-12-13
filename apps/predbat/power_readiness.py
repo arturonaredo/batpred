@@ -316,6 +316,56 @@ def readiness_profile(base, options, result, slots):
     }
 
 
+class ReadinessWindowConflict(ValueError):
+    """An inherited programme cannot meet its minimum dwell even without optional charge slots."""
+
+    def __init__(self, trace):
+        """Retain the bounded transition evidence, not the underlying commands."""
+        super().__init__("Power readiness violates battery mode commitment")
+        self.trace = {key: trace[key] for key in ("from_mode", "to_mode") if trace.get(key) in ("demand", "limited_demand", "charge", "hold")}
+        for key in ("minimum_minutes", "remaining_minutes", "offset_minutes"):
+            if type(trace.get(key)) is int and trace[key] >= 0:
+                self.trace[key] = trace[key]
+
+
+def _readiness_window_mask(slots, actions, requested, minimum, initial_mode, initial_remaining):
+    """Select the most eligible support minutes without shortening any battery mode run."""
+    from battery_window import window_conflict
+
+    # Most proposals are valid as-is. Do not search on the common solver path.
+    commands = [
+        {"start": slot.start_min, "end": slot.start_min + slot.duration_min, "target_soc": int(bool(target) or action.battery_mode == "charge"), "freeze": not target and action.battery_mode == "hold"}
+        for slot, action, target in zip(slots, actions, requested)
+    ]
+    conflict = window_conflict(commands, minimum, initial_mode, initial_remaining)
+    if not conflict:
+        return requested, None
+
+    # Paths reaching the same (mode, dwell remaining) have identical futures.
+    # A bit per slot keeps the earlier support on ties. The only alternative
+    # to an optional overlay is that slot's original native action.
+    paths = {(initial_mode, initial_remaining): (0, 0)}
+    for slot, action, target in zip(slots, actions, requested):
+        following = {}
+        choices = (True, False) if target and action.battery_mode != "charge" else (bool(target),)
+        for (mode, remaining), (minutes, mask) in paths.items():
+            for enabled in choices:
+                next_mode = "charge" if enabled else action.battery_mode
+                if mode != next_mode and remaining > 0:
+                    continue
+                dwell = remaining if mode == next_mode else minimum
+                state = (next_mode, max(0, dwell - slot.duration_min))
+                score = (minutes + (slot.duration_min if enabled else 0), (mask << 1) | enabled)
+                if state not in following or following[state] < score:
+                    following[state] = score
+        if not following:
+            raise ReadinessWindowConflict(conflict)
+        paths = following
+    minutes, mask = max(paths.values())
+    conflict["deferred_minutes"] = sum(slot.duration_min for slot, target in zip(slots, requested) if target) - minutes
+    return [target if mask & (1 << (len(slots) - 1 - index)) else 0 for index, target in enumerate(requested)], conflict
+
+
 def prepare_candidate(base, options, result, slots, windows=None, service_target_percent=None):
     """Overlay the same independent readiness targets on candidate or reference controls."""
     profile = readiness_profile(base, options, result, slots)
@@ -333,26 +383,37 @@ def prepare_candidate(base, options, result, slots, windows=None, service_target
             period["target_soc_percent"] = max(period["target_soc_percent"], service_target_percent)
         profile["target_soc_percent"] = max(period["target_soc_percent"] for period in profile["periods"])
     from car_charging_plan import _native_windows, _solver_charge_run_limits
-    from battery_window import commands_respect_windows
+    from battery_window import window_conflict
 
     if windows is None:
         windows = _native_windows(base, result, slots)
         limits = _solver_charge_run_limits(base, result, slots)
         windows = (windows[0], windows[1], limits)
     ev_windows, inherited_windows, inherited_limits = deepcopy(windows)
-    actions, charge_windows, charge_limits, commands = [], [], [], []
+    requests = []
     for slot, action in zip(slots, result.actions):
         start = base.minutes_now + slot.start_min
         end = start + slot.duration_min
-        target = next((limit for window, limit in zip(inherited_windows, inherited_limits) if window["start"] <= start and end <= window["end"]), 0)
         requested = next((period["target_soc_percent"] for period in profile["periods"] if period["start"] <= start and end <= period["end"]), 0)
         # Existing mode commitments and solar-only EV supply remain authoritative.
         committed = slot.start_min < options.get("initial_window_remaining_minutes", 0) and options.get("initial_window_mode") != "charge"
         solar_ev = options.get("ev_charging_priority") == "solar" and action.ev_action == "on"
+        if committed or solar_ev:
+            requested = 0
+        if requested and "charge" not in getattr(slot, "allowed_battery_modes", ("demand", "charge")):
+            raise ValueError("Power readiness conflicts with explicit manual battery mode")
+        requests.append(requested)
+    dwell = (options.get("battery_min_window_minutes", 5), options.get("initial_window_mode"), options.get("initial_window_remaining_minutes", 0))
+    selected, adjustment = _readiness_window_mask(slots, result.actions, requests, *dwell)
+    if adjustment:
+        profile["window_adjustment"] = adjustment
+    actions, charge_windows, charge_limits, commands = [], [], [], []
+    for slot, action, requested in zip(slots, result.actions, selected):
+        start = base.minutes_now + slot.start_min
+        end = start + slot.duration_min
+        target = next((limit for window, limit in zip(inherited_windows, inherited_limits) if window["start"] <= start and end <= window["end"]), 0)
         mode = action.battery_mode
-        if requested and not committed and not solar_ev:
-            if "charge" not in getattr(slot, "allowed_battery_modes", ("demand", "charge")):
-                raise ValueError("Power readiness conflicts with explicit manual battery mode")
+        if requested:
             mode = "charge"
             target = max(target, base.soc_max * requested / 100)
         new_action = replace(action, battery_mode=mode) if is_dataclass(action) else copy(action)
@@ -366,8 +427,9 @@ def prepare_candidate(base, options, result, slots, windows=None, service_target
                 charge_windows.append({"start": start, "end": end, "average": slot.import_price})
                 charge_limits.append(target)
         commands.append({"start": start, "end": end, "target_soc": round(target * 100 / base.soc_max) if mode == "charge" else 0, "freeze": mode == "hold", "power_w": None, "ev_on": action.ev_action == "on"})
-    if not commands_respect_windows(commands, options.get("battery_min_window_minutes", 5), options.get("initial_window_mode"), options.get("initial_window_remaining_minutes", 0)):
-        raise ValueError("Power readiness violates battery mode commitment")
+    conflict = window_conflict(commands, *dwell)
+    if conflict:
+        raise ReadinessWindowConflict(conflict)
     prepared = SimpleNamespace(**{**vars(result), "actions": tuple(actions)})
     prepared.power_readiness = profile
     prepared.native_policy_windows = (ev_windows, charge_windows, charge_limits)

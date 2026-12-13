@@ -276,6 +276,23 @@ If the proposal fails, the normal search must find its own safe plan.
 the EV timing. Neither extends a lease. Dispatch must still observe the
 requested controls and confirm consent before issuing a new permission.
 
+For a standing session, the vehicle reading can age out between planning and
+dispatch, even when neither the car nor the meter published anything new.
+If the planning SOC changes by more than 0.002 kWh, an already active,
+explicit NOW charge on shared support can try **one** replacement plan
+before any writes. This requires the same session and evidence of a source
+change, a meter advance or a changed vehicle value. The last observed
+programme remains only a proposal. Both forecasts, current consent, the relay,
+the session and the replacement SOC must pass again. A second mismatch
+withdraws permission. This path cannot start the relay or retry an inverter
+write.
+
+Look for `EV dispatch SOC recheck` in the log or `dispatch_soc_trace` in
+the plan. It reports milliseconds from plan generation to the first dispatch
+check, whether an estimate was in use, what changed and whether the replacement
+passed. `revalidated` does not mean the inverter accepted the command or that
+the car drew power. Check the execution result and the physical meter separately.
+
 ## Optional grid-charge sharing model
 
 ### Optional cheap-period power readiness
@@ -350,6 +367,19 @@ No vehicle SOC or permission is needed to justify domestic-only energy storage.
 Both complete native scenarios must pass, the existing minimum mode duration
 and manual protections remain in force, and solar-only EV-on slots do not
 acquire grid-charge mode.
+
+If adding cheap charging would make a battery mode too short, the planner
+keeps as many eligible minutes as possible, preferring earlier ones on ties.
+It can only remove optional charging and restore the original mode at that
+step. For example, a ten-minute Demand gap before a planned charge can be
+extended to thirty minutes by ending optional charging twenty minutes earlier.
+The adjustment never buys extra minutes outside the cheap band.
+
+`power_readiness.window_adjustment` and the `EV readiness window` log entry
+identify the first conflicting transition, its offset from the forecast start,
+the minimum and remaining minutes, and how many optional minutes were omitted
+(`deferred_minutes`). If no allowed combination works, the planner rejects the
+proposal and reports `readiness_window_conflict` on a terminal planning error.
 
 Candidate and native/generated reference receive the same power obligation
 before economic replay. Domestic-only service costs are disclosed, not labelled

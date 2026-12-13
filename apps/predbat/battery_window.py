@@ -84,14 +84,22 @@ def record_observed_window(base, command, now, previous):
     }
 
 
-def commands_respect_windows(commands, minimum, initial_mode=None, initial_remaining=0):
-    """Independently check complete mode runs; a horizon-ending run may be truncated, never an interior run."""
+def window_conflict(commands, minimum, initial_mode=None, initial_remaining=0):
+    """Describe the first premature transition, relative to the forecast start, without device data."""
     mode, remaining = initial_mode, initial_remaining
+    offset = 0
     for command in commands:
         next_mode = command_mode(command)
         if next_mode != mode:
             if remaining > 0:
-                return False
+                return {"from_mode": mode, "to_mode": next_mode, "offset_minutes": offset, "remaining_minutes": remaining, "minimum_minutes": minimum}
             mode, remaining = next_mode, minimum
-        remaining = max(0, remaining - (command["end"] - command["start"]))
-    return True
+        duration = command["end"] - command["start"]
+        remaining = max(0, remaining - duration)
+        offset += duration
+    return None
+
+
+def commands_respect_windows(commands, minimum, initial_mode=None, initial_remaining=0):
+    """Independently check complete mode runs; a horizon-ending run may be truncated, never an interior run."""
+    return window_conflict(commands, minimum, initial_mode, initial_remaining) is None

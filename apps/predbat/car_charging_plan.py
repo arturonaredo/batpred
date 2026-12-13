@@ -1862,6 +1862,15 @@ def _publish_report(base, report, publish):
     if set(preview) == {"nominal", "pv10"}:
         report["preview"] = preview
     base.car_charging_report = report
+    # Report one selected adjustment or terminal conflict, not every search trial.
+    readiness = report.get("power_readiness")
+    adjustment = readiness.get("window_adjustment") if isinstance(readiness, dict) else None
+    conflict = report.get("readiness_window_conflict")
+    if adjustment or conflict:
+        try:
+            base.log("Info: EV readiness window {} {}".format("conflict" if conflict else "adjusted", conflict or adjustment))
+        except Exception:
+            pass
     if publish:
         try:
             # Keep the full replay in memory for the read-only web page, not
@@ -1874,10 +1883,16 @@ def _publish_report(base, report, publish):
             _log_failure(base, "publication", exc)
 
 
-def evaluate_car_charging(base, publish=True):
+def evaluate_car_charging(base, publish=True, *, retry_observed=False):
     """Evaluate a candidate; only explicit apply may stage it for later native execution."""
+    from power_readiness import ReadinessWindowConflict
+
     settings = read_car_charging_config(base)
     previous = getattr(base, "car_charging_pending", None)
+    if retry_observed and isinstance(previous, dict):
+        # A staged plan is not the observed inverter schedule.
+        # Check the original proposal against the live receipt and both forecasts again.
+        previous = previous.get("observed_proposal", previous)
     if (isinstance(settings, dict) and settings.get("mode") == "apply") or previous is not None:
         # A previous successful candidate cannot survive a failed calculation.
         base.car_charging_pending = None
@@ -2286,6 +2301,9 @@ def evaluate_car_charging(base, publish=True):
                 if options["grid_charge_support_w"] or economic_selected is not None:
                     pending["command_fingerprint"] = command_fingerprint(command_steps)
                     pending["replay_inputs"] = deepcopy((result, slots, windows))
+                if observed is not None and options.get("recurring_evidence"):
+                    # Keep at most one in-memory hint; never chain candidates or receipts.
+                    pending["observed_proposal"] = {key: previous[key] for key in ("report", "commands", "replay_inputs", "fingerprint", "command_fingerprint")}
                 if economic_selected is not None:
                     from car_charging_execute import economic_evidence_fingerprint, economic_generation_id, economic_input_fingerprint, economic_plan_fingerprint
 
@@ -2457,6 +2475,8 @@ def evaluate_car_charging(base, publish=True):
             report["failure_stage"] = stage
             report["error_type"] = type(exc).__name__
             report["failure_site"] = _planner_failure_site(exc)
+            if isinstance(exc, ReadinessWindowConflict):
+                report["readiness_window_conflict"] = exc.trace
             _log_failure(base, stage, exc)
     except Exception as exc:
         report = _empty_report("error")
