@@ -315,12 +315,16 @@ def _relay_activation_since(base, entity, relay, since, now, meter_entity, meter
 
 
 def _connection_history_status(base, entity, since, transition, current_state, current_updated, allowed, now, *, allow_inactive_reconnect=False, unplugged_state=None):
-    """Classify a cold-cache connection gap only from complete, ordered Recorder evidence."""
+    """Prove connection continuity or a post-stall reconnect from ordered Recorder evidence."""
     from car_charging_plan import _parse_entity_timestamp
     from car_charging_observation import valid_connection_state
 
     try:
-        history = base.ha_interface.get_history_window(entity, since, now)
+        # Stall recovery also compares the most recent attribute publication.
+        if unplugged_state is not None:
+            history = base.ha_interface.get_history_window(entity, since, now, significant_changes_only=False)
+        else:
+            history = base.ha_interface.get_history_window(entity, since, now)
         if not isinstance(history, list) or len(history) != 1 or not isinstance(history[0], list) or not history[0]:
             return "invalid"
         previous_changed = None

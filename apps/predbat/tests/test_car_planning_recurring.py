@@ -3305,7 +3305,7 @@ def test_recover_silent_breaker(base):
     histories[voltage][0].append({**histories[voltage][0][0], "state": "231", "last_changed": stamp.isoformat(), "last_updated": stamp.isoformat()})
     _set_entity(base, voltage, "231", last_changed=stamp, last_updated=stamp, attributes={"unit_of_measurement": "V"})
     cached = deepcopy(base.ha_interface.dummy_items)
-    for case in ("missing", "no_change", "old", "lag", "wrong_unit", "current", "fault", "relay", "energy", "lease", "soc", "valid"):
+    for case in ("missing", "no_change", "old", "lag", "wrong_unit", "current", "fault", "relay", "energy", "lease", "soc", "connection_lag", "valid"):
         rows = deepcopy(histories)
         base.ha_interface.dummy_items = deepcopy(cached)
         live = base.ha_interface.dummy_items
@@ -3333,7 +3333,13 @@ def test_recover_silent_breaker(base):
             rows[lease][0].pop()
         elif case == "soc":
             set_meter_stop_soc_observation(base, settings, plug, 5, physical_at=unplug)
-        with patch.object(base.ha_interface, "get_history_window", side_effect=lambda entity, *args, **kwargs: rows[entity]):
+        elif case in ("connection_lag", "valid"):
+            # A later attribute refresh advances last_updated but is absent
+            # from a significant-changes-only history of the plug sensor.
+            live[connection]["last_updated"] = stamp.isoformat()
+            if case == "valid":
+                rows[connection][0].append({**cycle[-1], "last_updated": stamp.isoformat()})
+        with patch.object(base.ha_interface, "get_history_window", side_effect=lambda entity, *args, **kwargs: [cycle] if entity == connection and kwargs.get("significant_changes_only", True) else rows[entity]):
             outcome = resolve_recurring_session(base, now=now)
         if case == "valid":
             assert outcome["status"] == "ready" and outcome["identity"] != first["identity"], outcome
