@@ -494,16 +494,20 @@ def _bounded_peak_precharge_window(base, options, slots, checks):
 
     first = overloaded[0].start_min
     end = overloaded[-1].start_min + overloaded[-1].duration_min
-    start = first - _PEAK_PRECHARGE_LEAD_MINUTES
-    if first < _PEAK_PRECHARGE_LEAD_MINUTES or end - start > _PEAK_PRECHARGE_MAX_WINDOW_MINUTES:
+    # On a rolling horizon part of the lead time may have elapsed. Replay
+    # only the remainder against the current SOC, never assume past delivery.
+    intended_start = first - _PEAK_PRECHARGE_LEAD_MINUTES
+    if first == 0 or end - intended_start > _PEAK_PRECHARGE_MAX_WINDOW_MINUTES:
         return None
+    start = max(0, intended_start)
     if end - start < options.get("battery_min_window_minutes", 5):
         return None
     # A cheap-period opt-in alone never authorises extra grid purchases.
     # Use each actual planning minute, not a smoothed slot average.
     for minute in range(base.minutes_now + start, base.minutes_now + end):
         price = base.rate_import.get(minute)
-        if type(price) not in (float, int) or not math.isfinite(price) or price >= ceiling:
+        published = _published_rate(base, minute)
+        if published is None or published >= ceiling or type(price) not in (float, int) or not math.isfinite(price) or price >= ceiling:
             return None
     if any(
         not start <= slot.start_min < slot.start_min + slot.duration_min <= end
@@ -573,13 +577,16 @@ def readiness_input_fingerprint(base):
     import json
 
     offsets = range(0, base.forecast_minutes, 5)
+    settings = readiness_settings(base)
     payload = {
-        "settings": readiness_settings(base),
+        "settings": settings,
         "minutes_now": base.minutes_now,
         "forecast_minutes": base.forecast_minutes,
-        "rates": [base.rate_import.get(minute) for minute in range(base.minutes_now - int(readiness_settings(base).get("minimum_cheap_minutes", 360)), base.minutes_now + base.forecast_minutes)],
+        "rates": [base.rate_import.get(minute) for minute in range(base.minutes_now - int(settings.get("minimum_cheap_minutes", 360)), base.minutes_now + base.forecast_minutes)],
         "forecasts": {name: [getattr(base, name).get(offset) for offset in offsets] for name in ("load_minutes_step", "load_minutes_step10", "pv_forecast_minute_step", "pv_forecast_minute10_step")},
     }
+    if settings.get("peak_precharge_price_ceiling") is not None or settings.get("daily_energy_margin_kwh"):
+        payload["published_rates"] = [_published_rate(base, minute) for minute in range(base.minutes_now, base.minutes_now + base.forecast_minutes)]
     return hashlib.sha256(json.dumps(payload, sort_keys=True, allow_nan=False).encode()).hexdigest()
 
 

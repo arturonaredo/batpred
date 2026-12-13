@@ -362,11 +362,14 @@ For a short household peak that the cheap bands cannot cover, optionally set
 `peak_precharge_price_ceiling` inside `battery_power_readiness`. Omit it to
 disable extra charging. **This option can buy energy outside cheap hours.**
 For example, `21.0` permits a trial only if every minute in the extra window
-costs **less than** 21 minor units/kWh. A single minute at 21 disqualifies it.
+costs **less than** 21 minor units/kWh on both the published base tariff and
+the current tariff. A single minute at 21 or a copied price disqualifies it.
 
 The planner tries at most one extra window, starting 30 minutes before the
 forecast overload and ending with its last five-minute interval, at most
-60 minutes in total. This is only for a household plan with EV OFF, after
+60 minutes in total. With less than 30 minutes left before the peak it
+replays only the remaining time, using the current battery level. This is
+only for a household plan with EV OFF, after
 the normal attempts fail solely on grid import. The extra charge target is
 capped by `maximum_soc_percent`; existing cheap targets are preserved. Both
 the normal and lower-solar forecasts must pass again over the full horizon.

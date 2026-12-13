@@ -449,11 +449,23 @@ def test_peak_rescue_uses_a_bounded_precharge_after_cheap_only_replay_fails(base
     blocked = stage_household_readiness(base, options, slots, "test_default_cheap_only")
     assert blocked["status"] != "candidate" and base.car_charging_pending is None
     base.args["battery_power_readiness"]["peak_precharge_price_ceiling"] = 21.0
+    base.rate_import_base = dict(base.rate_import)
+    base.rate_import_base_replicated = {}
+    base.rate_import_replicated = {}
     expensive_minute = base.minutes_now + 622
     base.rate_import[expensive_minute] = 21.0
     blocked = stage_household_readiness(base, options, build_native_slots(base, options), "test_peak_price_cap")
     assert blocked["status"] != "candidate" and base.car_charging_pending is None
     base.rate_import[expensive_minute] = 20.0
+    base.rate_import_base[expensive_minute] = 21.0
+    blocked = stage_household_readiness(base, options, slots, "test_peak_base_cap")
+    assert blocked["status"] != "candidate" and base.car_charging_pending is None
+    base.rate_import_base[expensive_minute] = 20.0
+    for provenance in (base.rate_import_base_replicated, base.rate_import_replicated):
+        provenance[expensive_minute] = "copy"
+        blocked = stage_household_readiness(base, options, slots, "test_peak_price_gap")
+        assert blocked["status"] != "candidate" and base.car_charging_pending is None
+        provenance.clear()
     with patch("car_charging_plan.build_candidate") as economic_solver:
         report = stage_household_readiness(base, options, slots, "test_peak_precharge")
     economic_solver.assert_not_called()
@@ -475,6 +487,34 @@ def test_peak_rescue_uses_a_bounded_precharge_after_cheap_only_replay_fails(base
     precharge = [command for command in commands if base.minutes_now + 620 <= command["start"] < base.minutes_now + 655]
     assert len(precharge) == 7, precharge
     assert all(command["target_soc"] == 35 and command["ev_on"] is False for command in precharge), precharge
+
+
+def test_peak_precharge_rolling_reschedule(base):
+    """Replan the remainder rather than dropping support five minutes into an approved run."""
+    from car_charging_plan import build_native_slots
+    from power_readiness import readiness_input_fingerprint, stage_household_readiness
+
+    options, _slots, _seed = _inputs(base)
+    base.args["battery_power_readiness"].update(maximum_soc_percent=35, peak_precharge_price_ceiling=21.0)
+    for minute in range(base.forecast_minutes):
+        base.rate_import[base.minutes_now + minute] = 20.0 if minute < 360 else 8.1
+    base.rate_import_base = dict(base.rate_import)
+    base.rate_import_base_replicated = {}
+    base.rate_import_replicated = {}
+    for remaining in (30, 25, 20, 15, 10):
+        for offset in range(0, base.forecast_minutes, 5):
+            base.load_minutes_step[offset] = base.load_minutes_step10[offset] = (8.0 if offset == remaining else 4.0) / 12
+            base.pv_forecast_minute_step[offset] = base.pv_forecast_minute10_step[offset] = 0
+        # With 4 kW of load, 2 kW is left for charging with 90% efficiency.
+        base.soc_kw = base.reserve + (30 - remaining) * 2 / 60 * 0.9
+        report = stage_household_readiness(base, options, build_native_slots(base, options), "test_peak_replan")
+        assert report["status"] == "candidate", (remaining, report["status"])
+        attempt = report["power_readiness_target_attempts"][-1]
+        assert attempt["paired_safe"] and attempt["precharge_windows"] == [{"start": base.minutes_now, "end": base.minutes_now + remaining + 5, "target_soc_percent": 35}]
+        assert all(check["peak_import_w"] <= 6000.01 for check in report["native_checks"].values())
+    fingerprint = base.car_charging_pending["readiness_input_fingerprint"]
+    base.rate_import_base_replicated[base.minutes_now + 1] = "copy"
+    assert readiness_input_fingerprint(base) != fingerprint
 
 
 def test_peak_precharge_does_not_spend_daily_margin_above_peak_cap(base):
@@ -508,6 +548,9 @@ def test_peak_rescue_keeps_impossible_power_failure_rejected(base):
     options, _slots, _seed = _inputs(base)
     base.args["battery_power_readiness"]["maximum_soc_percent"] = 35
     base.args["battery_power_readiness"]["peak_precharge_price_ceiling"] = 21.0
+    base.rate_import_base = dict(base.rate_import)
+    base.rate_import_base_replicated = {}
+    base.rate_import_replicated = {}
     for minute in range(0, base.forecast_minutes + 30, 5):
         load_kw = 2.0 if minute < 360 else 4.0
         base.load_minutes_step[minute] = load_kw / 12
@@ -1172,6 +1215,7 @@ def run_power_readiness_tests(base):
     test_cheap_peak_cover_rejects_unapproved_targets_and_ev_authority(base)
     test_cheap_only_peak_cover_uses_authorised_cap_without_economic_solver(base)
     test_peak_rescue_uses_a_bounded_precharge_after_cheap_only_replay_fails(base)
+    test_peak_precharge_rolling_reschedule(base)
     test_peak_precharge_does_not_spend_daily_margin_above_peak_cap(base)
     test_peak_rescue_keeps_impossible_power_failure_rejected(base)
     test_readiness_does_not_enable_economic_continuation_for_late_peak(base)
