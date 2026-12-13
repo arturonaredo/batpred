@@ -304,7 +304,9 @@ present).
 
 The next start must have continuous published base-tariff coverage for the full
 configured minimum cheap duration; midnight, copied, forecast, adjusted and
-gap-filled rates do not qualify. The requested daily target may exceed
+gap-filled rates do not qualify. Compact and ordinary tariffs use the same
+check: neither the base nor the active tariff may mark a minute as copied.
+The requested daily target may exceed
 `maximum_soc_percent` (which caps peak readiness only), but cannot exceed
 physical battery capacity. Native higher charge targets are preserved. Reports
 separately show the uncapped requirement, peak-cap result, physically capped
@@ -347,14 +349,29 @@ economic optimiser, relax EV pause/restart or cooldown, or grant EV permission.
 Domestic readiness first replays the normal buffer target. If that would be
 unsafe before a later household peak, it can try higher targets in five-point
 steps, up to `maximum_soc_percent` for peak-only readiness or physical capacity
-for a tariff-verified daily target. Every trial keeps the EV OFF, charges only
-in the same eligible cheap bands and uses Demand outside them. It does not invoke
+for a tariff-verified daily target. By default every trial keeps the EV OFF,
+charges only in the same eligible cheap bands and uses Demand outside them. It does not invoke
 the household economic optimiser or add expensive charging. Both complete native
 scenarios must pass electrical and EV safety checks before dispatch; a reported
 service-target shortfall alone does not block a safe best-effort candidate.
 `power_readiness_target_attempts` records the trials and shortfalls. These are
 preparation limits, not a rigid reserve or an instruction to keep the battery
 permanently at that percentage.
+
+For a short household peak that the cheap bands cannot cover, optionally set
+`peak_precharge_price_ceiling` inside `battery_power_readiness`. Omit it to
+disable extra charging. **This option can buy energy outside cheap hours.**
+For example, `21.0` permits a trial only if every minute in the extra window
+costs **less than** 21 minor units/kWh. A single minute at 21 disqualifies it.
+
+The planner tries at most one extra window, starting 30 minutes before the
+forecast overload and ending with its last five-minute interval, at most
+60 minutes in total. This is only for a household plan with EV OFF, after
+the normal attempts fail solely on grid import. The extra charge target is
+capped by `maximum_soc_percent`; existing cheap targets are preserved. Both
+the normal and lower-solar forecasts must pass again over the full horizon.
+The attempt is recorded as `bounded_peak_precharge`. No higher import
+limit, new EV permission or guaranteed savings are implied.
 
 With the Deye/Solarman adapter, `inverter_grid_support` can name the existing local
 peak-shaving enable and limit observations. Missing, disabled, excessive or invalid

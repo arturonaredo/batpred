@@ -5,10 +5,14 @@ normal loads and the battery remains usable for demand above the import setting.
 All resulting controls still require complete independent native safety replay.
 """
 
+from collections.abc import Mapping
 from copy import copy, deepcopy
 from dataclasses import is_dataclass, replace
 import math
 from types import SimpleNamespace
+
+_PEAK_PRECHARGE_LEAD_MINUTES = 30
+_PEAK_PRECHARGE_MAX_WINDOW_MINUTES = 60
 
 
 def readiness_settings(base):
@@ -16,12 +20,15 @@ def readiness_settings(base):
     raw = getattr(base, "args", {}).get("battery_power_readiness")
     if raw is None:
         return {"enabled": False}
-    defaults = {"enabled": False, "auto_ev_now": False, "target_soc_percent": 35, "maximum_soc_percent": 60, "minimum_cheap_minutes": 360, "cheap_price_ceiling": 10.0, "daily_energy_margin_kwh": 0.0}
+    defaults = {"enabled": False, "auto_ev_now": False, "target_soc_percent": 35, "maximum_soc_percent": 60, "minimum_cheap_minutes": 360, "cheap_price_ceiling": 10.0, "daily_energy_margin_kwh": 0.0, "peak_precharge_price_ceiling": None}
     if not isinstance(raw, dict) or set(raw) - set(defaults):
         raise ValueError("Invalid power readiness settings")
     settings = {**defaults, **raw}
     if type(settings["enabled"]) is not bool or type(settings["auto_ev_now"]) is not bool:
         raise ValueError("Invalid power readiness enable flag")
+    ceiling = settings["peak_precharge_price_ceiling"]
+    if ceiling is not None and (type(ceiling) not in (int, float) or not -1000 <= ceiling <= 1000):
+        raise ValueError("Invalid peak precharge price ceiling")
     for name, low, high in (("target_soc_percent", 1, 95), ("maximum_soc_percent", 1, 95), ("minimum_cheap_minutes", 30, 2880), ("cheap_price_ceiling", -1000, 1000), ("daily_energy_margin_kwh", 0, 10)):
         value = settings[name]
         if type(value) not in (int, float) or not math.isfinite(value) or not low <= value <= high:
@@ -90,11 +97,12 @@ def current_readiness_period(base, observed_now, minimum=None):
 def _published_rate(base, minute):
     """Return a base-tariff value only when its published provenance is complete."""
     rates = getattr(base, "rate_import_base", None)
+    base_replicated = getattr(base, "rate_import_base_replicated", None)
     replicated = getattr(base, "rate_import_replicated", None)
-    if not isinstance(rates, dict) or not isinstance(replicated, dict):
+    if not all(isinstance(value, Mapping) for value in (rates, base_replicated, replicated)):
         return None
     value = rates.get(minute)
-    if type(value) not in (int, float) or not math.isfinite(value) or minute in replicated:
+    if type(value) not in (int, float) or not math.isfinite(value) or minute in base_replicated or minute in replicated:
         return None
     return value
 
@@ -442,6 +450,123 @@ def continuous_charge_windows(base, options, result, slots, windows):
     }
 
 
+def _bounded_peak_precharge_window(base, options, slots, checks):
+    """Find one short, future household overload window eligible for shared-support precharge."""
+    from car_charging_plan import _number
+
+    if options.get("house_only") is not True or not slots or set(checks) != {"nominal", "pv10"}:
+        return None
+    ceiling = readiness_settings(base)["peak_precharge_price_ceiling"]
+    if ceiling is None:
+        return None
+    if any(not isinstance(check, dict) or check.get("checked_minutes") != base.forecast_minutes for check in checks.values()):
+        return None
+    failed = [check for check in checks.values() if check.get("passed") is not True]
+    if not failed or any(set(check.get("reasons", ())) != {"site_import_exceeded"} for check in failed):
+        return None
+    try:
+        support_w = _number(options.get("grid_charge_support_w"), "peak_precharge_support_w", 1, options.get("import_limit_w"))
+    except (ValueError, TypeError):
+        return None
+
+    overloaded = []
+    expected = 0
+    try:
+        for slot in slots:
+            if slot.start_min != expected or slot.duration_min != 5:
+                return None
+            expected += slot.duration_min
+            house = max(
+                _number(base.load_minutes_step[slot.start_min], "peak_precharge_load"),
+                _number(base.load_minutes_step10[slot.start_min], "peak_precharge_load10"),
+            )
+            pv = min(
+                _number(base.pv_forecast_minute_step[slot.start_min], "peak_precharge_pv"),
+                _number(base.pv_forecast_minute10_step[slot.start_min], "peak_precharge_pv10"),
+            ) * _number(base.inverter_loss, "peak_precharge_inverter_loss", 0, 1)
+            pv = min(pv, _number(base.inverter_limit, "peak_precharge_inverter_limit") * slot.duration_min)
+            if max(0.0, house - pv) * 60000 / slot.duration_min > support_w + 1e-6:
+                overloaded.append(slot)
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return None
+    if expected != base.forecast_minutes or not overloaded:
+        return None
+
+    first = overloaded[0].start_min
+    end = overloaded[-1].start_min + overloaded[-1].duration_min
+    start = first - _PEAK_PRECHARGE_LEAD_MINUTES
+    if first < _PEAK_PRECHARGE_LEAD_MINUTES or end - start > _PEAK_PRECHARGE_MAX_WINDOW_MINUTES:
+        return None
+    if end - start < options.get("battery_min_window_minutes", 5):
+        return None
+    # A cheap-period opt-in alone never authorises extra grid purchases.
+    # Use each actual planning minute, not a smoothed slot average.
+    for minute in range(base.minutes_now + start, base.minutes_now + end):
+        price = base.rate_import.get(minute)
+        if type(price) not in (float, int) or not math.isfinite(price) or price >= ceiling:
+            return None
+    if any(
+        not start <= slot.start_min < slot.start_min + slot.duration_min <= end
+        or "charge" not in getattr(slot, "allowed_battery_modes", ("demand", "charge"))
+        or (slot.start_min < options.get("initial_window_remaining_minutes", 0) and options.get("initial_window_mode") != "charge")
+        for slot in slots
+        if start <= slot.start_min < end
+    ):
+        return None
+    return {
+        "start": base.minutes_now + start,
+        "end": base.minutes_now + end,
+    }
+
+
+def _peak_precharge_candidate(base, result, slots, precharge):
+    """Add a single bounded charge-support run while preserving every existing native target."""
+    from car_charging_plan import _native_windows
+
+    original_windows = getattr(result, "native_policy_windows", None)
+    if original_windows is None:
+        original_windows = _native_windows(base, result, slots)
+    target_percent = min(result.power_readiness["target_soc_percent"], readiness_settings(base)["maximum_soc_percent"])
+    target_kwh = base.soc_max * target_percent / 100
+    actions = []
+    for action, slot in zip(result.actions, slots):
+        start = base.minutes_now + slot.start_min
+        new_action = action
+        if precharge["start"] <= start < precharge["end"]:
+            if action.ev_action != "off" or "charge" not in getattr(slot, "allowed_battery_modes", ("demand", "charge")):
+                return None
+            new_action = replace(action, battery_mode="charge") if is_dataclass(action) else copy(action)
+            if not is_dataclass(action):
+                new_action.battery_mode = "charge"
+        actions.append(new_action)
+
+    candidate = SimpleNamespace(**{**vars(result), "actions": tuple(actions)})
+    charge_windows, charge_limits, charge_modes = [], [], []
+    for action, slot in zip(candidate.actions, slots):
+        if action.battery_mode not in ("charge", "hold"):
+            continue
+        start = base.minutes_now + slot.start_min
+        end = start + slot.duration_min
+        mode = action.battery_mode
+        if mode == "hold":
+            target = base.reserve
+        else:
+            target = next((limit for window, limit in zip(original_windows[1], original_windows[2]) if window["start"] <= start and end <= window["end"]), None)
+            if target is None:
+                if not precharge["start"] <= start < precharge["end"]:
+                    return None
+                target = target_kwh
+        if charge_windows and charge_windows[-1]["end"] == start and charge_modes[-1] == mode and charge_limits[-1] == target and charge_windows[-1]["average"] == slot.import_price:
+            charge_windows[-1]["end"] = end
+        else:
+            charge_windows.append({"start": start, "end": end, "average": slot.import_price})
+            charge_limits.append(target)
+            charge_modes.append(mode)
+    candidate.native_policy_windows = (deepcopy(original_windows[0]), charge_windows, charge_limits)
+    precharge["target_soc_percent"] = target_percent
+    return candidate
+
+
 def readiness_input_fingerprint(base):
     """Bind a domestic service to actual tariff and forecast inputs while SOC is independently replayed."""
     import hashlib
@@ -500,6 +625,34 @@ def stage_household_readiness(base, options, slots, unavailable_reason):
             )
             if attempts[-1]["paired_safe"]:
                 break
+    if not attempts[-1]["paired_safe"]:
+        precharge = _bounded_peak_precharge_window(base, options, slots, checks)
+        if precharge is not None:
+            from battery_window import commands_respect_windows
+
+            candidate = _peak_precharge_candidate(base, result, slots, precharge)
+            if candidate is not None:
+                candidate_windows = candidate.native_policy_windows
+                commands = _candidate_commands(base, candidate, slots, candidate_windows)
+                respects_windows = commands_respect_windows(
+                    commands,
+                    options.get("battery_min_window_minutes", 5),
+                    options.get("initial_window_mode"),
+                    options.get("initial_window_remaining_minutes", 0),
+                )
+                if respects_windows:
+                    windows, checks = _replay_candidate(base, options, candidate, slots)
+                    result = candidate
+                    attempts.append(
+                        {
+                            "strategy": "bounded_peak_precharge",
+                            "target_soc_percent": precharge["target_soc_percent"],
+                            "paired_safe": _paired_passed(checks, base.forecast_minutes),
+                            "target_achieved": all(check.get("readiness_target_achieved", True) for check in checks.values()),
+                            "target_shortfall_kwh": max((check.get("readiness_target_shortfall_kwh", 0.0) for check in checks.values()), default=0.0),
+                            "precharge_windows": [precharge],
+                        }
+                    )
     if not _paired_passed(checks, base.forecast_minutes):
         return _plan_report(base, "power_readiness_native_replay_failed", native_checks=_public_checks(checks), power_readiness=result.power_readiness, power_readiness_target_attempts=attempts)
     costs = _native_adjusted_cost(base, checks)

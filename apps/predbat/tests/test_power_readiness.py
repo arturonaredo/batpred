@@ -40,6 +40,7 @@ def _daily_margin_inputs(base, margin=2.0):
         base.rate_import[minute] = price
         base.rate_import_base[minute] = price
     base.rate_import_replicated = {}
+    base.rate_import_base_replicated = {}
     for offset in range(0, 1200, 5):
         if offset < 480:
             load, load10, pv, pv10 = 0.5, 0.5, 0.0, 0.0
@@ -128,6 +129,29 @@ def test_daily_energy_margin_never_invents_a_next_cheap_start_from_gaps_or_copie
         assert period["daily_energy_margin_applied_kwh"] == 0
         assert abs(period["daily_energy_margin_shortfall_kwh"] - 3.0) < 1e-9
         assert period["target_soc_percent"] == 35
+
+
+def test_daily_energy_margin_accepts_packed_rates_and_checks_both_provenance_maps(base):
+    """Packed published tariffs work while either source of replicated minutes still fails closed."""
+    from types import MappingProxyType
+
+    from power_readiness import prepare_candidate
+    from utils import PackedRates
+
+    for replicated_map in (None, "base", "import"):
+        options, slots, seed = _daily_margin_inputs(base, 3.0)
+        base.rate_import_base = PackedRates.pack(base.rate_import_base)
+        base.rate_import_base_replicated = MappingProxyType({base.minutes_now + 850: "copy"} if replicated_map == "base" else {})
+        base.rate_import_replicated = MappingProxyType({base.minutes_now + 850: "user"} if replicated_map == "import" else {})
+        prepared = prepare_candidate(base, options, seed, slots, ([], [], []))
+        period = prepared.power_readiness["periods"][0]
+        if replicated_map is None:
+            assert period["daily_energy_margin_status"] == "published", period
+            assert period["daily_energy_margin_applied_kwh"] == 3.0, period
+            assert period["target_soc_percent"] > 35, period
+        else:
+            assert period["daily_energy_margin_status"] == "published_coverage_gap", (replicated_map, period)
+            assert period["daily_energy_margin_applied_kwh"] == 0, (replicated_map, period)
 
 
 def test_daily_margin_native_replay_reports_shared_power_target_shortfall(base):
@@ -396,6 +420,113 @@ def test_cheap_only_peak_cover_uses_authorised_cap_without_economic_solver(base)
     assert base.args == before
 
 
+def test_peak_rescue_uses_a_bounded_precharge_after_cheap_only_replay_fails(base):
+    """A narrowly timed OFF-EV precharge can resolve a real peak under paired native replay."""
+    from car_charging_plan import _replay_candidate, build_native_slots
+    from power_readiness import prepare_candidate, stage_household_readiness
+
+    options, slots, seed = _inputs(base)
+    base.args["battery_power_readiness"]["maximum_soc_percent"] = 35
+    for minute in range(0, base.forecast_minutes + 30, 5):
+        load_kw = 2.0 if minute < 360 else 4.0
+        base.load_minutes_step[minute] = load_kw / 12
+        base.load_minutes_step10[minute] = load_kw / 12
+        base.pv_forecast_minute_step[minute] = 0
+        base.pv_forecast_minute10_step[minute] = 0
+    # The fixture initially shares its PV dictionaries. Only the low-solar
+    # forecast needs battery support for the same 9 kW load and 6 kW grid.
+    base.pv_forecast_minute10_step = dict(base.pv_forecast_minute_step)
+    base.load_minutes_step[650] = base.load_minutes_step10[650] = 9.0 / 12
+    base.pv_forecast_minute_step[650] = 4.0 / 12
+    base.pv_forecast_minute10_step[650] = 1.0 / 12
+    slots = build_native_slots(base, options)
+    cheap_only = prepare_candidate(base, options, seed, slots, ([], [], []))
+    _windows, cheap_checks = _replay_candidate(base, options, cheap_only, slots)
+    assert cheap_checks["nominal"]["passed"], cheap_checks
+    assert "site_import_exceeded" in cheap_checks["pv10"]["reasons"], cheap_checks
+
+    base.car_charging_pending = None
+    blocked = stage_household_readiness(base, options, slots, "test_default_cheap_only")
+    assert blocked["status"] != "candidate" and base.car_charging_pending is None
+    base.args["battery_power_readiness"]["peak_precharge_price_ceiling"] = 21.0
+    expensive_minute = base.minutes_now + 622
+    base.rate_import[expensive_minute] = 21.0
+    blocked = stage_household_readiness(base, options, build_native_slots(base, options), "test_peak_price_cap")
+    assert blocked["status"] != "candidate" and base.car_charging_pending is None
+    base.rate_import[expensive_minute] = 20.0
+    with patch("car_charging_plan.build_candidate") as economic_solver:
+        report = stage_household_readiness(base, options, slots, "test_peak_precharge")
+    economic_solver.assert_not_called()
+    assert report["status"] == "candidate", report
+    rescue = report["power_readiness_target_attempts"][-1]
+    assert rescue.get("strategy") == "bounded_peak_precharge", rescue
+    assert rescue["paired_safe"] is True, rescue
+    assert rescue["precharge_windows"] == [
+        {
+            "start": base.minutes_now + 620,
+            "end": base.minutes_now + 655,
+            "target_soc_percent": 35,
+        }
+    ], rescue
+    assert all(check["passed"] and check["checked_minutes"] == base.forecast_minutes and check["peak_import_w"] <= 6000.01 for check in report["native_checks"].values())
+    assert report["battery_plan_improvement"] is False
+    assert report["cost_convention"] == "explicit_power_availability_service_paired_native_cost_not_claimed_savings"
+    commands = base.car_charging_pending["commands"]
+    precharge = [command for command in commands if base.minutes_now + 620 <= command["start"] < base.minutes_now + 655]
+    assert len(precharge) == 7, precharge
+    assert all(command["target_soc"] == 35 and command["ev_on"] is False for command in precharge), precharge
+
+
+def test_peak_precharge_does_not_spend_daily_margin_above_peak_cap(base):
+    """A published daily margin cannot raise an expensive precharge above the peak cap."""
+    from car_charging_plan import build_native_slots
+    from power_readiness import _peak_precharge_candidate, prepare_candidate
+
+    options, _slots, seed = _daily_margin_inputs(base, 4.0)
+    base.args["battery_power_readiness"]["maximum_soc_percent"] = 35
+    slots = build_native_slots(base, options)
+    result = prepare_candidate(base, options, seed, slots, ([], [], []))
+    assert result.power_readiness["target_soc_percent"] > 35
+
+    candidate = _peak_precharge_candidate(
+        base,
+        result,
+        slots,
+        {"start": base.minutes_now + 620, "end": base.minutes_now + 655},
+    )
+    precharge_limit = next(limit for window, limit in zip(candidate.native_policy_windows[1], candidate.native_policy_windows[2]) if window["start"] <= base.minutes_now + 620 < window["end"])
+    assert abs(precharge_limit - base.soc_max * 0.35) < 1e-9, precharge_limit
+    overlap = _peak_precharge_candidate(base, result, slots, {"start": base.minutes_now + 470, "end": base.minutes_now + 505})
+    assert overlap.native_policy_windows[2][0] == result.native_policy_windows[2][0] > precharge_limit
+
+
+def test_peak_rescue_keeps_impossible_power_failure_rejected(base):
+    """The peak rescue cannot turn a physically unsupported load into a staged service."""
+    from car_charging_plan import build_native_slots
+    from power_readiness import stage_household_readiness
+
+    options, _slots, _seed = _inputs(base)
+    base.args["battery_power_readiness"]["maximum_soc_percent"] = 35
+    base.args["battery_power_readiness"]["peak_precharge_price_ceiling"] = 21.0
+    for minute in range(0, base.forecast_minutes + 30, 5):
+        load_kw = 2.0 if minute < 360 else 4.0
+        base.load_minutes_step[minute] = load_kw / 12
+        base.load_minutes_step10[minute] = load_kw / 12
+        base.pv_forecast_minute_step[minute] = 0
+        base.pv_forecast_minute10_step[minute] = 0
+    base.load_minutes_step[650] = base.load_minutes_step10[650] = 100.0 / 12
+    base.car_charging_pending = None
+    slots = build_native_slots(base, options)
+    report = stage_household_readiness(base, options, slots, "test_impossible_peak")
+    assert report["status"] != "candidate", report
+    assert report["execution_reason"] == "power_readiness_native_replay_failed", report
+    rescue = report["power_readiness_target_attempts"][-1]
+    assert rescue.get("strategy") == "bounded_peak_precharge", rescue
+    assert rescue["paired_safe"] is False, rescue
+    assert any("site_import_exceeded" in check["reasons"] for check in report["native_checks"].values()), report
+    assert base.car_charging_pending is None
+
+
 def test_cheap_peak_cover_rejects_unapproved_targets_and_ev_authority(base):
     """A service replay target cannot exceed policy bounds or grant any EV-on schedule."""
     from power_readiness import prepare_candidate
@@ -429,6 +560,14 @@ def test_readiness_defaults_off_and_rejects_invalid_settings(base):
     assert power_readiness.prepare_candidate(base, options, result, slots) is result
     base.args["battery_power_readiness"] = {"enabled": True}
     assert power_readiness.readiness_settings(base)["daily_energy_margin_kwh"] == 0.0
+    assert power_readiness.readiness_settings(base)["peak_precharge_price_ceiling"] is None
+    for invalid_cap in (True, "20", 1001, float("nan")):
+        base.args["battery_power_readiness"] = {"enabled": True, "peak_precharge_price_ceiling": invalid_cap}
+        try:
+            power_readiness.readiness_settings(base)
+        except ValueError:
+            continue
+        raise AssertionError("Invalid peak precharge price ceiling accepted")
     for invalid in (True, {"enabled": "true"}, {"enabled": True, "target_soc_percent": 100}, {"enabled": True, "minimum_cheap_minutes": 0}, {"enabled": True, "price_spread": float("nan")}):
         base.args["battery_power_readiness"] = invalid
         try:
@@ -1018,6 +1157,7 @@ def run_power_readiness_tests(base):
     test_daily_energy_margin_uses_next_published_cheap_start_and_conservative_net_load(base)
     test_daily_energy_margin_preserves_peak_debt_before_later_solar_recharge(base)
     test_daily_energy_margin_never_invents_a_next_cheap_start_from_gaps_or_copied_rates(base)
+    test_daily_energy_margin_accepts_packed_rates_and_checks_both_provenance_maps(base)
     test_daily_margin_native_replay_reports_shared_power_target_shortfall(base)
     test_daily_margin_replay_reports_shortfall_against_a_raised_service_target(base)
     test_daily_margin_capacity_cap_is_not_mistaken_for_achieved_energy(base)
@@ -1031,6 +1171,9 @@ def run_power_readiness_tests(base):
     test_continuous_targets_require_real_paired_non_regression(base)
     test_cheap_peak_cover_rejects_unapproved_targets_and_ev_authority(base)
     test_cheap_only_peak_cover_uses_authorised_cap_without_economic_solver(base)
+    test_peak_rescue_uses_a_bounded_precharge_after_cheap_only_replay_fails(base)
+    test_peak_precharge_does_not_spend_daily_margin_above_peak_cap(base)
+    test_peak_rescue_keeps_impossible_power_failure_rejected(base)
     test_readiness_does_not_enable_economic_continuation_for_late_peak(base)
     test_readiness_defaults_off_and_rejects_invalid_settings(base)
     test_flat_cheap_weekend_and_holiday_buffer_without_changing_reserve(base)
