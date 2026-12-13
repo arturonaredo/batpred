@@ -1,0 +1,21 @@
+apps/predbat/ha.py
+  s_0d0ea69fa41f1a::t_831668b726c6b2 1271-1272
+apps/predbat/tests/test_hainterface_api.py
+  s_0d0ea69fa41f1a::t_d7d0efe3cd261a 1130-1141
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1037c65af153b64bad4c0019f81a553ef8cb6789",
+  "prompts": {},
+  "sessions": {
+    "s_0d0ea69fa41f1a": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_e8b1105aeffepAr0EBBG3Z7PeX",
+        "model": "gpt-6.2-astra-ultrafast"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
