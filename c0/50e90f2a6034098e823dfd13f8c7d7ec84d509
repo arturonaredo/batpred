@@ -3,6 +3,14 @@ apps/predbat/tests/test_power_readiness.py
   s_56e0cc36928e12::t_107229fdcef77b 448-456,510,563-570
   s_56e0cc36928e12::t_00da6307d497a2 43,134-156,423-435,442-444,447,457-470,472-498,501-509,511-527,1160,1174-1176
   s_56e0cc36928e12::t_28d066935b09cf 528-529
+  s_ac330fed18a61c::t_8724a64ca25bd8 518
+  s_ac330fed18a61c::t_6f1840702b157a 144-145
+  s_ac330fed18a61c::t_c57b1db6fb08c3 462,524
+  s_ac330fed18a61c::t_5ab46c7f4903e5 503,520,1176
+  s_ac330fed18a61c::t_c44ea70a75ec77 497
+  s_ac330fed18a61c::t_a448b7226040bd 498
+  s_ac330fed18a61c::t_1af4654176145e 43,134-143,146-156,423-435,442-444,447,457-461,463-470,472-479,504-509,511-517,519,521-523,525-529,1160,1174
+  s_ac330fed18a61c::t_bc2c85b8515599 480-496,501-502,1175
 docs/car-battery-planning.md
   s_56e0cc36928e12::t_3533c02d3a922a 307-309,352-353,361-374
   s_56e0cc36928e12::t_b3c9ad4e50fc6c 375
@@ -10,6 +18,9 @@ apps/predbat/power_readiness.py
   s_56e0cc36928e12::t_00da6307d497a2 8,14-15,100,102,105,453-458,462-501,508-553,559-569,628-655
   s_56e0cc36928e12::t_9aa75b2ba3e9f7 23,29-31,459-461,502-507,554-558
   s_56e0cc36928e12::t_cff0bb5644b905 16
+  s_ac330fed18a61c::t_3bff32ecb81505 529-530,566
+  s_ac330fed18a61c::t_cf786b13d5c72b 8,14-16,100,102,105,453-458,462-501,508-510,512-528,531-552,553,560-565,567-569,628-630,631-655
+  s_ac330fed18a61c::t_6f1840702b157a 511,559
 tools/debug-journal.md
   s_56e0cc36928e12::t_3533c02d3a922a 11-12
 ---
@@ -24,6 +35,14 @@ tools/debug-journal.md
         "tool": "opencode",
         "id": "ses_d91734480ffeo220uWKqpS2StX",
         "model": "gpt-6.3-astra"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    },
+    "s_ac330fed18a61c": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d907c8fe4ffelUHuemG1ELJPeN",
+        "model": "gpt-6-luna"
       },
       "human_author": "root <root@paseo-serve.jojoya.es>"
     }
