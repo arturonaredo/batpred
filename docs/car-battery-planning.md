@@ -460,6 +460,15 @@ on GPS but does not establish the charger location from connection alone. Changi
 policy identity requires explicit retained-record reconciliation, never erasing
 baseline, delivered energy or latched faults.
 
+For recurring **NOW** and **COST**, the ready time is a target, not proof the
+car left. If the car remains plugged in below target, Predbat keeps the original
+ready time and allows enough planning time for the remaining energy and relay
+cooldown, up to the current forecast horizon. A late charge does not count as
+having met the original deadline. This does not extend an execution lease:
+each new plan must still pass the normal checks, including the paired cost
+comparison for COST. Unplugging or withdrawing permission still stops authority.
+ASAP's configured grace period and dated sessions are unchanged.
+
 New arrival/connection baselines need observed relay OFF and zero EV power.
 Unknown/unavailable telemetry withdraws the lease but is not proof of physical
 unplug. A complete cached chain of eligible transitions can retain the baseline

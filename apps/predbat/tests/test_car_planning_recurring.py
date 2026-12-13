@@ -415,6 +415,105 @@ def test_recurring_cannot_escape_legacy_contradiction(base):
     assert resolve_recurring_session(base, now=base.now_utc)["reason"] == "recurring_legacy_session_requires_reconciliation"
 
 
+def test_recurring_now_cost_finish_after_ready_time(base):
+    """Keep the original ready time and dispatch a bounded, paired-safe catch-up, not tomorrow's plan."""
+    from car_charging_execute import execute_car_charging_plan, publish_car_charging_slot
+    from car_charging_plan import evaluate_car_charging
+    from unit_test import create_predbat
+
+    for priority in ("now", "cost"):
+        base = create_predbat()
+        (_, writes, _, _), _ = recurring_inputs(base)
+        settings = car_settings(base)
+        settings["ev_charging_priority"] = priority
+        start = base.now_utc
+        due = start + timedelta(minutes=5)
+        base.car_charging_plan_time = [due.strftime("%H:%M:%S")]
+        for prices in (base.rate_import, base.rate_export):
+            last = base.minutes_now + base.forecast_minutes - 1
+            prices.update({minute: prices[last] for minute in range(last + 1, last + 11)})
+        first = resolve_recurring_session(base, now=start)
+        assert first["ready_at"] == due.isoformat()
+        for offset in (0, 5, 10):
+            now = start + timedelta(minutes=offset)
+            base.now_utc = base.plan_last_updated = now
+            base.minutes_now = base.plan_last_updated_minutes = int((now - base.midnight_utc).total_seconds() // 60)
+            with patch("car_charging_plan._observation_clock", return_value=now):
+                result = resolve_recurring_session(base, now=now)
+                assert result["identity"] == first["identity"] and result["ready_at"] == due.isoformat(), (priority, result)
+                end = datetime.fromisoformat(result["session"]["departure"])
+                assert now < end <= now + timedelta(minutes=base.forecast_minutes) and end > due, (priority, end)
+                if offset >= 5:
+                    assert result["latest_deadline"]["departure"] == due.isoformat()
+                    assert result["latest_deadline"]["met"] is None
+                report = evaluate_car_charging(base, publish=False)
+                assert report["status"] == "candidate", (priority, report)
+                assert all(check["passed"] for check in report["native_checks"].values())
+                assert execute_car_charging_plan(base)[0] == "Charging", (priority, base.car_charging_report)
+                assert publish_car_charging_slot(base) is True
+                assert base.dashboard_values["binary_sensor." + base.prefix + "_car_charging_slot"]["state"] == "on"
+            if offset == 0:
+                _set_entity(base, settings["relay_entity"], "on", last_updated=now, last_changed=now)
+            metered_at = now + timedelta(minutes=4)
+            _set_entity(base, "sensor.test_ev_energy", str(100.3 + offset * 0.08), last_changed=metered_at, last_updated=metered_at, attributes={"unit_of_measurement": "kWh"})
+        _set_entity(base, settings["permission_entity"], "off")
+        assert resolve_recurring_session(base, now=now)["reason"] == "permission_not_granted"
+        assert not any(service.startswith("switch") for service, _ in writes)
+
+
+def test_recurring_catch_up_guards(base):
+    """Only an unfinished eligible session retains the old ready time; COST still needs paired evidence."""
+    from car_charging_plan import evaluate_car_charging
+    from unit_test import create_predbat
+
+    for case in ("late", "unplugged", "edited", "target_met", "no_reference", "cooldown"):
+        base = create_predbat()
+        recurring_inputs(base)
+        settings = car_settings(base)
+        settings["ev_charging_priority"] = "cost"
+        start = base.now_utc
+        due = start + timedelta(minutes=5)
+        base.car_charging_plan_time = [due.strftime("%H:%M:%S")]
+        first = resolve_recurring_session(base, now=start)
+        assert first["ready_at"] == due.isoformat()
+        now = due + timedelta(hours=3) if case == "late" else due
+        base.now_utc = base.plan_last_updated = now
+        base.minutes_now = base.plan_last_updated_minutes = int((now - base.midnight_utc).total_seconds() // 60)
+        if case == "unplugged":
+            _set_entity(base, settings["connection_entity"], "disconnected", last_changed=now, last_updated=now, attributes={"retrievalstatus": "VALID"})
+        elif case == "edited":
+            base.car_charging_plan_time = [(now + timedelta(minutes=45)).strftime("%H:%M:%S")]
+        elif case == "target_met":
+            base.car_charging_limit[0] = 0.1
+            _set_entity(base, "sensor.test_ev_energy", "100.2", last_changed=now, last_updated=now, attributes={"unit_of_measurement": "kWh"})
+        elif case == "no_reference":
+            base.plan_valid = False
+            for prices in (base.rate_import, base.rate_export):
+                last = base.minutes_now - 5 + base.forecast_minutes - 1
+                prices.update({minute: prices[last] for minute in range(last + 1, last + 6)})
+        elif case == "cooldown":
+            _set_entity(base, settings["relay_entity"], "off", last_changed=now, last_updated=now)
+        with patch("car_charging_plan._observation_clock", return_value=now):
+            result = resolve_recurring_session(base, now=now)
+            if case == "unplugged":
+                assert result["status"] == "blocked", result
+            elif case == "edited":
+                assert result["session"]["departure"] == result["ready_at"] == (now + timedelta(minutes=45)).isoformat()
+            elif case == "target_met":
+                assert result["session"]["soc_kwh"] >= base.car_charging_limit[0]
+                assert result["session"]["departure"] == result["ready_at"] == (due + timedelta(days=1)).isoformat()
+            else:
+                assert result["identity"] == first["identity"] and result["ready_at"] == due.isoformat()
+                end = datetime.fromisoformat(result["session"]["departure"])
+                assert now < end <= now + timedelta(minutes=base.forecast_minutes)
+                assert resolve_recurring_session(base, now=now + timedelta(seconds=2))["session"]["departure"] == end.isoformat()
+                if case == "no_reference":
+                    rejected = evaluate_car_charging(base, publish=False)
+                    assert rejected["status"] != "candidate" and not base.car_charging_pending, rejected
+                elif case == "cooldown":
+                    assert end >= now + timedelta(minutes=settings.get("min_off_minutes", 10)) + (datetime.fromisoformat(first["session"]["departure"]) - start)
+
+
 def test_recurring_soft_deadline_preserves_bounded_execution_window(base):
     """A nearly due target does not expire the execution window mid-session."""
     _, store = recurring_inputs(base)
@@ -3109,6 +3208,8 @@ def run_car_planning_recurring_tests(base):
         test_recurring_cannot_escape_legacy_contradiction,
         test_recurring_absent_deadline_is_not_hidden,
         test_recurring_soft_deadline_preserves_bounded_execution_window,
+        test_recurring_now_cost_finish_after_ready_time,
+        test_recurring_catch_up_guards,
         test_recurring_soft_deadline_does_not_extend_an_attainable_target_or_override_permission,
         test_real_cache_force_update_and_gaps,
         test_real_bulk_preserves_only_identical_present_entities,

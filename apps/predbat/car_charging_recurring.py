@@ -6,11 +6,13 @@ Only the existing combined executor can consume the resulting bounded planning s
 
 from car_charging_config import measurement_policy, read_car_charging_config
 from car_charging_measurements import normalise_car_meter
+from const import PREDICT_STEP
 
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
+import math
 from threading import RLock
 from zoneinfo import ZoneInfo
 
@@ -926,7 +928,27 @@ def _resolve(base, settings, now):
     if type(grace_minutes) is not int or not 0 <= grace_minutes <= 240:
         raise ValueError("recurring_deadline_grace_invalid")
     hard_end = departure
-    if grace_minutes and _ev_charging_priority(base) == "asap" and not acknowledged:
+    priority = _ev_charging_priority(base)
+    if priority in ("now", "cost") and not acknowledged and value < target - 0.002:
+        # A missed ready time is not a departure while the same plug session continues.
+        prior_due = _parse_entity_timestamp(session["departure"], "previous_departure")
+        zone = ZoneInfo(base.args["timezone"])
+        configured_time = datetime.strptime(base.car_charging_plan_time[0], "%H:%M:%S").time()
+        configured_due = datetime.combine(prior_due.astimezone(zone).date(), configured_time, tzinfo=zone)
+        if not new_session and prior_due <= now and prior_due == configured_due.astimezone(timezone.utc):
+            departure = prior_due
+        # Use the model's grid, not the wall clock at each lease check. Only
+        # make room for the remaining energy and earliest eligible start.
+        cycle = base.now_utc.astimezone(timezone.utc)
+        earliest = started
+        if relay["state"] == "off":
+            cooldown = _number(settings.get("min_off_minutes", 10), "min_off_minutes", PREDICT_STEP, 60)
+            earliest = max(earliest, relay["last_changed"] + timedelta(minutes=cooldown))
+        wait_steps = max(0, math.ceil((earliest - cycle).total_seconds() / (60 * PREDICT_STEP)))
+        charge_steps = math.ceil((target - value) * 60 / (forecast_kw * efficiency * PREDICT_STEP) - 1e-9)
+        minutes = min((wait_steps + charge_steps) * PREDICT_STEP, base.forecast_minutes)
+        hard_end = max(departure, cycle + timedelta(minutes=minutes))
+    elif grace_minutes and priority == "asap" and not acknowledged:
         prior_due = _parse_entity_timestamp(session["departure"], "previous_departure")
         same_ready_time = prior_due.astimezone(ZoneInfo(base.args["timezone"])).strftime("%H:%M:%S") == base.car_charging_plan_time[0]
         extending = record.get("deadline_grace_session") == session["identity"] and same_ready_time
@@ -946,7 +968,7 @@ def _resolve(base, settings, now):
             if now >= hard_end and value < target - 0.002:
                 return unavailable("recurring_deadline_grace_expired", end_session=False)
             record["deadline_grace_session"] = session["identity"]
-    if hard_end == departure:
+    if hard_end == departure or priority != "asap":
         record.pop("deadline_grace_session", None)
     session["departure"] = departure.isoformat()
     reported_soc_at = soc_observed_at if use_preconnection_soc_estimate else soc["last_updated"]
