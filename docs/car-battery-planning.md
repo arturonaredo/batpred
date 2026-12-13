@@ -252,6 +252,30 @@ Safety always wins: no obsolete command is held merely to finish a timer, and th
 minimum is not silently shortened to meet departure. Longer windows can cost more
 or prevent a validated full target; bounded failure is not proof of infeasibility.
 
+### Replanning an active NOW charge
+
+For explicit NOW on the shared Deye Solarman template, an EV wake can trigger a
+new calculation within the same five-minute step. Recalculating a charge ceiling
+from the new domestic SOC can cause an unnecessary rewrite of all six programmes.
+While the relay is ON, the planner first tries the observed battery settings
+with the current EV requirement. It can also try those settings with new EV
+timing, for example to pause later for a forecast peak instead of stopping now.
+Before keeping a planned pause, NOW tests whether a continuous run is safe
+again. Both forecasts must pass before it removes the pause.
+
+The old schedule is a proposal, **not permission**. It must match an unexpired
+execution receipt, the same session, controls, configuration and overlapping
+import tariffs. Only the same or immediately following step of the observed
+run is eligible. A newly exposed forecast step starts in Demand with EV OFF;
+current readiness policy still applies. The planner checks the full target,
+battery window and both complete native forecasts again, including that step.
+If the proposal fails, the normal search must find its own safe plan.
+
+`immediate_revalidated_schedule` means no new solver search was needed.
+`new_ev_schedule_with_revalidated_battery_controls` means the solver changed
+the EV timing. Neither extends a lease. Dispatch must still observe the
+requested controls and confirm consent before issuing a new permission.
+
 ## Optional grid-charge sharing model
 
 ### Optional cheap-period power readiness

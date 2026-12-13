@@ -55,7 +55,7 @@ _DOMESTIC_READINESS_MAX_HORIZON_HOURS = 96
 # future-dated receipt or a now == observed timestamp is rejected.
 _RECEIPT_COHERENCE_WINDOW_SECONDS = 300
 # Known replay provenance, not evidence of safety or execution authority.
-_REPLAY_DISPLAY_STATUSES = frozenset({"feasible", "power_readiness_service", "ordinary_native_joint_reference", "generated_low_rates_native_reference", "ordinary_native_household_plan"})
+_REPLAY_DISPLAY_STATUSES = frozenset({"feasible", "revalidated", "power_readiness_service", "ordinary_native_joint_reference", "generated_low_rates_native_reference", "ordinary_native_household_plan"})
 # Bounded executor-failure labels; do not echo arbitrary internal strings.
 _ALLOWED_BLOCKED_REASONS = frozenset(
     {

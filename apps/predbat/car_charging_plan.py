@@ -1104,6 +1104,144 @@ def _now_initial_run_shadow(base, options, duration):
     return None, attempts
 
 
+def _now_observed_schedule(base, options, pending):
+    """Get a proposal, never permission, from the last observed explicit NOW dispatch."""
+    from car_charging_execute import PLAN_REVALIDATION_MAX_AGE_SECONDS, RECEIPT_TTL_SECONDS, _control_fingerprint, _stamp, command_fingerprint, execution_fingerprint
+
+    receipt = getattr(base, "car_charging_execution", None)
+    if not isinstance(pending, dict) or not isinstance(receipt, dict) or pending.get("domestic_only") or receipt.get("domestic_only"):
+        return None
+    if options["mode"] != "apply" or options["control_model"] != "deye_solarman" or not options["grid_charge_support_w"] or options["requested_ev_charging_priority"] != "now":
+        return None
+    if not options["initially_on"] or not options["confirmed_observation"] or options["arrival"] or options["house_only"] or options["ev_soc"] >= base.car_charging_limit[0] - 0.002:
+        return None
+    if not options["entity_observations"]["permission_granted"] or not options["entity_observations"]["connection_in_allowlist"]:
+        return None
+    try:
+        report = pending["report"]
+        if receipt["observations_match"] is not True or report["status"] != "candidate" or report["generated_at"] != receipt["plan_generated_at"]:
+            return None
+        if report["ev_charging_priority"] != "now" or report["grid_charge_support_w"] != options["grid_charge_support_w"] or report.get("requested_ev_target_met") is not True:
+            return None
+        now = _stamp(options["observations_checked_at"])
+        plan_time = _stamp(report["generated_at"])
+        receipt_time = _stamp(receipt["generated_at"])
+        if not plan_time <= receipt_time <= now < _stamp(receipt["expires_at"]) or (now - receipt_time).total_seconds() >= RECEIPT_TTL_SECONDS:
+            return None
+        if (now - plan_time).total_seconds() >= PLAN_REVALIDATION_MAX_AGE_SECONDS or _stamp(receipt["dispatch_midnight"]) != base.midnight_utc:
+            return None
+        commands = pending["commands"]
+        old_slots = pending["replay_inputs"][1]
+        if len(commands) != base.forecast_minutes // PREDICT_STEP or len(old_slots) != len(commands) or pending["command_fingerprint"] != command_fingerprint(commands):
+            return None
+        # A renewal may cover the adjacent interval, never a later start or
+        # an EV handoff across an unobserved inverter command change.
+        advance = base.minutes_now - commands[0]["start"]
+        if advance not in (0, PREDICT_STEP):
+            return None
+        offset = advance // PREDICT_STEP
+        first = commands[offset]
+        run = receipt["command"]
+        if first["ev_on"] is not True or first["start"] != base.minutes_now or not first["start"] <= (now - base.midnight_utc).total_seconds() / 60 < first["end"]:
+            return None
+        if run["start"] != commands[0]["start"] or run["end"] < first["end"] or any(run[key] != first[key] for key in ("target_soc", "freeze", "power_w", "ev_on")):
+            return None
+        if not pending["fingerprint"] == receipt["fingerprint"] == execution_fingerprint(base) or receipt["control_fingerprint"] != _control_fingerprint(base.inverters[0]):
+            return None
+        slots = build_native_slots(base, {**options, "forecast_basis": "envelope"})
+        if any(old.import_price != new.import_price for old, new in zip(old_slots[offset:], slots)):
+            return None
+        return commands[offset:], slots
+    except (AttributeError, IndexError, KeyError, TypeError, ValueError):
+        # A missing or malformed hint cannot displace the ordinary planner.
+        return None
+
+
+def _now_revalidate_commands(base, options, previous, slots, replacement):
+    """Rebase on metered progress, or take the new solver's EV timing with the observed battery programme."""
+    commands = deepcopy(previous)
+    if len(commands) < len(slots):
+        # The new horizon tail is not covered by the old proposal. Default to
+        # demand with the EV OFF; only current readiness policy can add charge.
+        start = commands[-1]["end"]
+        commands.append({"start": start, "end": start + PREDICT_STEP, "target_soc": 0, "freeze": False, "power_w": None, "ev_on": False})
+    step_kwh = base.car_charging_rate[0] * PREDICT_STEP / 60 * _forecast_efficiency(base, options)
+    required = math.ceil((base.car_charging_limit[0] - options["ev_soc"]) / step_kwh - 1e-9)
+    active = [index for index, command in enumerate(commands) if command["ev_on"]]
+    if required <= len(active):
+        for index in active[required:]:
+            commands[index]["ev_on"] = False
+    elif required == len(active) + 1 and active[-1] + 1 < len(previous):
+        # A delayed meter batch can leave one more step outstanding.
+        commands[active[-1] + 1]["ev_on"] = True
+    if replacement is not None:
+        timing = [action.ev_action == "on" for action in replacement.actions]
+        if len(timing) != len(commands) or timing == [command["ev_on"] for command in commands]:
+            return None
+        for on, command in zip(timing, commands):
+            command["ev_on"] = on
+    if not commands[0]["ev_on"] or sum(command["ev_on"] for command in commands) != required:
+        return None
+    return commands
+
+
+def _now_replay_schedule(base, options, observed, replacement=None):
+    """Test a new full NOW proposal using the observed battery controls, never an old replay result."""
+    if observed is None:
+        return None
+    previous, slots = observed
+    commands = _now_revalidate_commands(base, options, previous, slots, replacement)
+    if not commands:
+        return None
+    # A pause that was needed for a forecast peak must not become permanent
+    # simply because it is still feasible. Try a single uninterrupted run first.
+    steps = sum(command["ev_on"] for command in commands)
+    if replacement is None and not all(command["ev_on"] for command in commands[:steps]):
+        uninterrupted = [{**command, "ev_on": index < steps} for index, command in enumerate(commands)]
+        continuous = _now_trial_schedule(base, options, slots, uninterrupted, len(previous))
+        if continuous is not None:
+            return continuous
+    return _now_trial_schedule(base, options, slots, commands, len(previous))
+
+
+def _now_trial_schedule(base, options, slots, commands, overlap):
+    """Require the same battery programme over the overlap and validate the entire new horizon."""
+    from battery_window import commands_respect_windows
+    from car_charging_household import _paired_passed
+    from power_readiness import prepare_candidate
+
+    actions, charge_windows, limits = [], [], []
+    for slot, command in zip(slots, commands):
+        target = command["target_soc"]
+        actions.append(SimpleNamespace(slot_index=slot.index, ev_action="on" if command["ev_on"] else "off", battery_mode="charge" if target else "demand", discharge_limit_kw=None))
+        if target:
+            limit = base.soc_max * target / 100
+            if charge_windows and charge_windows[-1]["end"] == command["start"] and charge_windows[-1]["average"] == slot.import_price and limits[-1] == limit:
+                charge_windows[-1]["end"] = command["end"]
+            else:
+                charge_windows.append({"start": command["start"], "end": command["end"], "average": slot.import_price})
+                limits.append(limit)
+    result = SimpleNamespace(status="revalidated", actions=tuple(actions), total_cost=None)
+    windows = (_native_windows(base, result, slots)[0], charge_windows, limits)
+    try:
+        result = prepare_candidate(base, options, result, slots, windows=windows)
+        windows = getattr(result, "native_policy_windows", windows)
+        rendered = _candidate_commands(base, result, slots, windows)
+        if rendered[:overlap] != commands[:overlap] or not commands_respect_windows(rendered, options["battery_min_window_minutes"], options["initial_window_mode"], options["initial_window_remaining_minutes"]):
+            return None
+        checks = {name: _replay(base, options, result, slots, windows, scenario) for name, scenario in (("nominal", 0), ("pv10", 1))}
+    except ValueError as exc:
+        # A previous ceiling can conflict with new readiness or forecast
+        # inputs. Discard this proposal; the normal path must pass independently.
+        _log_failure(base, "now_revalidation", exc)
+        return None
+    if not _paired_passed(checks, base.forecast_minutes):
+        return None
+    for check in checks.values():
+        check.pop("_charge_peak_kwh", None)
+    return result, slots, windows, checks
+
+
 def _continuous_grid_support_shadow(base, options):
     """Prefer one paired-safe fixed-rate block within the finite departure horizon.
 
@@ -1129,7 +1267,7 @@ def _continuous_grid_support_shadow(base, options):
     duration = math.ceil(required / (base.car_charging_rate[0] * _forecast_efficiency(base, options)) * 60 / PREDICT_STEP - 1e-9) * PREDICT_STEP
     first = 0 if options["initially_on"] else max(options["arrival"], math.ceil(max(options["off_minutes"] - options["initial_off_minutes"], 0) / PREDICT_STEP) * PREDICT_STEP)
     last = options["deadline"] - duration
-    if duration <= 0 or last < first:
+    if duration <= 0 or last < first or (options["initially_on"] and options["arrival"] > 0):
         return None, []
     priority = options.get("ev_charging_priority", "cost")
     ranked = _priority_block_starts(base, options, first, last, duration)
@@ -1691,10 +1829,22 @@ def _empty_report(status):
     }
 
 
+def _planner_failure_site(error):
+    """Report only the deepest local planner frame, never paths, locals or exception text."""
+    site = None
+    frame = error.__traceback__
+    while frame:
+        module = frame.tb_frame.f_globals.get("__name__")
+        if module in ("car_charging_plan", "car_charging_solver", "car_charging_replay", "power_readiness", "prediction"):
+            site = "{}:{}:{}".format(module, frame.tb_frame.f_code.co_name, frame.tb_lineno)
+        frame = frame.tb_next
+    return site
+
+
 def _log_failure(base, stage, error):
     """Identify programmer/transport failures without echoing private exception values."""
     try:
-        base.log("Warn: EV shadow planner failed during {} ({}); executable plan was not modified".format(stage, type(error).__name__))
+        base.log("Warn: EV shadow planner failed during {} ({} at {}); executable plan was not modified".format(stage, type(error).__name__, _planner_failure_site(error) or "unknown"))
     except Exception:
         pass
 
@@ -1727,7 +1877,8 @@ def _publish_report(base, report, publish):
 def evaluate_car_charging(base, publish=True):
     """Evaluate a candidate; only explicit apply may stage it for later native execution."""
     settings = read_car_charging_config(base)
-    if (isinstance(settings, dict) and settings.get("mode") == "apply") or getattr(base, "car_charging_pending", None) is not None:
+    previous = getattr(base, "car_charging_pending", None)
+    if (isinstance(settings, dict) and settings.get("mode") == "apply") or previous is not None:
         # A previous successful candidate cannot survive a failed calculation.
         base.car_charging_pending = None
     report = _empty_report("invalid_input")
@@ -1872,11 +2023,15 @@ def evaluate_car_charging(base, publish=True):
             from car_charging_household import _snapshot_native_plan
 
             native_snapshot = _snapshot_native_plan(base)
-        result, slots = build_candidate(model_base, options)
+        observed = _now_observed_schedule(model_base, options, previous) if options["ev_charging_priority"] == "now" else None
+        continuous = _now_replay_schedule(model_base, options, observed)
+        result, slots = continuous[:2] if continuous is not None else build_candidate(model_base, options)
         configured_candidate = (result, slots)
-        continuous = None
         continuous_attempts = []
-        if options["grid_charge_support_w"]:
+        if continuous is not None:
+            report["ev_run_strategy"] = "immediate_revalidated_schedule"
+            report["priority_selection_reason"] = "observed_commands_passed_fresh_paired_replay"
+        elif options["grid_charge_support_w"]:
             continuous, continuous_attempts = _continuous_grid_support_shadow(model_base, options)
             report["continuous_block_attempts"] = [{key: value for key, value in attempt.items() if key != "_candidate"} for attempt in continuous_attempts]
             if continuous is not None:
@@ -1897,7 +2052,7 @@ def evaluate_car_charging(base, publish=True):
             report["supported_battery_modes"] = ["demand", "charge"]
             selected_search = next((attempt for attempt in report.get("continuous_block_attempts", []) if attempt.get("selected")), {})
             report["configured_search_beam_width"] = options["beam"]
-            report["search_beam_attempts"] = [{"beam_width": selected_search.get("beam_width", options["beam"]), "solver_status": result.status}]
+            report["search_beam_attempts"] = [] if result.status == "revalidated" else [{"beam_width": selected_search.get("beam_width", options["beam"]), "solver_status": result.status}]
             if not result.actions and options["beam"] < 512 and not joint_cost_mode:
                 # A bounded search miss is not infeasibility. One explicit, reported
                 # retry retains the exact capabilities/inputs and stays within the cap.
@@ -1905,6 +2060,14 @@ def evaluate_car_charging(base, publish=True):
                 result, slots = build_candidate(model_base, retry_options)
                 report["search_beam_attempts"].append({"beam_width": 512, "solver_status": result.status})
             _validate_candidate_modes(options, result)
+            if observed is not None and result.actions and result.status != "revalidated":
+                # The old EV schedule may now overlap a future peak. Try the
+                # newly selected EV pauses before changing live inverter rows.
+                stable = _now_replay_schedule(model_base, options, observed, replacement=result)
+                if stable is not None:
+                    continuous = stable
+                    result, slots = stable[:2]
+                    report["priority_selection_reason"] = "new_ev_schedule_with_revalidated_battery_controls"
         economic_selected = None
         economic_attempts = []
         if joint_cost_mode:
@@ -2088,6 +2251,8 @@ def evaluate_car_charging(base, publish=True):
                 bounded_search=True,
                 execution_blockers=list(blockers),
             )
+            if result.status == "revalidated":
+                report["charge_limit_convention"] = "observed_ceiling_with_current_readiness_and_paired_native_replay"
             report["power_readiness"] = deepcopy(getattr(result, "power_readiness", {"active": False}))
             if economic_selected is not None:
                 report["cost_convention"] = "paired_raw_nominal_pv10_horizon_energy_plus_battery_cycle_cost_minus_terminal_soc_value; positive_floor_and_per_scenario_non_regression"
@@ -2291,12 +2456,14 @@ def evaluate_car_charging(base, publish=True):
         if not input_stage:
             report["failure_stage"] = stage
             report["error_type"] = type(exc).__name__
+            report["failure_site"] = _planner_failure_site(exc)
             _log_failure(base, stage, exc)
     except Exception as exc:
         report = _empty_report("error")
         report["reason"] = "Unexpected shadow-planner failure; executable native plan was not modified"
         report["failure_stage"] = stage
         report["error_type"] = type(exc).__name__
+        report["failure_site"] = _planner_failure_site(exc)
         _log_failure(base, stage, exc)
     _publish_report(base, report, publish)
     return report

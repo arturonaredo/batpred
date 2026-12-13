@@ -46,6 +46,271 @@ def now_inputs(base):
     return _priority_inputs(base, priority="now")
 
 
+def _active_now_inputs(base):
+    """Dispatch an observed 35% ceiling, then let the external EV executor start drawing."""
+    writes = now_inputs(base)
+    settings = car_settings(base)
+    settings.update(import_limit_w=6000, battery_min_window_minutes=30, power_readiness={"enabled": True, "minimum_cheap_minutes": 60, "target_soc_percent": 35})
+    base.import_limit = 6000
+    _set_entity(base, "number.test_support", "6000")
+    base.rate_import.update({base.minutes_now + minute: 4 for minute in range(65)})
+    base.rate_export.update({base.minutes_now + minute: 0 for minute in range(65)})
+    report = evaluate_car_charging(base, publish=False)
+    assert report["status"] == "candidate", report
+    assert execute_car_charging_plan(base)[0] == "Charging", base.car_charging_report
+    assert base.car_charging_execution["command"]["target_soc"] == 35 and writes
+    _set_entity(base, settings["relay_entity"], "on", last_changed=base.now_utc + timedelta(seconds=5), last_updated=base.now_utc + timedelta(seconds=5))
+    draw = base.now_utc + timedelta(seconds=67)
+    _set_entity(base, "sensor.test_ev_power", "6.64", attributes={"unit_of_measurement": "kW"}, last_changed=draw, last_updated=draw)
+    writes.clear()
+    return writes
+
+
+def test_now_safe_active_replan(base):
+    """A same-interval EV wake must not rewrite six rows just because the solver now sees Charge."""
+    writes = _active_now_inputs(base)
+    previous = base.car_charging_pending
+    start = base.battery_window["started_at"]
+    for delay in (75, 120):
+        now = base.now_utc + timedelta(seconds=delay)
+        base.soc_kw -= 0.1
+        with patch("car_charging_plan._observation_clock", return_value=now), patch("car_charging_plan.build_candidate", side_effect=ValueError("private")) if delay == 120 else patch("car_charging_plan.build_candidate", wraps=build_candidate):
+            report = evaluate_car_charging(base, publish=False)
+            assert report["status"] == "candidate", report
+            assert base.car_charging_pending is not previous and base.car_charging_pending["initial_battery_soc_kwh"] == base.soc_kw
+            assert base.car_charging_pending["commands"][0]["target_soc"] == 35, base.car_charging_pending["commands"][0]
+            assert report["ev_run_strategy"] == "immediate_revalidated_schedule"
+            assert report["search_beam_attempts"] == [] and report["charge_limit_convention"].startswith("observed_ceiling")
+            assert report["generated_at"] == now.isoformat()
+            assert set(report.get("preview", {})) == {"nominal", "pv10"}
+            for rows in report["preview"].values():
+                assert sum(row["minutes"] for row in rows) == base.forecast_minutes
+                assert abs(rows[0]["charge_target_percent"] - 35) < 0.001 and rows[0]["ev_on_minutes"] > 0
+                assert abs(rows[0]["battery_start_percent"] - base.soc_kw * 100 / base.soc_max) < 0.011
+            assert all(check["passed"] and check["checked_minutes"] == base.forecast_minutes and check["peak_import_w"] <= 6000.001 for check in report["native_checks"].values())
+            assert execute_car_charging_plan(base)[0] == "Charging", base.car_charging_report
+            assert base.car_charging_execution["plan_generated_at"] == report["generated_at"]
+            assert base.dashboard_values["binary_sensor." + base.prefix + "_car_charging_slot"]["state"] == "on"
+            assert base.battery_window["started_at"] == start and not writes
+            previous = base.car_charging_pending
+
+
+def test_now_unsafe_active_replan(base):
+    """The prior native pass cannot authorise an unsafe new PV10 forecast, even late in the horizon."""
+    writes = _active_now_inputs(base)
+    base.load_minutes_step10 = dict(base.load_minutes_step10)
+    base.load_minutes_step10[base.forecast_minutes - 5] = 100 / 12
+    with patch("car_charging_plan._observation_clock", return_value=base.now_utc + timedelta(seconds=75)):
+        report = evaluate_car_charging(base, publish=False)
+        assert report["status"] in ("native_rejected", "no_plan_found"), report
+        assert base.car_charging_pending is None
+        execute_car_charging_plan(base)
+        assert base.car_charging_execution is None and not writes
+        assert base.dashboard_values["binary_sensor." + base.prefix + "_car_charging_slot"]["state"] == "off"
+
+
+def test_now_next_interval(base):
+    """Rebase on a fresh lease, not an expired plan, including a late energy batch and a new forecast tail."""
+    for metered, unsafe_tail in ((0, False), (0.55, False), (1.1, False), (0.55, True)):
+        writes = _active_now_inputs(base)
+        original = base.car_charging_pending
+        start = base.now_utc
+        with patch("car_charging_plan._observation_clock", return_value=start + timedelta(seconds=280)):
+            assert publish_car_charging_slot(base, renew=True)
+            assert base.car_charging_execution["plan_generated_at"] == original["report"]["generated_at"]
+        base.now_utc += timedelta(minutes=5)
+        base.minutes_now += 5
+        if metered:
+            _set_entity(base, "sensor.test_ev_energy", 100 + metered, attributes={"unit_of_measurement": "kWh"}, last_updated=base.now_utc)
+        if unsafe_tail:
+            base.load_minutes_step10 = dict(base.load_minutes_step10)
+            base.load_minutes_step10[base.forecast_minutes - 5] = 100 / 12
+        report = evaluate_car_charging(base, publish=False)
+        if unsafe_tail:
+            assert base.car_charging_pending is None and report["status"] in ("native_rejected", "no_plan_found"), report
+        else:
+            assert report["status"] == "candidate" and report["ev_run_strategy"] == "immediate_revalidated_schedule", (metered, report.get("ev_run_strategy"), report.get("failure_site"))
+            commands = base.car_charging_pending["commands"]
+            assert len(commands) == len(original["commands"]) and commands[0]["start"] == base.minutes_now
+            assert commands[-1]["end"] == base.minutes_now + base.forecast_minutes and not commands[-1]["ev_on"]
+            assert sum(command["ev_on"] for command in commands) == {0: 6, 0.55: 5, 1.1: 4}[metered]
+            assert report["requested_ev_target_met"] and execute_car_charging_plan(base)[0] == "Charging"
+            assert base.car_charging_execution["command"]["target_soc"] == 35 and not writes
+        base.battery_window = None
+        base.car_charging_execution = None
+        base.car_charging_pending = None
+
+
+def test_now_future_peak(base):
+    """A later conservative peak can move a future EV interval without rewriting the active ceiling."""
+    writes = _active_now_inputs(base)
+    base.load_minutes_step10 = dict(base.load_minutes_step10)
+    normal = base.load_minutes_step10[15]
+    base.load_minutes_step10[15] = 9 / 12
+    with patch("car_charging_plan._observation_clock", return_value=base.now_utc + timedelta(seconds=75)):
+        report = evaluate_car_charging(base, publish=False)
+        assert report["status"] == "candidate" and report["requested_ev_target_met"], report
+        assert report["priority_selection_reason"] == "new_ev_schedule_with_revalidated_battery_controls"
+        commands = base.car_charging_pending["commands"]
+        assert all(command["ev_on"] for command in commands[:3]) and not commands[3]["ev_on"] and any(command["ev_on"] for command in commands[5:])
+        assert set(report.get("preview", {})) == {"nominal", "pv10"}
+        for rows in report["preview"].values():
+            assert [bool(row["ev_on_minutes"]) for row in rows for _ in range(row["minutes"] // 5)] == [command["ev_on"] for command in commands]
+        assert all(check["passed"] and check["checked_minutes"] == base.forecast_minutes and check["peak_import_w"] <= 6000.001 for check in report["native_checks"].values())
+        assert execute_car_charging_plan(base)[0] == "Charging"
+        assert not writes and base.car_charging_execution["command"]["target_soc"] == 35, len(writes)
+    # Keep the pause while PV10 needs it, then drop it if the forecast clears.
+    for delay, demand in ((90, 9 / 12), (105, normal)):
+        base.load_minutes_step10[15] = demand
+        with patch("car_charging_plan._observation_clock", return_value=base.now_utc + timedelta(seconds=delay)):
+            report = evaluate_car_charging(base, publish=False)
+            assert report["ev_run_strategy"] == "immediate_revalidated_schedule" and report["requested_ev_target_met"]
+            timing = [command["ev_on"] for command in base.car_charging_pending["commands"]]
+            assert sum(timing) == 6 and timing[3] == (demand == normal), timing
+            if demand == normal:
+                assert all(timing[:6])
+            assert all(check["passed"] and check["checked_minutes"] == base.forecast_minutes for check in report["native_checks"].values())
+            assert execute_car_charging_plan(base)[0] == "Charging" and not writes
+
+
+def test_now_recurring_replan(base):
+    """The same protection works on a standing session, without a confirmed-session override."""
+    from tests.test_car_planning_recurring import recurring_inputs
+
+    (inverter, writes, _, _), store = recurring_inputs(base)
+    settings = car_settings(base)
+    settings.pop("home_entity")
+    settings.update(ev_charging_priority="now", import_limit_w=6000, battery_min_window_minutes=30, power_readiness={"enabled": True, "minimum_cheap_minutes": 60, "target_soc_percent": 35})
+    base.import_limit = 6000
+    base.soc_kw = inverter.soc_kw = base.soc_max * 0.81
+    inverter.soc_percent = 81
+    base.car_charging_plan_time = [(base.now_utc + timedelta(minutes=60)).strftime("%H:%M:%S")]
+    base.rate_import.update({base.minutes_now + minute: 4 for minute in range(60)})
+    _set_entity(base, "number.test_support", "6000")
+    assert evaluate_car_charging(base)["status"] == "candidate"
+    assert execute_car_charging_plan(base)[0] == "Charging" and writes
+    initial_ceiling = base.car_charging_execution["command"]["target_soc"]
+    before = deepcopy(store.records[("car_charging", "recurring_session")]["session"])
+    writes.clear()
+    on = base.now_utc + timedelta(seconds=5)
+    draw = on + timedelta(seconds=62)
+    _set_entity(base, settings["relay_entity"], "on", last_changed=on, last_updated=on)
+    _set_entity(base, "sensor.test_ev_power", "6.64", attributes={"unit_of_measurement": "kW"}, last_changed=draw, last_updated=draw)
+    with patch("car_charging_plan._observation_clock", return_value=draw + timedelta(seconds=6)):
+        report = evaluate_car_charging(base)
+        assert report.get("ev_run_strategy") == "immediate_revalidated_schedule", (report["status"], report.get("execution_reason"))
+        assert execute_car_charging_plan(base)[0] == "Charging"
+        assert not writes and base.car_charging_execution["command"]["target_soc"] == initial_ceiling
+        after = store.records[("car_charging", "recurring_session")]["session"]
+        assert before["started_at"] == after["started_at"] and before["meter_baseline"] == after["meter_baseline"]
+
+
+def test_now_dispatch_recheck(base):
+    """A revalidated schedule is still not authority if consent or inverter observation is lost."""
+    for fault in ("consent", "observation"):
+        writes = _active_now_inputs(base)
+        with patch("car_charging_plan._observation_clock", return_value=base.now_utc + timedelta(seconds=75)):
+            report = evaluate_car_charging(base, publish=False)
+            assert report["ev_run_strategy"] == "immediate_revalidated_schedule"
+            if fault == "consent":
+                _set_entity(base, car_settings(base)["permission_entity"], "off")
+            with patch("inverter_service_control.dispatch_template", return_value=False) as dispatch:
+                execute_car_charging_plan(base)
+            assert dispatch.call_count == int(fault == "observation")
+            assert base.car_charging_execution is None and not writes
+            assert base.dashboard_values["binary_sensor." + base.prefix + "_car_charging_slot"]["state"] == "off"
+        base.battery_window = None
+
+
+def test_now_failed_proposal(base):
+    """A failed speculative replay must not displace a valid fresh search or confer authority."""
+    from car_charging_plan import _replay
+
+    _active_now_inputs(base)
+    calls = []
+
+    def reject_first(*args):
+        """Only the old ceiling cannot be modelled; ordinary candidates still need both scenarios."""
+        calls.append(args[-1])
+        if len(calls) == 1:
+            raise ValueError("private")
+        return _replay(*args)
+
+    with patch("car_charging_plan._observation_clock", return_value=base.now_utc + timedelta(seconds=75)):
+        with patch("car_charging_plan._replay", side_effect=reject_first):
+            report = evaluate_car_charging(base, publish=False)
+        assert report["status"] == "candidate" and calls[-2:] == [0, 1], (report["status"], calls)
+        assert all(check["passed"] for check in report["native_checks"].values())
+        with patch("car_charging_plan._replay", side_effect=ValueError("private")):
+            report = evaluate_car_charging(base, publish=False)
+        assert report["status"] == "error" and "private" not in str(report) and base.car_charging_pending is None
+        execute_car_charging_plan(base)
+        assert base.car_charging_execution is None
+
+
+def test_now_active_availability(base):
+    """An observed ON relay cannot create a continuous block before the first eligible slot."""
+    now_inputs(base)
+    options = dict(_options(base), initially_on=True, arrival=5)
+    assert _continuous_grid_support_shadow(base, options) == (None, [])
+
+
+def test_now_replan_guards(base):
+    """Unobserved, expired or changed inputs must never turn a solver failure into permission."""
+    for fault in ("receipt", "clock", "expiry", "old_plan", "handoff", "missing_slots", "drift", "commands", "target", "permission", "relay", "activation", "tariff", "priority", "support"):
+        writes = _active_now_inputs(base)
+        settings = car_settings(base)
+        now = base.now_utc + timedelta(seconds=75)
+        if fault == "receipt":
+            base.car_charging_execution = None
+        elif fault == "clock":
+            base.car_charging_execution["plan_generated_at"] = now.isoformat()
+        elif fault == "expiry":
+            base.car_charging_execution["expires_at"] = now.isoformat()
+        elif fault == "old_plan":
+            stale = (now - timedelta(minutes=10)).isoformat()
+            base.car_charging_pending["report"]["generated_at"] = base.car_charging_execution["plan_generated_at"] = stale
+        elif fault == "handoff":
+            base.car_charging_execution["command"]["end"] = base.minutes_now
+        elif fault == "missing_slots":
+            del base.car_charging_pending["replay_inputs"]
+        elif fault == "drift":
+            base.ha_interface.dummy_items["select.combined_test_program_1_charging"]["state"] = "Disabled"
+        elif fault == "commands":
+            base.car_charging_pending["commands"][-1]["target_soc"] = 100
+        elif fault == "target":
+            base.car_charging_limit[0] = 2.5
+        elif fault == "permission":
+            _set_entity(base, settings["permission_entity"], "off")
+        elif fault == "relay":
+            _set_entity(base, settings["relay_entity"], "off")
+        elif fault == "activation":
+            base.car_charging_execution["observations_match"] = False
+        elif fault == "tariff":
+            base.rate_import[base.minutes_now + 1] = 50
+        elif fault == "priority":
+            _set_entity(base, settings["ev_charging_priority"], "asap")
+        else:
+            _set_entity(base, "number.test_support", "4000")
+        with patch("car_charging_plan._observation_clock", return_value=now), patch("car_charging_plan.build_candidate", side_effect=ValueError("private")):
+            report = evaluate_car_charging(base, publish=False)
+            assert base.car_charging_pending is None and "private" not in str(report), fault
+            execute_car_charging_plan(base)
+            assert base.car_charging_execution is None and not writes, fault
+            assert base.dashboard_values["binary_sensor." + base.prefix + "_car_charging_slot"]["state"] == "off", fault
+        base.battery_window = None
+
+
+def test_now_replan_diagnostics(base):
+    """Expose the failing code location but never exception arguments, paths or stack contents."""
+    now_inputs(base)
+    with patch("car_charging_plan.build_candidate", side_effect=ValueError("private")):
+        report = evaluate_car_charging(base, publish=False)
+    assert report["failure_stage"] == "solver" and report["error_type"] == "ValueError"
+    assert report["failure_site"].startswith("car_charging_plan:evaluate_car_charging:") and report["failure_site"].split(":")[-1].isdigit()
+    assert "private" not in str(report) and base.car_charging_pending is None
+
+
 def test_now_prefix_constraint_keeps_cooldown_and_availability():
     """An initial-run preference only removes transitions; it cannot create unsafe starts."""
     slots = [Slot(index, index * 5, 5, 0.1, 0, 10, 0) for index in range(12)]
@@ -274,6 +539,16 @@ def run_car_planning_now_tests(base, template_available):
         from unit_test import create_predbat
 
         for test in (
+            test_now_safe_active_replan,
+            test_now_unsafe_active_replan,
+            test_now_next_interval,
+            test_now_future_peak,
+            test_now_recurring_replan,
+            test_now_dispatch_recheck,
+            test_now_failed_proposal,
+            test_now_active_availability,
+            test_now_replan_guards,
+            test_now_replan_diagnostics,
             test_now_prefix_retains_full_target_and_later_safe_restart,
             test_now_prefix_is_not_an_alternative_priority_or_household_mode,
             test_now_current_command_and_selector_event,

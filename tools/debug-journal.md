@@ -8,6 +8,8 @@ Compacted 2026-11-05 from 730KB of per-issue detail, and consolidated again on 2
 
 ## Replay the reporter's debug file
 
+- **Separate solver failure from an unobserved inverter write.** Replay the same NOW interval before and after the relay starts drawing. Compare the domestic charge ceiling and the six source rows, not just the battery mode. A different ceiling can disable the sources during a rewrite. A later household-only forecast is not evidence that a grid overload triggered the original stop. For a planning exception, use `failure_stage`, `error_type` and `failure_site` (module, function and line; no exception arguments).
+
 - **A flat EV counter is expected while the car waits.** At 3–4 W for ten minutes the charger uses less than 0.001 kWh. Replay `now` through standby, wake and a delayed batch, then try real demand without a batch. For a retained stop, compare the two vehicle measurement clocks: the SOC can be measured after connection but before HA receives the plug event. Check Recorder for a real unplug rather than treating a short integration outage as a new trip.
 
 - **Check tariff storage and forecast independence before diagnosing a peak.** The published base tariff may be `PackedRates`, not a dictionary. Reject copied minutes from either provenance map. Some test fixtures share their PV dictionaries: copy one before simulating a low-solar-only overload, or both replays will see the same peak. Test an extra peak window with no price permission, at the exact price ceiling and below it.
