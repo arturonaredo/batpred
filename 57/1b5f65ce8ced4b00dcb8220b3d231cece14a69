@@ -1,0 +1,45 @@
+apps/predbat/power_readiness.py
+  s_56e0cc36928e12::t_24e43a23dd04c6 319-324,329-368,386,393,401-414,416,430-432
+  s_56e0cc36928e12::t_0e3393b8bb98b8 325-328
+apps/predbat/battery_window.py
+  s_56e0cc36928e12::t_24e43a23dd04c6 87-88,90,95,97-105
+apps/predbat/tests/test_car_planning_recurring.py
+  s_56e0cc36928e12::t_3ba0ad1c68174f 3387-3405
+  s_56e0cc36928e12::t_ea354dbcd8efb1 3385-3386,3414,3432-3435,3442-3443
+  s_56e0cc36928e12::t_c254319ee48092 3340-3384,3406-3413,3415-3431,3436-3441,3444-3446,3817-3818
+tools/debug-journal.md
+  s_56e0cc36928e12::t_af257806f9e4b4 11-14
+apps/predbat/car_charging_plan.py
+  s_56e0cc36928e12::t_0e3393b8bb98b8 1865,1868-1873,1886,1888-1889,1892,1894,2305-2306,2478-2479
+  s_56e0cc36928e12::t_28f0c433602d2f 1893
+  s_56e0cc36928e12::t_4cf267710bd7c4 1895
+  s_56e0cc36928e12::t_9eec67e7aa5521 1866-1867,2304
+apps/predbat/tests/test_car_planning_now.py
+  s_56e0cc36928e12::t_fc3e6be0a275d0 176-177,196-203,214-274,614-616
+apps/predbat/car_charging_execute.py
+  s_56e0cc36928e12::t_4cf267710bd7c4 936-937
+  s_56e0cc36928e12::t_9eec67e7aa5521 942-943,955
+  s_56e0cc36928e12::t_d07120886c5d32 836-846,859-867,869,871-876,878-882,938-941,944-953
+  s_56e0cc36928e12::t_0e3393b8bb98b8 847-858,868,870,877
+apps/predbat/tests/test_power_readiness.py
+  s_56e0cc36928e12::t_c254319ee48092 782-842,1293-1294
+docs/car-battery-planning.md
+  s_56e0cc36928e12::t_af257806f9e4b4 279-295,371-382
+  s_56e0cc36928e12::t_612978ad501e17 383
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "571b5f65ce8ced4b00dcb8220b3d231cece14a69",
+  "prompts": {},
+  "sessions": {
+    "s_56e0cc36928e12": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d91734480ffeo220uWKqpS2StX",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
