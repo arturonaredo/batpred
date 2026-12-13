@@ -1,0 +1,30 @@
+apps/predbat/power_readiness.py
+  s_ac330fed18a61c::t_3bff32ecb81505 517-518,555
+  s_ac330fed18a61c::t_cf786b13d5c72b 9,14-16,97,99,102,450-498,500-516,519-544,546-547,549-554,556-558,617-645
+  s_ac330fed18a61c::t_6f1840702b157a 499,545,548
+apps/predbat/tests/test_power_readiness.py
+  s_ac330fed18a61c::t_8724a64ca25bd8 501
+  s_ac330fed18a61c::t_6f1840702b157a 144-145
+  s_ac330fed18a61c::t_c57b1db6fb08c3 448,507
+  s_ac330fed18a61c::t_5ab46c7f4903e5 487,503,1151
+  s_ac330fed18a61c::t_c44ea70a75ec77 483
+  s_ac330fed18a61c::t_a448b7226040bd 484
+  s_ac330fed18a61c::t_1af4654176145e 43,134-143,146-156,370,423-447,449-465,488-500,502,504-506,508-512,1135,1149
+  s_ac330fed18a61c::t_bc2c85b8515599 466-482,485-486,1150
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f2a86652c1ad7dfc0f7119d4ace895210a87fdc5",
+  "prompts": {},
+  "sessions": {
+    "s_ac330fed18a61c": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d907c8fe4ffelUHuemG1ELJPeN",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
