@@ -562,6 +562,20 @@ counter. Predbat displays that reading but waits until the meter catches up
 before pairing it with a new energy baseline. This avoids counting the next
 batch twice.
 
+For a recurring `now` session, **waiting for the car is not a stalled meter**.
+A power reading since switch-on at or below `car_charging_idle_power_kw`
+(default 10 W) allows the car to wait without advancing the energy counter.
+An unchanged standby reading does not have to be republished. A reading from
+before switch-on cannot establish standby: at timeout, Predbat withdraws
+permission with `recurring_power_unconfirmed` rather than saving a meter fault.
+
+When demand appears, the meter watch counts from the last confirmed wait.
+Power changes alone cannot restart it. A late batch is checked against the
+charging interval, not the preceding wait. Predbat never adds energy for
+waiting or changes a meter timestamp. Normal permission, connection, target,
+grid and battery checks still run. This does not change `cost`, `asap` or
+`solar`, or relax the checks for an acknowledged connection error.
+
 For a recurring `now` or `cost` session targeting **100%**, a rounded or
 estimated full battery is not a stop command while the car still draws power.
 With the relay already ON and a draw above the idle threshold measured since
@@ -594,13 +608,15 @@ reconnection until evidence-backed reconciliation; changing departure is not a r
 Once the relay has been activated, a delayed inconsistent arrival reading remains
 ambiguous delivery evidence and requires explicit reconciliation; it is not silently reset.
 
-A latched meter-stop fault can recover only after its persisted stall time, a
-Recorder-proven physical unplug and reconnect after that latch, fresh idle relay,
-meter and power observations, and a fresh positive vehicle SOC whose actual
-`car_charging_soc_observed_at` is at or after the reconnect. Republishing a cached
-SOC in Home Assistant is not physical SOC evidence. Recovery keeps the latch and
-original session evidence until all checks pass; zero, stale or unavailable SOC
-leaves it blocked. Add the exact vehicle-specific optional `unplugged_state` when
+A latched meter-stop fault requires a persisted stall time and a Recorder-proven
+physical unplug and reconnect after that latch. Normally it also needs fresh
+idle relay, meter and power observations and a fresh positive vehicle SOC
+measured at or after reconnect. In `now`, when both vehicle clocks are mapped,
+Predbat compares the SOC measurement with the physical connection time, not
+the later receipt of the plug notification. A measurement before the recorded
+unplug cannot qualify. Republishing a cached SOC is not physical SOC evidence.
+Recovery keeps the latch and original session evidence until all checks pass.
+Add the exact vehicle-specific optional `unplugged_state` when
 rolling out this recovery path. The only persisted-policy migration allowed is
 adding that field to an already latched meter-stop record; unrelated policy edits
 still require explicit reconciliation. Legacy meter-stop records without their
@@ -625,6 +641,21 @@ in amperes and no fault. Contradictory live witness data blocks recovery even
 when the normal three readings are fresh. Partial updates, missing history
 or an unchanged voltage do not qualify for the silent path. No timestamps
 are refreshed artificially and no switch is operated to obtain evidence.
+
+`now` can also distinguish an **old standby-only timeout** from a real meter
+failure. Recorder must show a single OFF → ON → OFF cycle around the timeout,
+standby measured while ON, no draw above the idle threshold, zero power again
+after switch-off and an unchanged counter and reset cycle. The later unplug
+and reconnect, all three silent readings and continuous OFF lease are still
+required. Any configured breaker witness must also pass.
+
+Within 24 hours of that reconnect, Recorder can corroborate an original
+positive SOC sample and both vehicle clocks published within their normal
+freshness intervals. A brief unavailable state (up to five seconds) followed
+by the same values cannot supply the original readings. Predbat keeps the
+original sample time, treats the baseline as an estimate, archives the old
+session and credits no energy. Missing or contradictory evidence, a pending
+batch or actual unmetered demand cannot use this exception.
 
 ### Anticipated arrival is model-only demand
 

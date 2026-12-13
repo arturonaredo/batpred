@@ -11,6 +11,8 @@ def _charging_message(report):
         return "Esperando a que se confirme la conexión del coche."
     if reason == "recurring_meter_stopped":
         return "Carga bloqueada: el contador no avanzó. Comprueba el coche y la conexión."
+    if reason == "recurring_power_unconfirmed":
+        return "Esperando una lectura de potencia del cargador posterior al encendido."
     if reason in ("ev_pause_threshold", "ev_restart_threshold"):
         return "Carga en pausa para proteger la reserva de la batería de casa."
     if reason == "ev_target_already_reached":

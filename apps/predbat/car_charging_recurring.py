@@ -83,6 +83,11 @@ def _record_valid(record, now):
         _number(session[name], name)
     if not isinstance(session["assessment"], dict):
         raise ValueError("recurring_storage_corrupt")
+    assessment = session["assessment"]
+    if "now_standby" in assessment and (assessment["now_standby"] is not True or "now_draw_at" in assessment):
+        raise ValueError("recurring_storage_corrupt")
+    if "now_draw_at" in assessment and _parse_entity_timestamp(assessment["now_draw_at"], "now_draw_at") > _parse_entity_timestamp(session["last_checked"], "last_checked"):
+        raise ValueError("recurring_storage_corrupt")
     if "meter_cycle" in record:
         cycle = record["meter_cycle"]
         if not isinstance(cycle, dict) or set(cycle) not in ({"identity", "last_reset"}, {"identity", "last_reset", "publication"}) or cycle["identity"] != session["identity"]:
@@ -314,7 +319,7 @@ def _relay_activation_since(base, entity, relay, since, now, meter_entity, meter
         return None
 
 
-def _connection_history_status(base, entity, since, transition, current_state, current_updated, allowed, now, *, allow_inactive_reconnect=False, unplugged_state=None):
+def _connection_history_status(base, entity, since, transition, current_state, current_updated, allowed, now, *, allow_inactive_reconnect=False, unplugged_state=None, connection_measured_at=None):
     """Prove connection continuity or a post-stall reconnect from ordered Recorder evidence."""
     from car_charging_plan import _parse_entity_timestamp
     from car_charging_observation import valid_connection_state
@@ -349,6 +354,8 @@ def _connection_history_status(base, entity, since, transition, current_state, c
                 telemetry_gap = True
             elif state not in allowed:
                 if unplugged_state is None or (state == unplugged_state and changed > since):
+                    if connection_measured_at is not None and changed >= connection_measured_at:
+                        return "invalid"
                     disconnected = True
             previous_changed, previous_updated = changed, updated
             latest = (state, changed, updated)
@@ -524,6 +531,115 @@ def _recovery_breaker_witness(base, settings, since, now, max_age, *, silent):
         return False
 
 
+def _now_history(base, entity, cached, since, now, unit=None):
+    """Require a clipped Recorder anchor, ordered publications and the actual live endpoint."""
+    from car_charging_plan import _parse_entity_timestamp
+
+    start = since.replace(microsecond=0)
+    history = base.ha_interface.get_history_window(entity, start, now, significant_changes_only=False)
+    if not isinstance(history, list) or len(history) != 1 or not history[0]:
+        raise ValueError("recurring_meter_stopped")
+    samples = []
+    for row in history[0]:
+        changed = _parse_entity_timestamp(row["last_changed"], "history_changed")
+        updated = _parse_entity_timestamp(row["last_updated"], "history_updated")
+        if row["entity_id"] != entity or changed > updated or updated > now or (samples and (changed < samples[-1][0] or updated <= samples[-1][1])):
+            raise ValueError("recurring_meter_stopped")
+        if not samples and (changed != start or updated != start):
+            raise ValueError("recurring_meter_stopped")
+        samples.append((changed, updated, normalise_car_meter(base, row, unit) if unit else row))
+    changed, updated, last = samples[-1]
+    if updated != max(start, cached["last_updated"]) or changed != max(start, cached["last_changed"]) or last["state"] != cached["state"]:
+        raise ValueError("recurring_meter_stopped")
+    return samples
+
+
+def _now_idle_recovery(base, settings, measurements, stopped_at, relay, meter, power, now):
+    """Identify an old timeout caused solely by standby, not a failed delivery measurement."""
+    config = settings["recurring_session"]
+    stall = timedelta(seconds=measurements["meter_stall_seconds"])
+    try:
+        if not stopped_at <= relay["last_changed"] <= stopped_at + timedelta(minutes=5) or power["state"] != 0:
+            return False
+        switches = _now_history(base, settings["relay_entity"], relay, stopped_at - 2 * stall, now)
+        if [row["state"] for _, _, row in switches] != ["off", "on", "off"]:
+            return False
+        on = switches[1][0]
+        if stopped_at - on <= stall or meter["last_updated"] >= on.replace(microsecond=0):
+            return False
+        # A rebound, a reset or even an unexplained extra publication cannot
+        # establish an unchanged counter throughout that specific ON interval.
+        totals = _now_history(base, config["energy_entity"], meter, on, now, "kWh")
+        if len(totals) != 1 or _meter_epoch(totals[0][2]["attributes"], on) != _meter_epoch(meter["attributes"], meter["last_updated"]):
+            return False
+        readings = _now_history(base, config["power_entity"], power, on, now, "kW")
+        return readings[0][2]["state"] == 0 and all(0 <= row["state"] <= measurements["idle_power_kw"] for _, _, row in readings) and any(on < changed <= stopped_at for changed, _, _ in readings) and readings[-1][0] >= relay["last_changed"]
+    except Exception:
+        return False
+
+
+def _now_arrival_evidence(base, settings, connection, soc, plug_clock, soc_clock, plugged, measured, now, max_age):
+    """Verify the original post-plug sample, not the age of an HA restore of that sample."""
+    from car_charging_observation import vehicle_state_valid
+
+    if not plugged <= measured <= now or now - plugged > timedelta(hours=24):
+        return False
+    try:
+        for field, live, source in (
+            ("connection_entity", connection, plugged),
+            ("connection_observed_at_entity", plug_clock, plugged),
+            ("soc_entity", soc, measured),
+            ("soc_observed_at_entity", soc_clock, measured),
+        ):
+            samples = _now_history(base, settings[field], live, plugged, now)
+            if len(samples) < 2 or not source <= samples[1][1] <= source + max_age:
+                return False
+            if field == "connection_entity" and samples[0][2]["state"] != settings["recurring_session"]["unplugged_state"]:
+                return False
+            # A brief integration reload may republish the same four fields.
+            # It must not supply the original plug, SoC or either source time.
+            gap = None
+            for _, updated, row in samples[1:]:
+                if row["state"] in ("unknown", "unavailable") and updated > samples[1][1] and gap is None:
+                    gap = updated
+                    continue
+                if row["state"] != live["state"] or (gap and updated - gap > timedelta(seconds=5)):
+                    return False
+                if field in ("connection_entity", "soc_entity") and not vehicle_state_valid(settings, row, base.args):
+                    return False
+                gap = None
+        return True
+    except Exception:
+        return False
+
+
+def _now_standby(session, power, idle_kw, on_at, progress_at):
+    """Distinguish a waiting vehicle from unmetered demand without inventing meter progress."""
+    from car_charging_plan import _parse_entity_timestamp
+
+    previous = session["assessment"]
+    checked = _parse_entity_timestamp(session["last_checked"], "last_checked")
+    since = max(on_at, progress_at)
+    if "now_draw_at" in previous:
+        draw_at = _parse_entity_timestamp(previous["now_draw_at"], "now_draw_at")
+        # A power dip or a later wattage change does not restart this watch.
+        if draw_at >= since:
+            return draw_at, {"now_draw_at": draw_at.isoformat()}
+    if not on_at <= power["last_changed"] <= power["last_updated"]:
+        return since, {}
+    if power["state"] <= idle_kw:
+        return since, {"now_standby": True}
+    if on_at < progress_at and power["last_changed"] <= progress_at:
+        # A newly credited batch can cover the last high power sample. The
+        # timeout still runs from progress, but the next sample may be idle.
+        return since, {}
+    # Charge may begin between checks. Count from the last observation of
+    # standby, not from the latest change in power or a lease renewal.
+    if previous.get("now_standby") and since <= checked <= power["last_changed"]:
+        since = checked
+    return since, {"now_draw_at": since.isoformat()}
+
+
 def _resolve(base, settings, now):
     """Resolve cached observations, reconciling cold home continuity against Recorder if needed."""
     from ha import run_async
@@ -623,7 +739,11 @@ def _resolve(base, settings, now):
         return unavailable("permission_not_granted", end_session=False)
     if permission["state"] != "on":
         return unavailable("permission_not_granted", end_session=False)
+    priority = _ev_charging_priority(base)
     recovering_meter_stop = record["invalid"] == "recurring_meter_stopped" and record["session"] is not None
+    now_recovery = recovering_meter_stop and priority == "now" and not acknowledged
+    standby_stop = False
+    plugged = None
     meter_stopped_at = None
     if recovering_meter_stop:
         if unplugged_state is None:
@@ -726,7 +846,7 @@ def _resolve(base, settings, now):
                     try:
                         previous = None
                         for item in history:
-                            if not isinstance(item, dict) or not valid_connection_state(item.get("state")):
+                            if not isinstance(item, dict) or not (valid_connection_state(item.get("state")) or (now_recovery and item.get("state") in ("unavailable", "unknown"))):
                                 return unavailable("connection_not_confirmed", end_session=False)
                             stamp = _parse_entity_timestamp(item["at"], "connection_history")
                             if stamp > now or (previous and stamp < previous):
@@ -741,6 +861,14 @@ def _resolve(base, settings, now):
                             return unavailable("connection_not_confirmed", end_session=False)
                     except Exception:
                         return unavailable("connection_not_confirmed", end_session=False)
+                if now_recovery and settings.get("connection_observed_at_entity"):
+                    try:
+                        plug_clock = read(settings["connection_observed_at_entity"])
+                        plugged = _parse_entity_timestamp(plug_clock["state"], "connection_observed_at")
+                    except ValueError:
+                        return unavailable("recurring_meter_stopped", end_session=False)
+                    if not meter_stopped_at < plugged <= plug_clock["last_updated"]:
+                        return unavailable("recurring_meter_stopped", end_session=False)
                 evidence = _connection_history_status(
                     base,
                     settings["connection_entity"],
@@ -752,6 +880,7 @@ def _resolve(base, settings, now):
                     now,
                     allow_inactive_reconnect=(not record["active"] or recovering_meter_stop) and total == session["last_energy"] and relay["state"] == "off" and power_kw <= measurements["idle_power_kw"],
                     unplugged_state=unplugged_state if recovering_meter_stop else None,
+                    connection_measured_at=plugged,
                 )
                 if evidence == "continuous" and not cache_disconnected:
                     new_connection = False
@@ -777,10 +906,12 @@ def _resolve(base, settings, now):
             silent = all(item["last_updated"] < reconnect_at for item in (relay, meter, power))
             if not (fresh or silent):
                 return unavailable("recurring_meter_stopped", end_session=False)
-            if (silent or "breaker_witness" in settings) and not _recovery_breaker_witness(base, settings, reconnect_at, now, recovery_max_age, silent=silent):
+            if "breaker_witness" in settings and not _recovery_breaker_witness(base, settings, reconnect_at, now, recovery_max_age, silent=silent):
                 return unavailable("recurring_meter_stopped", end_session=False)
-            if silent and not _silent_breaker_idle(base, settings, config, relay, meter, power, reconnect_at, now, recovery_max_age):
-                return unavailable("recurring_meter_stopped", end_session=False)
+            if silent:
+                standby_stop = now_recovery and not record.get("pending_meter_batch") and _now_idle_recovery(base, settings, measurements, meter_stopped_at, relay, meter, power, now)
+                if not standby_stop and "breaker_witness" not in settings:
+                    return unavailable("recurring_meter_stopped", end_session=False)
     new_session = (not record["active"] and not acknowledged) or session is None or new_home or new_connection
     if meter["last_changed"] > meter["last_updated"]:
         return unavailable("recurring_meter_cycle_unproven", end_session=False)
@@ -863,17 +994,23 @@ def _resolve(base, settings, now):
             except Exception:
                 return unavailable("recurring_meter_stopped", end_session=False)
             soc_max_age = timedelta(seconds=measurements["soc_recent_seconds"])
-            if (
-                reconnect_at is None
-                or measured <= 0
-                or soc["last_updated"] < reconnect_at
-                or now - soc["last_updated"] > soc_max_age
-                or soc_clock["last_updated"] < reconnect_at
-                or now - soc_clock["last_updated"] > soc_max_age
-                or soc_observed_at < reconnect_at
-                or soc_observed_at > now
-                or now - soc_observed_at > soc_max_age
-            ):
+            if measured <= 0 or soc_observed_at > now:
+                return unavailable("recurring_meter_stopped", end_session=False)
+            if plugged is not None:
+                if not plugged <= soc_observed_at <= min(soc["last_updated"], soc_clock["last_updated"]):
+                    return unavailable("recurring_meter_stopped", end_session=False)
+                if standby_stop:
+                    if not _now_arrival_evidence(base, settings, connection, soc, plug_clock, soc_clock, plugged, soc_observed_at, now, soc_max_age):
+                        return unavailable("recurring_meter_stopped", end_session=False)
+                elif max(reconnect_at, plug_clock["last_updated"]) > plugged + soc_max_age:
+                    return unavailable("recurring_meter_stopped", end_session=False)
+                reconnect_at = plugged
+                soc_source_at = soc_observed_at
+            elif standby_stop:
+                return unavailable("recurring_meter_stopped", end_session=False)
+            if not standby_stop and any(at < reconnect_at or now - at > soc_max_age for at in (soc["last_updated"], soc_clock["last_updated"], soc_observed_at)):
+                return unavailable("recurring_meter_stopped", end_session=False)
+            if silent and not _silent_breaker_idle(base, settings, config, relay, meter, power, reconnect_at, now, recovery_max_age):
                 return unavailable("recurring_meter_stopped", end_session=False)
         # Give independently published arrival fields their configured recent
         # observation interval to settle before granting the first EV authority.
@@ -994,8 +1131,10 @@ def _resolve(base, settings, now):
     completed_observation = changed and measured >= target
     value = measured if recent or completed_observation else estimate
     if not invalid and delay:
-        # Bound the batch by actual ON time, not by the subsequent idle wait.
-        hours_on = (relay["last_changed"] - max(progress_at, _parse_entity_timestamp(delay["on"], "relay_on"))).total_seconds() / 3600
+        # A pending batch keeps the last accepted assessment. Exclude both
+        # measured standby before demand and the idle wait after switch-off.
+        draw_at = _parse_entity_timestamp(session["assessment"].get("now_draw_at", delay["on"]), "draw_at")
+        hours_on = (relay["last_changed"] - max(progress_at, draw_at, _parse_entity_timestamp(delay["on"], "relay_on"))).total_seconds() / 3600
         delivered = total - session["last_energy"]
         if delivered > rate * hours_on * power_factor + increment_tolerance:
             invalid = "recurring_meter_contradiction"
@@ -1014,7 +1153,6 @@ def _resolve(base, settings, now):
             record["forecast_ac_kw"] = power_kw
         progress_at = meter["last_changed"]
         session["last_energy_progress_at"] = progress_at.isoformat()
-    priority = _ev_charging_priority(base)
     # At full capacity the car may still be drawing power while balancing.
     # This can continue an existing charge only, never start or restart one.
     finishing_draw = (
@@ -1026,7 +1164,14 @@ def _resolve(base, settings, now):
         and relay["last_changed"] <= power["last_changed"] <= power["last_updated"]
         and (now - power["last_updated"]).total_seconds() <= 120
     )
-    if not invalid and (value < target or finishing_draw) and relay["state"] == "on" and min((now - relay["last_changed"]).total_seconds(), (now - progress_at).total_seconds()) > measurements["meter_stall_seconds"]:
+    watch = {}
+    watching = not invalid and (value < target or finishing_draw) and relay["state"] == "on"
+    since = max(relay["last_changed"], progress_at)
+    if watching and priority == "now" and not acknowledged:
+        since, watch = _now_standby(session, power, measurements["idle_power_kw"], relay["last_changed"], progress_at)
+    if watching and not watch.get("now_standby") and (now - since).total_seconds() > measurements["meter_stall_seconds"]:
+        if priority == "now" and not acknowledged and not watch and power_kw <= measurements["idle_power_kw"]:
+            return unavailable("recurring_power_unconfirmed", end_session=False)
         if active_sample and not progressed and not acknowledged and not record.get("batch_recovered") and previous_pub:
             record["pending_meter_batch"] = {"identity": session["identity"], "at": now.isoformat(), "on": relay["last_changed"].isoformat(), "kw": power_kw}
             return unavailable("recurring_meter_batch_pending", end_session=False)
@@ -1089,6 +1234,10 @@ def _resolve(base, settings, now):
         record.pop("deadline_grace_session", None)
     session["departure"] = departure.isoformat()
     reported_soc_at = soc_observed_at if use_preconnection_soc_estimate else soc["last_updated"]
+    if not changed and (record.get("previous_stopped_session") or {}).get("archived_at") == session["started_at"]:
+        # A lease renewal must not replace the recovered measurement time
+        # with the later time HA restored the unchanged percentage.
+        reported_soc_at = _parse_entity_timestamp(session["soc_observed_at"], "soc_observed_at")
     if recent or completed_observation:
         soc_source = "changed_vehicle_value_under_standing_policy"
     elif use_preconnection_soc_estimate and soc_source_at < started:
@@ -1118,7 +1267,7 @@ def _resolve(base, settings, now):
         last_checked=now.isoformat(),
         connection_checked_at=connection["last_updated"].isoformat(),
         last_vehicle_value=measured,
-        assessment={"at": now.isoformat(), "soc_kwh": value, "shortfall_kwh": max(0, target - value), "is_estimate": observation["ev_soc_is_estimate"], "observed_target_met": observation["observed_target_met"]},
+        assessment={"at": now.isoformat(), "soc_kwh": value, "shortfall_kwh": max(0, target - value), "is_estimate": observation["ev_soc_is_estimate"], "observed_target_met": observation["observed_target_met"], **watch},
     )
     record["meter_cycle"] = {"identity": session["identity"], "last_reset": meter_epoch, "publication": publication}
     if acknowledged:

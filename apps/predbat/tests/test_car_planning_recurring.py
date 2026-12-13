@@ -942,6 +942,112 @@ def test_recurring_baseline_is_not_reset_by_cache_heartbeat(base):
         assert current["identity"] == first["identity"], current
 
 
+def test_now_waits_for_draw(base):
+    """NOW may wait at measured standby, but the first draw starts a bounded meter watch."""
+    from car_charging_execute import execute_car_charging_plan, refresh_car_charging_lease
+    from car_charging_plan import evaluate_car_charging
+
+    _, store = recurring_inputs(base)
+    settings = car_settings(base)
+    settings["ev_charging_priority"] = "input_select.test_priority"
+    start = base.now_utc
+    key = ("car_charging", "recurring_session")
+    power = "sensor.test_ev_power"
+    slot = "binary_sensor." + base.prefix + "_car_charging_slot"
+    base.car_charging_rate[0] = 6.77
+    base.car_charging_limit[0] = 2.0
+    base.car_charging_plan_time = [(start + timedelta(minutes=60)).strftime("%H:%M:%S")]
+    _set_entity(base, settings["ev_charging_priority"], "now", last_changed=start, last_updated=start)
+    first = resolve_recurring_session(base, now=start)
+    assert first["status"] == "ready", first
+    on = start + timedelta(seconds=1)
+    _set_entity(base, settings["relay_entity"], "on", last_changed=on, last_updated=on)
+    before = deepcopy(store.records[key])
+    for watts, seconds in (("4", 4), ("3", 7)):
+        at = start + timedelta(seconds=seconds)
+        _set_entity(base, power, watts, attributes={"unit_of_measurement": "W"}, last_changed=at, last_updated=at)
+        assert resolve_recurring_session(base, now=at)["status"] == "ready"
+    with patch.object(base.ha_interface, "get_history_window", side_effect=AssertionError("Standby must not poll Recorder")):
+        for seconds in (606, 900, 1200):
+            now = start + timedelta(seconds=seconds)
+            result = resolve_recurring_session(base, now=now)
+            assert result["status"] == "ready" and result["identity"] == first["identity"], result
+            assert result["observation"]["ev_metered_ac_kwh"] == 0
+            assert store.records[key]["session"]["last_energy_progress_at"] == before["session"]["last_energy_progress_at"]
+        base.now_utc = base.plan_last_updated = now
+        base.minutes_now += 20
+        base.plan_last_updated_minutes = base.minutes_now
+        for minute in range(base.minutes_now, base.minutes_now + base.forecast_minutes):
+            base.rate_import.setdefault(minute, 10)
+            base.rate_export.setdefault(minute, 0)
+        assert evaluate_car_charging(base, publish=False)["status"] == "candidate"
+        execute_car_charging_plan(base)
+        assert base.dashboard_values[slot]["state"] == "on", base.car_charging_report.get("execution_reason")
+        idle = deepcopy(store.records[key])
+        wake = now + timedelta(seconds=10)
+        _set_entity(base, power, "6", attributes={"unit_of_measurement": "kW"}, last_changed=wake, last_updated=wake)
+        with patch("car_charging_plan._observation_clock", return_value=wake):
+            refresh_car_charging_lease(base)
+        assert base.dashboard_values[slot]["state"] == "on"
+        drawing = deepcopy(store.records[key])
+        batch = wake + timedelta(minutes=5)
+        _set_entity(base, "sensor.test_ev_energy", "100.5", attributes={"unit_of_measurement": "kWh"}, last_changed=batch, last_updated=batch)
+        result = resolve_recurring_session(base, now=batch)
+        assert result["status"] == "ready" and result["observation"]["ev_metered_ac_kwh"] == 0.5, result
+        # A metered batch closes the old watch. There is no new draw when
+        # the very next power sample reports standby again.
+        for seconds in (15, 30):
+            assert resolve_recurring_session(base, now=batch + timedelta(seconds=seconds))["status"] == "ready"
+        end = batch + timedelta(seconds=33)
+        _set_entity(base, power, "4", attributes={"unit_of_measurement": "W"}, last_changed=end, last_updated=end)
+        for check in (end, end + timedelta(minutes=15)):
+            result = resolve_recurring_session(base, now=check)
+            assert result["status"] == "ready" and result["observation"]["ev_metered_ac_kwh"] == 0.5, result
+    _set_entity(base, "sensor.test_ev_energy", "100", attributes={"unit_of_measurement": "kWh"}, last_changed=start - timedelta(hours=12), last_updated=start - timedelta(hours=12))
+    for case in ("fluctuations", "idle_again", "cost", "permission", "missing", "before_on"):
+        store.records[key] = deepcopy(drawing if case in ("fluctuations", "idle_again") else idle)
+        _set_entity(base, settings["ev_charging_priority"], "cost" if case == "cost" else "now", last_changed=start, last_updated=start)
+        _set_entity(base, settings["permission_entity"], "off" if case == "permission" else "on", last_changed=start, last_updated=start)
+        stamp = start if case == "before_on" else at
+        _set_entity(base, power, "unavailable" if case == "missing" else "0.003", attributes={"unit_of_measurement": "kW"}, last_changed=stamp, last_updated=stamp)
+        if case in ("fluctuations", "idle_again"):
+            for offset in (120, 300, 490, 601):
+                stamp = wake + timedelta(seconds=offset)
+                watts = "3" if case == "idle_again" and offset == 300 else str(600 + offset)
+                _set_entity(base, power, watts, attributes={"unit_of_measurement": "W"}, last_changed=stamp, last_updated=stamp)
+                outcome = resolve_recurring_session(base, now=stamp)
+                if offset < 600:
+                    assert outcome["status"] == "ready", outcome
+            assert outcome["reason"] == "recurring_meter_stopped", outcome
+        else:
+            outcome = resolve_recurring_session(base, now=now)
+            assert outcome["status"] == "blocked", (case, outcome)
+            assert bool(store.records[key]["invalid"]) == (case == "cost"), (case, outcome)
+
+    # A late batch must account for the draw, not for the preceding 20
+    # minutes of standby. No energy is credited before the actual reading.
+    pause = wake + timedelta(seconds=601)
+    off = pause + timedelta(seconds=3)
+    late = off + timedelta(seconds=90)
+    energy = "sensor.test_ev_energy"
+    initial = start - timedelta(hours=12)
+    for delivery, expected in (("100.01", "recurring_meter_batch_pending"), ("102", "recurring_meter_contradiction"), ("101", None)):
+        store.records[key] = deepcopy(drawing)
+        base.test_meter_history = []
+        _set_entity(base, energy, "100", attributes={"unit_of_measurement": "kWh"}, last_changed=initial, last_updated=initial)
+        _set_entity(base, settings["relay_entity"], "on", last_changed=on, last_updated=on)
+        _set_entity(base, power, "6", attributes={"unit_of_measurement": "kW"}, last_changed=wake, last_updated=pause)
+        assert resolve_recurring_session(base, now=pause)["reason"] == "recurring_meter_batch_pending"
+        assert store.records[key]["session"]["last_energy"] == 100
+        _set_entity(base, settings["relay_entity"], "off", last_changed=off, last_updated=off)
+        _set_entity(base, power, "0", attributes={"unit_of_measurement": "kW"}, last_changed=off, last_updated=off)
+        _set_entity(base, energy, delivery, attributes={"unit_of_measurement": "kWh"}, last_changed=late, last_updated=late)
+        outcome = resolve_recurring_session(base, now=late)
+        assert outcome["reason"] == expected, (delivery, outcome)
+        if expected is None:
+            assert outcome["identity"] == first["identity"] and outcome["observation"]["ev_metered_ac_kwh"] == 1
+
+
 def test_recurring_meter_stall_ignores_attribute_freshness(base):
     """Repeated timestamps/attribute reports cannot pretend cumulative energy advanced."""
     recurring_inputs(base)
@@ -3271,6 +3377,141 @@ def test_active_cost_meter_race(base):
                 assert not writes and base.car_charging_report["execution_reason"] == "economic_ev_state_changed"
 
 
+def test_now_recovery_clocks(base):
+    """Compare independent car clocks, not the SoC sample to a later HA plug publication."""
+    start, initial, settings, store, first, stopped = stopped_recurring_meter_inputs(base)
+    settings["ev_charging_priority"] = "now"
+    unplug = start + timedelta(hours=1)
+    plug = start + timedelta(hours=2)
+    published = plug + timedelta(seconds=55)
+    now = plug + timedelta(seconds=145)
+    entity, cycle = set_meter_stop_recovery_observations(base, settings, initial, unplug, published, stopped["last_energy"])
+    key = ("car_charging", "recurring_session")
+    original = deepcopy(store.records[key])
+    for offset, clock_lag, source_delay in ((-1, 0, 0), (1, 0.01, 0), (1, -0.01, 0), (65, 10, 5)):
+        store.records[key] = deepcopy(original)
+        set_meter_stop_soc_observation(base, settings, now, 5, physical_at=plug + timedelta(seconds=offset))
+        clock_at = published + timedelta(seconds=clock_lag)
+        source = plug if not source_delay else published + timedelta(seconds=source_delay)
+        _set_entity(base, settings["connection_observed_at_entity"], source.isoformat(), last_changed=clock_at, last_updated=clock_at)
+        with recovery_recorder(base, cycle):
+            outcome = resolve_recurring_session(base, now=now)
+        if offset < 0:
+            assert outcome["reason"] == "recurring_meter_stopped", outcome
+        else:
+            assert outcome["status"] == "ready" and outcome["identity"] != first["identity"], outcome
+            assert store.records[key]["session"]["anchor_soc_at"] == (plug + timedelta(seconds=offset)).isoformat()
+    # Neither a fresh clock nor a recent HA delivery can turn a measurement
+    # taken before the recorded unplug into evidence of the following trip.
+    store.records[key] = deepcopy(original)
+    _, cycle = set_meter_stop_recovery_observations(base, settings, initial, plug + timedelta(seconds=20), published, stopped["last_energy"])
+    set_meter_stop_soc_observation(base, settings, now, 5, physical_at=plug + timedelta(seconds=1))
+    _set_entity(base, settings["connection_observed_at_entity"], plug.isoformat(), last_changed=published, last_updated=published)
+    with recovery_recorder(base, cycle):
+        outcome = resolve_recurring_session(base, now=now)
+    assert outcome["status"] == "blocked" and store.records[key]["session"] == stopped, outcome
+
+
+def test_now_recovers_idle_stop(base):
+    """Retire an old standby-only latch after a real plug cycle, never by erasing its ledger."""
+    start, initial, settings, store, first, stopped = stopped_recurring_meter_inputs(base)
+    base.car_charging_battery_size[0] = base.car_charging_limit[0] = 20.0
+    key = ("car_charging", "recurring_session")
+    settings["ev_charging_priority"] = "now"
+    stop = datetime.fromisoformat(store.records[key]["meter_stopped_at"])
+    off = stop + timedelta(seconds=1)
+    zero = off + timedelta(seconds=74)
+    unplug, plug = start + timedelta(hours=1), start + timedelta(hours=4)
+    published = plug + timedelta(seconds=55, microseconds=510000)
+    observed = plug + timedelta(seconds=145)
+    gap = plug + timedelta(minutes=90)
+    restored = gap + timedelta(milliseconds=670)
+    now = plug + timedelta(hours=2)
+    lease = "binary_sensor." + base.prefix + "_car_charging_slot"
+    relay = settings["relay_entity"]
+    energy, power = (settings["recurring_session"][key] for key in ("energy_entity", "power_entity"))
+    connection, _ = set_meter_stop_recorder_reconnect(base, settings, initial, unplug, published)
+    set_meter_stop_soc_observation(base, settings, observed, 5, physical_at=plug + timedelta(seconds=1))
+    soc = settings["soc_entity"]
+    soc_clock, plug_clock = settings["soc_observed_at_entity"], settings["connection_observed_at_entity"]
+    vehicle = {"retrievalstatus": "VALID"}
+    series = {
+        relay: [(initial, "off"), (start, "on"), (off, "off")],
+        power: [(initial, "0"), (start + timedelta(seconds=3), "0.004"), (start + timedelta(seconds=6), "0.003"), (zero, "0")],
+        energy: [(initial, "100")],
+        connection: [(initial, "connected"), (unplug, "disconnected"), (published, "connected")],
+        soc: [(initial, "7"), (observed, "5")],
+        soc_clock: [(initial, initial.isoformat()), (observed, (plug + timedelta(seconds=1)).isoformat())],
+        plug_clock: [(unplug, unplug.isoformat()), (published, plug.isoformat())],
+        lease: [(stop, "off")] + [(plug + timedelta(seconds=i), "off") for i in range(60, 7200, 300)],
+    }
+    attrs = {power: {"unit_of_measurement": "kW"}, energy: {"unit_of_measurement": "kWh"}, connection: vehicle, soc: vehicle}
+    for sensor in (connection, soc, soc_clock, plug_clock):
+        series[sensor].extend([(gap, "unavailable"), (restored, series[sensor][-1][1])])
+    original = deepcopy(store.records[key])
+    for case in ("cost", "draw", "reset", "extra_on", "missing", "early_soc", "late_soc", "wrong_plug", "gap", "lease", "witness", "no_cycle", "valid"):
+        store.records[key] = deepcopy(original)
+        settings["ev_charging_priority"] = "cost" if case == "cost" else "now"
+        settings.pop("breaker_witness", None)
+        rows = deepcopy(series)
+        if case == "draw":
+            rows[power][1] = (rows[power][1][0], "5.9")
+        elif case == "reset":
+            rows[energy].insert(1, (stop - timedelta(seconds=30), "0"))
+            rows[energy].append((stop, "100"))
+        elif case == "extra_on":
+            rows[relay].extend([(unplug, "on"), (unplug + timedelta(seconds=30), "off")])
+        elif case == "missing":
+            rows[power] = [rows[power][0], rows[power][-1]]
+        elif case == "early_soc":
+            rows[soc_clock][1] = (observed, (plug - timedelta(seconds=1)).isoformat())
+        elif case == "late_soc":
+            rows[soc][1] = (plug + timedelta(minutes=10), "5")
+        elif case == "wrong_plug":
+            rows[plug_clock][1] = (published, initial.isoformat())
+        elif case == "gap":
+            rows[soc][-2] = (gap - timedelta(minutes=2), "unavailable")
+        elif case == "lease":
+            rows[lease][4] = (rows[lease][4][0], "on")
+        elif case == "witness":
+            settings["breaker_witness"] = {"current_entity": "sensor.missing"}
+        elif case == "no_cycle":
+            rows[connection].pop(1)
+        for entity, samples in rows.items():
+            at, state = samples[-1]
+            _set_entity(base, entity, state, last_changed=stop if entity == lease else at, last_updated=at, attributes=attrs.get(entity, {}))
+        base.ha_interface.dummy_items[connection]["value_history"] = [{"at": at.isoformat(), "state": state} for at, state in rows[connection]]
+
+        def recorder(entity, since, end, *, significant_changes_only=True):
+            """Model whole-second HA anchors and independent attribute-only OFF renewals."""
+            assert not significant_changes_only
+            since = since.replace(microsecond=0)
+            samples = rows[entity]
+            anchor = [state for at, state in samples if at <= since][-1]
+            history = [(since, anchor)] + [(at, state) for at, state in samples if since < at <= end]
+            result = []
+            for at, state in history:
+                changed = stop if entity == lease and at > since else at
+                result.append(dict(entity_id=entity, state=state, last_changed=changed.isoformat(), last_updated=at.isoformat(), attributes=attrs.get(entity, {})))
+            return [result]
+
+        with patch.object(base.ha_interface, "get_history_window", side_effect=recorder):
+            outcome = resolve_recurring_session(base, now=now)
+        saved = store.records[key]
+        if case != "valid":
+            assert outcome["status"] == "blocked" and saved["invalid"] == "recurring_meter_stopped", (case, outcome)
+            assert saved["session"] == stopped, case
+        else:
+            assert outcome["status"] == "ready" and outcome["identity"] != first["identity"], outcome
+            assert saved["previous_stopped_session"]["session"] == stopped and saved["invalid"] == ""
+            assert saved["session"]["meter_baseline"] == 100
+            assert outcome["observation"]["ev_soc_is_estimate"] and outcome["observation"]["ev_metered_ac_kwh"] == 0
+            assert outcome["observation"]["soc_observed_at"] == (plug + timedelta(seconds=1)).isoformat()
+            repeated = resolve_recurring_session(base, now=now + timedelta(seconds=15))
+            assert repeated["identity"] == outcome["identity"]
+            assert repeated["observation"]["soc_observed_at"] == outcome["observation"]["soc_observed_at"]
+
+
 def test_recover_silent_breaker(base):
     """Only independent, recent proof of an idle breaker can replace three unchanged publications."""
     start, initial, settings, store, first, stopped = stopped_recurring_meter_inputs(base)
@@ -3450,9 +3691,9 @@ def test_ev_charging_messages(base):
     attrs = car_plan_attributes(conflict)
     assert attrs["household_message_es"] and attrs["plan_reason"] == conflict["execution_reason"] and attrs["plan"] == conflict
     messages = [attrs["plan_message_es"]]
-    for reason in ("recurring_meter_stopped", "ev_pause_threshold", "ev_target_already_reached"):
+    for reason in ("recurring_meter_stopped", "recurring_power_unconfirmed", "ev_pause_threshold", "ev_target_already_reached"):
         messages.append(car_plan_attributes({"status": "household_waiting", "execution_reason": reason})["plan_message_es"])
-    assert all(messages) and len(set(messages + [finish])) == 5
+    assert all(messages) and len(set(messages + [finish])) == 6
 
 
 def run_car_planning_recurring_tests(base):
@@ -3466,6 +3707,9 @@ def run_car_planning_recurring_tests(base):
         return False
 
     for test in (
+        test_now_waits_for_draw,
+        test_now_recovery_clocks,
+        test_now_recovers_idle_stop,
         test_ev_charging_messages,
         test_recover_silent_breaker,
         test_vehicle_finishes_full_charge,

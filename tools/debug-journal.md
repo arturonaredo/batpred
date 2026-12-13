@@ -8,6 +8,8 @@ Compacted 2026-11-05 from 730KB of per-issue detail, and consolidated again on 2
 
 ## Replay the reporter's debug file
 
+- **A flat EV counter is expected while the car waits.** At 3–4 W for ten minutes the charger uses less than 0.001 kWh. Replay `now` through standby, wake and a delayed batch, then try real demand without a batch. For a retained stop, compare the two vehicle measurement clocks: the SOC can be measured after connection but before HA receives the plug event. Check Recorder for a real unplug rather than treating a short integration outage as a new trip.
+
 - **Check tariff storage and forecast independence before diagnosing a peak.** The published base tariff may be `PackedRates`, not a dictionary. Reject copied minutes from either provenance map. Some test fixtures share their PV dictionaries: copy one before simulating a low-solar-only overload, or both replays will see the same peak. Test an extra peak window with no price permission, at the exact price ceiling and below it.
 
 - **A vehicle SOC update can precede its AC energy batch.** Replay both arrival orders, then let the fresh vehicle value age out. Pairing it with an older meter total can count the same energy twice. At a full target, compare the actual draw with the relay and meter before interpreting a rounded 100% as completion.
