@@ -526,13 +526,19 @@ Every recurring session retains the AC counter's `last_reset` (or its absence)
 with the session identity. A later change blocks the session before any new
 kWh are credited, even if the total appears stable or increases plausibly.
 Restarting Predbat or rolling over a deadline does not clear this fault.
-For a counter without `last_reset`, Predbat also saves the timestamps of the
-accepted meter publication. Before using a new publication in the same session,
-it checks every Recorder reading from that exact sample to the current one.
-A recorded decline blocks the session even if the total has since recovered.
-A missing endpoint, an unavailable reading or missing history blocks the
-estimate without advancing the saved sample. This checks recorded energy;
-a reset and recovery never reported by the meter cannot be detected from it.
+For a counter without `last_reset`, Predbat saves the timestamps of the
+accepted meter reading. While the relay is ON in an established session,
+Predbat compares new live readings with that saved sample and checks any
+intervening values in the Home Assistant cache. It does not wait for Recorder
+to store the latest reading. A decrease observed live still blocks the session,
+even if the total has since recovered. A reset and recovery absent from the
+live samples can go undetected. Invalid timestamps, implausible energy gains
+and a stalled meter still prevent charging.
+
+With the relay OFF, when reconciling a delayed batch or a stopped meter, or
+when relying on an acknowledged connection error, Predbat still checks the
+recorded interval for a new reading. Missing evidence blocks the estimate
+without advancing the saved sample.
 For a session saved by an older version, Predbat checks Recorder from the
 original numeric baseline through the current reading instead of assuming they
 share a cycle. Missing evidence leaves the old baseline intact and blocks

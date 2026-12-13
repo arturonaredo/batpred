@@ -253,6 +253,98 @@ def test_recurring_unmarked_counter_requires_interval_evidence(base):
         assert not writes
 
 
+def test_recurring_live_meter_lease(base):
+    """A missing Recorder tail must not cancel an active NOW or COST command or double-count energy."""
+    from car_charging_execute import execute_car_charging_plan, refresh_car_charging_lease
+    from car_charging_plan import evaluate_car_charging
+    from unit_test import create_predbat
+
+    for priority in ("now", "cost"):
+        base = create_predbat()
+        (_, writes, _, _), store = recurring_inputs(base)
+        settings = car_settings(base)
+        settings["ev_charging_priority"] = priority
+        base.car_charging_rate[0] = 6.77
+        base.car_charging_limit[0] = 2.0
+        start = base.now_utc
+        slot = "binary_sensor." + base.prefix + "_car_charging_slot"
+        with patch("car_charging_plan._observation_clock", return_value=start):
+            assert resolve_recurring_session(base, now=start)["status"] == "ready"
+            _set_entity(base, settings["relay_entity"], "on", last_changed=start, last_updated=start)
+            _set_entity(base, "sensor.test_ev_power", "6", attributes={"unit_of_measurement": "kW"}, last_changed=start, last_updated=start)
+            assert evaluate_car_charging(base, publish=False)["status"] == "candidate"
+            execute_car_charging_plan(base)
+            assert base.dashboard_values[slot]["state"] == "on", base.car_charging_report
+        count = len(writes)
+        for seconds, total in ((120, "100.2"), (240, "100.4")):
+            now = start + timedelta(seconds=seconds, microseconds=320000)
+            _set_entity(base, "sensor.test_ev_power", "6", attributes={"unit_of_measurement": "kW"}, last_changed=start, last_updated=now)
+            _set_entity(base, "sensor.test_ev_energy", total, attributes={"unit_of_measurement": "kWh"}, last_changed=now, last_updated=now)
+            with patch.object(base.ha_interface, "get_history_window", return_value=[base.test_meter_history[:-1]]) as reader, patch("car_charging_plan._observation_clock", return_value=now):
+                refresh_car_charging_lease(base)
+                assert base.dashboard_values[slot]["state"] == "on", (priority, base.car_charging_report.get("execution_reason"))
+                assert base.car_charging_execution and len(writes) == count
+                reader.assert_not_called()
+        saved = store.records[("car_charging", "recurring_session")]["session"]
+        assert saved["meter_baseline"] == 100 and saved["last_energy"] == 100.4
+        assert abs(resolve_recurring_session(base, now=now)["observation"]["ev_metered_ac_kwh"] - 0.4) < 1e-9
+        _set_entity(base, settings["permission_entity"], "off", last_changed=now, last_updated=now)
+        with patch("car_charging_plan._observation_clock", return_value=now):
+            refresh_car_charging_lease(base)
+        assert base.dashboard_values[slot]["state"] == "off" and len(writes) == count
+
+
+def test_recurring_live_meter_guards(base):
+    """Only plausible live increments may advance the stored publication without Recorder."""
+    _, store = recurring_inputs(base)
+    key = ("car_charging", "recurring_session")
+    start = base.now_utc
+    entity = "sensor.test_ev_energy"
+    base.car_charging_rate[0] = 6.77
+    assert resolve_recurring_session(base, now=start)["status"] == "ready"
+    _set_entity(base, car_settings(base)["relay_entity"], "on", last_changed=start, last_updated=start)
+    at = start + timedelta(minutes=5)
+    units = {"unit_of_measurement": "Wh"}
+    _set_entity(base, entity, "100500", attributes=units, last_changed=at, last_updated=at)
+    base.ha_interface.dummy_items[entity]["value_history"] = [{"state": "100250", "at": (at - timedelta(seconds=150)).isoformat()}, {"state": "100500", "at": at.isoformat()}]
+    with patch.object(base.ha_interface, "get_history_window", return_value=None):
+        assert resolve_recurring_session(base, now=at)["status"] == "ready"
+        saved = deepcopy(store.records[key])
+        assert saved["session"]["last_energy"] == 100.5
+        for fault, expected in (
+            ("decline", "recurring_meter_contradiction"),
+            ("reset", "recurring_meter_contradiction"),
+            ("jump", "recurring_meter_contradiction"),
+            ("cached_drop", "recurring_meter_contradiction"),
+            ("cached_invalid", "recurring_meter_cycle_unproven"),
+            ("cached_reversed", "recurring_meter_cycle_unproven"),
+            ("reversed", "recurring_meter_cycle_unproven"),
+            ("same_stamp", "recurring_meter_cycle_unproven"),
+            ("legacy", "recurring_meter_cycle_unproven"),
+            ("stalled", "recurring_meter_stopped"),
+        ):
+            store.records[key] = deepcopy(saved)
+            now = at + timedelta(seconds=601 if fault == "stalled" else 15)
+            stamp = at - timedelta(seconds=1) if fault == "reversed" else at if fault == "same_stamp" else now
+            attrs = {**units, "last_reset": now.isoformat()} if fault == "reset" else units
+            value = {"decline": "100400", "jump": "110000", "reversed": "100500", "stalled": "100500"}.get(fault, "100525")
+            _set_entity(base, entity, value, attributes=attrs, last_changed=stamp, last_updated=stamp)
+            if fault.startswith("cached_"):
+                sample = {"cached_drop": "0", "cached_invalid": "unavailable", "cached_reversed": "100510"}[fault]
+                history = [{"state": sample, "at": (now - timedelta(seconds=2)).isoformat()}, {"state": value, "at": now.isoformat()}]
+                if fault == "cached_reversed":
+                    history.insert(1, {"state": "100515", "at": (now - timedelta(seconds=3)).isoformat()})
+                base.ha_interface.dummy_items[entity]["value_history"] = history
+            if fault == "legacy":
+                store.records[key]["meter_cycle"].pop("publication")
+            result = resolve_recurring_session(base, now=now)
+            assert result.get("reason") == expected, (fault, result)
+            assert store.records[key]["session"]["last_energy"] == 100.5
+            assert store.records[key]["meter_cycle"].get("publication") == (None if fault == "legacy" else saved["meter_cycle"]["publication"])
+            if expected == "recurring_meter_contradiction":
+                assert store.records[key]["invalid"] == expected
+
+
 def test_recurring_legacy_meter_epoch_requires_history(base):
     """A stored pre-upgrade baseline cannot acquire the current epoch by assumption."""
     (_, writes, _, _), store = recurring_inputs(base)
@@ -3198,6 +3290,8 @@ def run_car_planning_recurring_tests(base):
         test_recurring_counter_failure_survives_restart_and_rollover,
         test_recurring_meter_epoch_survives_restart,
         test_recurring_unmarked_counter_requires_interval_evidence,
+        test_recurring_live_meter_lease,
+        test_recurring_live_meter_guards,
         test_recurring_legacy_meter_epoch_requires_history,
         test_recurring_meter_epoch_is_bound_to_the_saved_session,
         test_recurring_storage_and_unauthorised_gates,

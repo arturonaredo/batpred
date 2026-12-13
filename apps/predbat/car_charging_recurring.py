@@ -157,6 +157,34 @@ def _meter_epoch(attributes, updated):
     return epoch.isoformat()
 
 
+def _live_meter_cycle(base, meter, publication, last_energy, total):
+    """Check a running counter against its saved sample and any intervening live HA transitions."""
+    from car_charging_plan import _parse_entity_timestamp
+
+    changed = _parse_entity_timestamp(publication[0], "meter_changed")
+    updated = _parse_entity_timestamp(publication[1], "meter_updated")
+    if meter["last_changed"] < changed or meter["last_updated"] < updated or (total != last_energy and meter["last_changed"] <= updated):
+        return None
+
+    # The cache can expose a drop followed by a rebound between lease checks.
+    # Its bounded list need not cover the interval; never wait for Recorder to catch up.
+    previous, previous_at = last_energy, updated
+    try:
+        for row in meter.get("value_history") or ():
+            stamp = _parse_entity_timestamp(row["at"], "meter_transition")
+            if stamp <= updated and previous_at == updated:
+                continue
+            if not previous_at < stamp <= meter["last_changed"]:
+                return None
+            value = normalise_car_meter(base, {"state": row["state"], "attributes": meter["attributes"]}, "kWh")["state"]
+            if value < previous:
+                return False
+            previous, previous_at = value, stamp
+    except (KeyError, TypeError, ValueError):
+        return None
+    return total >= previous
+
+
 def _legacy_meter_cycle(base, entity, session, meter, now, publication=None):
     """Check all recorded totals from an accepted sample (or the legacy session start) to cache."""
     from car_charging_plan import _parse_entity_timestamp
@@ -554,7 +582,8 @@ def _resolve(base, settings, now):
     if relay["state"] not in ("off", "on"):
         return unavailable("recurring_relay_unavailable", end_session=False)
     soc = read(settings.get("soc_entity"))
-    meter = normalise_car_meter(base, read(config["energy_entity"]), "kWh")
+    raw_meter = read(config["energy_entity"])
+    meter = normalise_car_meter(base, raw_meter, "kWh")
     power = normalise_car_meter(base, read(config["power_entity"]), "kW")
     if not vehicle_state_valid(settings, soc, base.args):
         return unavailable("recurring_observation_invalid", end_session=False)
@@ -716,7 +745,10 @@ def _resolve(base, settings, now):
         ):
             return unavailable("recurring_meter_batch_pending", end_session=False)
     if session is not None and (not new_session or recovering_meter_stop) and (delay or not cycle or (meter_epoch is None and (previous_pub != publication or total != session["last_energy"]))):
-        consistent = _legacy_meter_cycle(base, config["energy_entity"], session, meter, now, previous_pub)
+        if previous_pub and relay["state"] == "on" and not (delay or recovering_meter_stop or acknowledged):
+            consistent = _live_meter_cycle(base, raw_meter, previous_pub, session["last_energy"], total)
+        else:
+            consistent = _legacy_meter_cycle(base, config["energy_entity"], session, meter, now, previous_pub)
         if consistent is None:
             return unavailable("recurring_meter_cycle_unproven", end_session=False)
         if not consistent:
