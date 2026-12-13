@@ -263,11 +263,13 @@ test('EV details explain withdrawal reasons and keep finish time explicitly esti
   assert.doesNotMatch(finish, /stop at 100%/)
 })
 
+const arms = tree.statements.find(node => ts.isVariableStatement(node) && node.declarationList.declarations[0].name.getText(tree) === 'GRID_ARMS')
+
 test('Overview anchors a recognizable electricity pylon at the shared grid-path endpoint', () => {
   const pylon = tree.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'GridPylon')
   assert.ok(pylon, 'Overview must render its grid pylon as a dedicated SVG component')
   const pylonModule = { exports: {} }
-  vm.runInNewContext(compile(`export ${pylon.getText(tree)}`), {
+  vm.runInNewContext(compile(`${arms?.getText(tree) ?? ''}\nexport ${pylon.getText(tree)}`), {
     module: pylonModule, exports: pylonModule.exports, require
   })
 
@@ -290,4 +292,43 @@ test('Overview anchors a recognizable electricity pylon at the shared grid-path 
   }
   findGridPylon(tree)
   assert.ok(attachedToGridPoint, 'the pylon must share the endpoint used by both import and export paths')
+})
+
+test('Grid pulses follow both wires from the crossarms to the house, reversing the same routes for export', () => {
+  const cables = tree.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'GridCables')
+  assert.ok(cables, 'the moving grid flow must follow actual overhead cables')
+  const component = { exports: {} }
+  vm.runInNewContext(compile(`${arms?.getText(tree) ?? ''}\nexport ${cables.getText(tree)}`), {
+    module: component, exports: component.exports, require
+  })
+  const draw = (direction, positions = {}) => renderToStaticMarkup(React.createElement(component.exports.GridCables, {
+    point: { x: 1430, y: 480 }, house: { x: 1200, y: 700 }, bend: { x: 1430, y: 700 },
+    direction, duration: '1.5s', ...positions
+  }))
+  const paths = (html, name) => [...html.matchAll(new RegExp(`<path class="${name}"[^>]* d="([^"]+)"`, 'g'))].map(match => match[1])
+  const incoming = draw('import')
+  const outgoing = draw('export')
+  const idle = draw('idle')
+  const wires = paths(incoming, 'overview-grid-wire')
+  assert.equal(wires.length, 2)
+  assert.deepEqual(paths(incoming, 'overview-grid-pulse'), wires)
+  assert.deepEqual(paths(outgoing, 'overview-grid-pulse'), paths(outgoing, 'overview-grid-wire'))
+  assert.deepEqual(paths(idle, 'overview-grid-wire'), wires)
+  assert.doesNotMatch(idle, /overview-grid-pulse|marker-mid/)
+  assert.match(incoming, /marker-mid="url\(#overview-arrow-grid-import\)"/)
+  assert.match(outgoing, /marker-mid="url\(#overview-arrow-grid-export\)"/)
+  assert.match(wires[0], /^M 1366 384 Q .* T 1200 700$/)
+  assert.match(wires[1], /^M 1379 412 Q .* T 1200 718$/)
+  for (const [i, wire] of wires.entries()) {
+    const reverse = paths(outgoing, 'overview-grid-wire')[i]
+    const coords = d => d.match(/-?[\d.]+/g).map(Number)
+    const f = coords(wire), r = coords(reverse)
+    assert.deepEqual(f.slice(0, 2), r.slice(-2))
+    assert.deepEqual(r.slice(0, 2), f.slice(-2))
+    assert.deepEqual(f.slice(4, 6), r.slice(4, 6))
+    assert.equal(f[2] + r[2], 2 * f[4])
+    assert.equal(f[3] + r[3], 2 * f[5])
+  }
+  const custom = draw('import', { point: { x: 100, y: 400 }, bend: { x: 230, y: 530 } })
+  assert.match(paths(custom, 'overview-grid-wire')[0], /^M 164 304 L 230 530 L 1200 700$/)
 })

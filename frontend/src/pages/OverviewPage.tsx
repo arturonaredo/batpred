@@ -24,7 +24,7 @@ import {
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core'
 
 import GridIcon from '../components/GridIcon'
-import { DEFAULT_HOUSE_POSITIONS, HOUSE_SETTINGS_EVENT, houseImageUrl, loadHouseSettings, type HousePositions } from '../components/houseSettings'
+import { DEFAULT_HOUSE_POSITIONS, HOUSE_SETTINGS_EVENT, houseImageUrl, loadHouseSettings, type HousePoint, type HousePositions } from '../components/houseSettings'
 
 import { SCENE_IMAGES } from '../components/houseImages'
 
@@ -36,7 +36,7 @@ import { formatCarEstimatedFinish, formatCarName, formatCarStatus, formatOvervie
 
 import { formatMetricAge } from '../utils/metrics'
 
-import { gridToCarPath, pathEndPoint } from '../utils/powerFlow'
+import { getFlowDuration, gridToCarPath, pathEndPoint } from '../utils/powerFlow'
 import './OverviewPage.css'
 
 type OverviewPageProps = {
@@ -102,13 +102,15 @@ function connectorEndAtCircle(geometry: CardConnectorGeometry): { x: number; y: 
 const ENERGY_FLOW_PATHS = {
   solarToBattery: 'M 905 330 L 990 500 L 1165 745',
   batteryToHome: 'M 1165 745 L 1000 670 L 835 620',
-  batteryToGrid: 'M 1165 745 L 1290 900 L 1430 1080',
-  gridToBattery: 'M 1430 1080 L 1290 900 L 1165 745',
+  gridStart: DEFAULT_HOUSE_POSITIONS.gridStart,
+  gridBend: DEFAULT_HOUSE_POSITIONS.gridBend,
   toCar: 'M 1165 745 L 980 760 L 790 705',
   gridToCar: 'M 1430 480 L 1470 480 L 1470 970 L 792 970 L 792 870',
-} as const
+}
 
-const GRID_POINT = { x: 1430, y: 1080 } as const
+const GRID_POINT = DEFAULT_HOUSE_POSITIONS.gridEnd
+// The insulators hang 12 units below each crossarm. Both sides use the same terminals.
+const GRID_ARMS = [{ x: 64, y: 96 }, { x: 51, y: 68 }]
 
 function formatPower(watts: number): string {
   const absolute = Math.abs(watts)
@@ -203,13 +205,61 @@ function OverviewCard({ className, icon, title, main, mainTone = '', mainSubvalu
   )
 }
 
-function GridPylon({ point }: { point: { x: number; y: number } }) {
+function GridPylon({ point }: { point: HousePoint }) {
   return (
     <g className="overview-grid-pylon" transform={`translate(${point.x} ${point.y})`} aria-hidden="true">
       <path className="overview-grid-pylon-frame" d="M -38 0 L -14 -126 L 0 -158 L 14 -126 L 38 0 M -21 -86 H 21 M -27 -56 H 27 M -33 -28 H 33" />
       <path className="overview-grid-pylon-lattice" d="M -35 -17 L 31 -48 M 35 -17 L -31 -48 M -29 -51 L 25 -79 M 29 -51 L -25 -79 M -22 -82 L 19 -112 M 22 -82 L -19 -112 M -16 -116 L 13 -139 M 16 -116 L -13 -139" />
       <path className="overview-grid-pylon-crossarm" d="M -64 -108 H 64 M -51 -80 H 51 M -37 -54 H 37 M -15 -137 H 15" />
-      <path className="overview-grid-pylon-wires" d="M -82 -108 H -64 M 64 -108 H 82 M -67 -80 H -51 M 51 -80 H 67" />
+      <path className="overview-grid-pylon-lattice" d="M -64 -108 L -14 -126 M 64 -108 L 14 -126 M -51 -80 L -19 -94 M 51 -80 L 19 -94" />
+      <path className="overview-grid-pylon-feet" d="M -46 0 h 16 M 30 0 h 16" />
+      {[-1, 1].map(side => (
+        <g key={side} transform={`scale(${side} 1)`}>
+          {GRID_ARMS.map(arm => (
+            <g key={arm.x} transform={`translate(${arm.x} ${-arm.y})`}>
+              <path className="overview-grid-pylon-insulators" d="M 0 -12 V 0 M -5 -6 H 5" />
+              <circle r="2" />
+            </g>
+          ))}
+        </g>
+      ))}
+    </g>
+  )
+}
+
+function GridCables({ point, house, bend, direction, duration }: {
+  point: HousePoint
+  house: HousePoint
+  bend: HousePoint
+  direction: 'import' | 'export' | 'idle'
+  duration: string
+}) {
+  const side = (bend.x === point.x ? house.x : bend.x) < point.x ? -1 : 1
+  const customBend = bend.x !== point.x || bend.y !== house.y
+  const active = direction !== 'idle'
+  return (
+    <g className={`overview-grid-cables is-${direction}`}>
+      <rect x={house.x - 10} y={house.y - 10} width="20" height="38" rx="6" fill="currentColor" />
+      {GRID_ARMS.map((arm, i) => {
+        const terminal = { x: point.x + side * arm.x, y: point.y - arm.y }
+        const socket = { x: house.x, y: house.y + i * 18 }
+        const [from, to] = direction === 'export' ? [socket, terminal] : [terminal, socket]
+        // Split the sagging span at its midpoint for a fixed direction arrow.
+        // Reversing the endpoints preserves the curve and the editor's custom bend.
+        const midX = (from.x + to.x) / 2 - side * 22
+        const midY = (from.y + to.y) / 2 + 24
+        const span = customBend
+          ? `L ${bend.x - side * i * 16} ${bend.y + i * 18} L`
+          : `Q ${midX + (from.x - to.x) / 4} ${midY + (from.y - to.y) / 4} ${midX} ${midY} T`
+        const d = `M ${from.x} ${from.y} ${span} ${to.x} ${to.y}`
+        return (
+          <g key={arm.x}>
+            <path className="overview-grid-wire" d={d} markerMid={active && i === 0 ? `url(#overview-arrow-grid-${direction})` : undefined} />
+            {active && <path className="overview-grid-pulse" d={d} pathLength={100} style={{ animationDuration: duration }} />}
+            <circle className="overview-grid-socket" cx={socket.x} cy={socket.y} r="6" />
+          </g>
+        )
+      })}
     </g>
   )
 }
@@ -344,7 +394,7 @@ export default function OverviewPage({ plan, powerFlow, updatedAt, socBoundaries
   const stageRef = useRef<HTMLElement>(null)
   const sceneImageRef = useRef<HTMLImageElement>(null)
   const [connectorGeometry, setConnectorGeometry] = useState<Partial<Record<CardConnectorName, CardConnectorGeometry>>>({})
-  const [flowPaths, setFlowPaths] = useState<Record<keyof typeof ENERGY_FLOW_PATHS, string>>({ ...ENERGY_FLOW_PATHS })
+  const [flowPaths, setFlowPaths] = useState(ENERGY_FLOW_PATHS)
   const [gridPoint, setGridPoint] = useState<{ x: number; y: number }>({ ...GRID_POINT })
   const actions = getOverviewActions(plan.rows)
   const hasCar = plan.num_cars > 0
@@ -480,8 +530,8 @@ export default function OverviewPage({ plan, powerFlow, updatedAt, socBoundaries
       const nextFlowPaths = {
         solarToBattery: customPositions ? path([customPositions.solarStart, customPositions.solarBend, customPositions.solarEnd]) : cssPath('--overview-flow-solar-path', ENERGY_FLOW_PATHS.solarToBattery),
         batteryToHome: customPositions ? path([customPositions.homeStart, customPositions.homeBend, customPositions.homeEnd]) : cssPath('--overview-flow-battery-to-home-path', ENERGY_FLOW_PATHS.batteryToHome),
-        batteryToGrid: `M ${gridBattery.x} ${gridBattery.y} L ${gridBend.x} ${gridBend.y} L ${nextGridPoint.x} ${nextGridPoint.y}`,
-        gridToBattery: `M ${nextGridPoint.x} ${nextGridPoint.y} L ${gridBend.x} ${gridBend.y} L ${gridBattery.x} ${gridBattery.y}`,
+        gridStart: gridBattery,
+        gridBend,
         toCar: customPositions ? path([customPositions.carStart, customPositions.carBend, customPositions.carEnd]) : cssPath('--overview-flow-car-path', ENERGY_FLOW_PATHS.toCar)
       }
       const carEnd = pathEndPoint(nextFlowPaths.toCar) ?? { x: 792, y: 870 }
@@ -594,8 +644,8 @@ export default function OverviewPage({ plan, powerFlow, updatedAt, socBoundaries
             <defs>
               <marker id="overview-arrow-solar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" /></marker>
               <marker id="overview-arrow-battery" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" /></marker>
-              <marker id="overview-arrow-grid-import" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" /></marker>
-              <marker id="overview-arrow-grid-export" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" /></marker>
+              <marker id="overview-arrow-grid-import" viewBox="0 0 12 12" refX="6" refY="6" markerWidth="5" markerHeight="5" orient="auto"><path d="M 1 1 L 11 6 L 1 11 L 3 6 z" /></marker>
+              <marker id="overview-arrow-grid-export" viewBox="0 0 12 12" refX="6" refY="6" markerWidth="5" markerHeight="5" orient="auto"><path d="M 1 1 L 11 6 L 1 11 L 3 6 z" /></marker>
             </defs>
             {powerFlow.pv_generating && <path className="overview-flow overview-flow-solar is-active" d={flowPaths.solarToBattery} markerEnd="url(#overview-arrow-solar)" />}
             {powerFlow.battery_discharging && <path className="overview-flow overview-flow-battery is-discharging is-active" d={flowPaths.batteryToHome} markerEnd="url(#overview-arrow-battery)" />}
@@ -606,7 +656,13 @@ export default function OverviewPage({ plan, powerFlow, updatedAt, socBoundaries
                 markerEnd="url(#overview-arrow-battery)"
               />
             )}
-            <path className={`overview-flow overview-flow-grid ${gridExporting ? 'is-export is-active' : powerFlow.grid_importing ? 'is-import is-active' : 'is-idle'}`} d={gridExporting ? flowPaths.batteryToGrid : flowPaths.gridToBattery} markerEnd={gridExporting ? 'url(#overview-arrow-grid-export)' : 'url(#overview-arrow-grid-import)'} />
+            <GridCables
+              point={gridPoint}
+              house={flowPaths.gridStart}
+              bend={flowPaths.gridBend}
+              direction={gridExporting ? 'export' : powerFlow.grid_importing ? 'import' : 'idle'}
+              duration={getFlowDuration(powerFlow.grid_power)}
+            />
             <GridPylon point={gridPoint} />
           </svg>
         </figure>
