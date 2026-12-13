@@ -1127,6 +1127,18 @@ def test_hainterface_get_history_window_all_changes(my_predbat=None):
         "end_time": end.strftime(TIME_FORMAT_HA),
         "significant_changes_only": 0,
     }
+    # Recorder can publish a change a few milliseconds into the last second.
+    # Include it, without widening the window to include the next publication.
+    boundary = end + timedelta(microseconds=900000)
+    samples = [end + timedelta(microseconds=6372), boundary + timedelta(microseconds=1)]
+
+    def recorder(path, params):
+        """Return synthetic publications up to the actual query boundary."""
+        assert path.endswith(start.strftime(TIME_FORMAT_HA))
+        return [[sample for sample in samples if sample <= datetime.fromisoformat(params["end_time"])]]
+
+    with patch.object(ha_interface, "api_call", side_effect=recorder):
+        assert ha_interface.get_history_window("sensor.test_meter", start, boundary, significant_changes_only=False) == [[samples[0]]]
     return 0
 
 

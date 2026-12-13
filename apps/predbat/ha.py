@@ -1268,7 +1268,8 @@ class HAInterface(ComponentBase):
         :param significant_changes_only: Return only significant changes (default), or every recorded change.
         :return: The raw API response, or None.
         """
-        params = {"filter_entity_id": sensor, "end_time": end.strftime(TIME_FORMAT_HA)}
+        end_format = TIME_FORMAT_HA_TZ if not significant_changes_only and end.microsecond else TIME_FORMAT_HA
+        params = {"filter_entity_id": sensor, "end_time": end.strftime(end_format)}
         if not significant_changes_only:
             params["significant_changes_only"] = 0
         res = self.api_call("/api/history/period/{}".format(start.strftime(TIME_FORMAT_HA)), params)
