@@ -658,6 +658,14 @@ is the end of the last forecast EV window for an applied, target-reaching
 plan, not a measured completion time. It is absent or null during the
 vehicle-controlled finish, for a partial target or without an accepted plan.
 
+In **Overview**, the electricity pylon marks the grid end of both import
+and export paths. While the EV is charging, **Whole site supply** shows
+the simultaneous grid import, solar production and battery discharge.
+These readings include the rest of the house; they do not measure how
+much of each source reached the car. A home plan conflict and an EV
+waiting reason can appear together. The estimated finish uses the accepted
+plan, not a timer that stops the vehicle.
+
 Every accepted candidate passes fresh complete nominal and PV10 native replay,
 including reserves, time-local manual domestic floors, import/rate constraints,
 EV thresholds, cooldown and departure. The simplified AC-equivalent search can

@@ -1602,6 +1602,7 @@ def test_web_api_handlers(my_predbat):
     saved_comparison = my_predbat.comparison
     saved_is_running = my_predbat.__dict__.get("is_running", _MISSING_SENTINEL)
     saved_car_energy = my_predbat.car_charging_energy
+    saved_car_report = my_predbat.__dict__.get("car_charging_report", _MISSING_SENTINEL)
     saved_gsw = web_iface.get_state_wrapper
     saved_get_arg = web_iface.__dict__.get("get_arg", _MISSING_SENTINEL)
 
@@ -1739,9 +1740,18 @@ def test_web_api_handlers(my_predbat):
             return saved_gsw(entity_id, default=default, attribute=attribute, **kwargs)
 
         web_iface.get_state_wrapper = _plan_state
+        my_predbat.car_charging_report = {
+            "status": "household_waiting",
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "execution_reason": "connection_not_confirmed",
+            "ev_available": False,
+        }
         payload = json.loads(asyncio.run(web_iface.html_api_plan_data(_FakeRequest(query={}))).text)
         if payload.get("unchanged") is not False or not payload.get("overrides_hash"):
             print(f"  ERROR: a full plan-data fetch should report changes and carry a hash, got {payload}")
+            failed = True
+        if payload.get("plan", {}).get("ev_withdrawal_reason") != "connection_not_confirmed" or "vehicle_finishing" not in payload.get("plan", {}) or payload.get("plan", {}).get("vehicle_finishing") is not None:
+            print(f"  ERROR: plan data should expose the waiting reason and leave unsupported vehicle-finish state unknown, got {payload.get('plan')}")
             failed = True
         plan_hash = payload.get("overrides_hash")
         payload = json.loads(asyncio.run(web_iface.html_api_plan_data(_FakeRequest(query={"newest_timestamp": "2026-12-05 01:00:00", "overrides_hash": plan_hash}))).text)
@@ -1793,6 +1803,10 @@ def test_web_api_handlers(my_predbat):
         else:
             my_predbat.__dict__["is_running"] = saved_is_running
         my_predbat.car_charging_energy = saved_car_energy
+        if saved_car_report is _MISSING_SENTINEL:
+            my_predbat.__dict__.pop("car_charging_report", None)
+        else:
+            my_predbat.car_charging_report = saved_car_report
         web_iface.get_state_wrapper = saved_gsw
         if saved_get_arg is _MISSING_SENTINEL:
             web_iface.__dict__.pop("get_arg", None)

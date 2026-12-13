@@ -90,7 +90,15 @@ def test_web_preview_entry_points(base):
     before = deepcopy((native, diagnostic, candidate))
     response = asyncio.run(page.html_api_plan_data(request))
     data = json.loads(response.text)
-    expected_plan = dict(native, car_charging_from_battery=True, car_energy_reported_load=False)
+    expected_plan = dict(
+        native,
+        car_charging_from_battery=True,
+        car_energy_reported_load=False,
+        ev_withdrawal_reason=None,
+        vehicle_finishing=None,
+        ev_estimated_finish=None,
+        household_conflict=False,
+    )
     assert data["plan"] == expected_plan and "car_charging_view" not in data
     html = asyncio.run(page.html_plan_legacy(request)).text
     assert 'id="carChargingPreview"' not in html and 'id="planContainer"' in html
@@ -111,6 +119,27 @@ def test_web_preview_entry_points(base):
     holder.car_charging_report["generated_at"] = (now - timedelta(hours=1)).isoformat()
     expired = json.loads(asyncio.run(page.html_api_plan_data(request)).text)
     assert expired["unchanged"] is False and "description" not in expired["plan"]
+    # A change in the live plan must invalidate a cached native table.
+    request.rel_url.query["overrides_hash"] = expired["overrides_hash"]
+    end = (now + timedelta(hours=2)).isoformat()
+    accepted = {"status": "applied", "generated_at": now.isoformat(), "ev_window_end_at": end, "requested_ev_target_met": True, "vehicle_finishing": False}
+    holder.car_charging_report = accepted
+    ready = json.loads(asyncio.run(page.html_api_plan_data(request)).text)
+    assert ready["unchanged"] is False and ready["plan"]["ev_estimated_finish"] == end
+    request.rel_url.query["overrides_hash"] = ready["overrides_hash"]
+    for override in ({"vehicle_finishing": True}, {"requested_ev_target_met": False}, {"domestic_only": True}, {"ev_window_end_at": "bad"}, {"ev_window_end_at": now.isoformat()}, {"generated_at": (now - timedelta(hours=1)).isoformat()}):
+        holder.car_charging_report = {**accepted, **override}
+        changed = json.loads(asyncio.run(page.html_api_plan_data(request)).text)
+        assert not changed["unchanged"] and changed["plan"]["ev_estimated_finish"] is None, override
+        assert (changed["plan"]["vehicle_finishing"] is True) == bool(override.get("vehicle_finishing")), override
+    holder.car_charging_report = {**accepted, "status": "safety_economics_conflict", "ev_withdrawal_reason": "recurring_meter_stopped", "execution_reason": "native_baseline_unavailable"}
+    blocked = json.loads(asyncio.run(page.html_api_plan_data(request)).text)
+    assert blocked["plan"]["household_conflict"] and blocked["plan"]["ev_withdrawal_reason"] == "recurring_meter_stopped"
+    assert blocked["plan"]["ev_estimated_finish"] is None
+    request.rel_url.query["overrides_hash"] = blocked["overrides_hash"]
+    holder.car_charging_report["ev_withdrawal_reason"] = "connection_not_confirmed"
+    changed = json.loads(asyncio.run(page.html_api_plan_data(request)).text)
+    assert not changed["unchanged"] and changed["plan"]["ev_withdrawal_reason"] == "connection_not_confirmed"
 
 
 def test_domestic_readiness_preview_uses_paired_replay_and_no_ev_surface(base):

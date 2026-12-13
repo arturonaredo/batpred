@@ -32,7 +32,7 @@ import type { Plan } from '../types/plan'
 import type { PowerFlowData } from '../types/powerFlow'
 import { useStoredState } from '../hooks/useStoredState'
 import { formatMajorCurrency, formatRate, resolveCurrencySymbols } from '../utils/currency'
-import { formatCarName, formatCarStatus, formatOverviewStatus, formatWeatherStatus, getOverviewActions, getOverviewCarbonValues, getOverviewPowerTone, getOverviewSceneKey, getOverviewWeatherEffect, mapOverviewImagePoint, type OverviewWeatherEffect } from '../utils/overview'
+import { formatCarEstimatedFinish, formatCarName, formatCarStatus, formatOverviewStatus, formatWeatherStatus, getCarChargePowerMix, getEvWithdrawalMessage, getOverviewActions, getOverviewCarbonValues, getOverviewPowerTone, getOverviewSceneKey, getOverviewWeatherEffect, isCarCharging, mapOverviewImagePoint, type OverviewWeatherEffect } from '../utils/overview'
 
 import { formatMetricAge } from '../utils/metrics'
 
@@ -203,6 +203,17 @@ function OverviewCard({ className, icon, title, main, mainTone = '', mainSubvalu
   )
 }
 
+function GridPylon({ point }: { point: { x: number; y: number } }) {
+  return (
+    <g className="overview-grid-pylon" transform={`translate(${point.x} ${point.y})`} aria-hidden="true">
+      <path className="overview-grid-pylon-frame" d="M -38 0 L -14 -126 L 0 -158 L 14 -126 L 38 0 M -21 -86 H 21 M -27 -56 H 27 M -33 -28 H 33" />
+      <path className="overview-grid-pylon-lattice" d="M -35 -17 L 31 -48 M 35 -17 L -31 -48 M -29 -51 L 25 -79 M 29 -51 L -25 -79 M -22 -82 L 19 -112 M 22 -82 L -19 -112 M -16 -116 L 13 -139 M 16 -116 L -13 -139" />
+      <path className="overview-grid-pylon-crossarm" d="M -64 -108 H 64 M -51 -80 H 51 M -37 -54 H 37 M -15 -137 H 15" />
+      <path className="overview-grid-pylon-wires" d="M -82 -108 H -64 M 64 -108 H 82 M -67 -80 H -51 M 51 -80 H 67" />
+    </g>
+  )
+}
+
 function RainRow({ back = false }: { back?: boolean }) {
   const count = back ? 18 : 26
 
@@ -278,6 +289,48 @@ function Detail({ label, value, tone = '', subvalue }: { label: string; value: s
   )
 }
 
+function EvChargeDetails({ plan, powerFlow }: Pick<OverviewPageProps, 'plan' | 'powerFlow'>) {
+  const withdrawalMessage = getEvWithdrawalMessage(plan.ev_withdrawal_reason)
+  const drawingPower = powerFlow.car.charging
+  const inconsistent = plan.num_cars === 1 && drawingPower && !isCarCharging(powerFlow.car.status, drawingPower)
+  const chargeMix = getCarChargePowerMix(drawingPower, powerFlow)
+  const estimatedFinish = plan.num_cars === 1 && !plan.vehicle_finishing ? formatCarEstimatedFinish(plan.ev_estimated_finish) : null
+  const finishNote = drawingPower && !inconsistent && plan.num_cars === 1 && plan.vehicle_finishing === true
+    ? 'The vehicle decides when charging stops.'
+    : null
+
+  return (
+    <>
+      {inconsistent && (
+        <p className="overview-ev-message is-blocked" role="status">Power detected while the charger is reported off.</p>
+      )}
+      {withdrawalMessage && (
+        <p className={`overview-ev-message ${plan.ev_withdrawal_reason === 'recurring_meter_stopped' ? 'is-blocked' : 'is-waiting'}`} role="status">
+          {withdrawalMessage}
+        </p>
+      )}
+      {plan.household_conflict && (
+        <p className="overview-ev-message is-blocked" role="status">Home plan: safety or cost checks failed.</p>
+      )}
+      {chargeMix && (
+        <div className="overview-ev-power-mix" role="group" aria-label="Whole site supply">
+          <strong>Whole site supply</strong>
+          <Detail label="From grid" value={formatPower(chargeMix.grid_w)} />
+          <Detail label="From solar" value={formatPower(chargeMix.solar_w)} />
+          <Detail label="From battery" value={formatPower(chargeMix.battery_w)} />
+        </div>
+      )}
+      {estimatedFinish && (
+        <Detail
+          label="Estimated finish"
+          value={estimatedFinish}
+        />
+      )}
+      {!estimatedFinish && finishNote && <small className="overview-ev-finish-note">{finishNote}</small>}
+    </>
+  )
+}
+
 export default function OverviewPage({ plan, powerFlow, updatedAt, socBoundaries }: OverviewPageProps) {
   const [houseSettings, setHouseSettings] = useState<{ images: string[], positions: HousePositions | null }>({ images: [], positions: null })
   const [imageRatio, setImageRatio] = useState(1.25)
@@ -301,7 +354,12 @@ export default function OverviewPage({ plan, powerFlow, updatedAt, socBoundaries
   const currentRowIndex = plan.rows.findLastIndex((row) => new Date(row.time) <= new Date())
   const currentRow = plan.rows[currentRowIndex >= 0 ? currentRowIndex : 0]
   const currentRate = gridExporting ? currentRow?.export_rate : currentRow?.import_rate
-  const carStatus = formatCarStatus(powerFlow.car.status, powerFlow.car.charging)
+  const carIsCharging = isCarCharging(plan.num_cars > 1 ? null : powerFlow.car.status, powerFlow.car.charging)
+  const carStatus = formatCarStatus(
+    powerFlow.car.status,
+    carIsCharging,
+    plan.num_cars === 1 && plan.vehicle_finishing === true
+  )
   const batteryPowerTone = powerFlow.battery_charging ? 'is-charge' : ''
   const batteryState = powerFlow.battery_charging ? 'Charging' : powerFlow.battery_discharging ? 'Discharging' : 'Idle'
   const batteryStateTone = powerFlow.battery_charging ? 'is-charge' : 'is-muted'
@@ -498,14 +556,18 @@ export default function OverviewPage({ plan, powerFlow, updatedAt, socBoundaries
           </OverviewCard>
 
           {hasCar && (
-            <OverviewCard className="overview-card-ev" connector="car" icon={faCar} title={plan.num_cars > 1 ? 'EV Chargers (total)' : 'EV Charger'} main={formatPower(powerFlow.car.power)} mainTone={getOverviewPowerTone(powerFlow.car.power, powerFlow.car.charging ? 'is-charge' : '')}>
+            <OverviewCard className="overview-card-ev" connector="car" icon={faCar} title={plan.num_cars > 1 ? 'EV Chargers (total)' : 'EV Charger'} main={formatPower(powerFlow.car.power)} mainTone={getOverviewPowerTone(powerFlow.car.power, carIsCharging ? 'is-charge' : '')}>
               {plan.num_cars > 1 && powerFlow.car.cars?.length ? (
                 <>
                   <Detail label="Combined energy" value={formatEnergy(powerFlow.car.energy_today)} />
                   {powerFlow.car.cars.map((car, index) => (
                     <div className="overview-ev-car" key={index}>
                       <strong className="overview-ev-car-title">{formatCarName(car.name, index)}</strong>
-                      <Detail label="Status" value={formatCarStatus(car.status, car.charging === true)} tone={car.charging ? 'is-charge' : ''} />
+                      <Detail
+                        label="Status"
+                        value={formatCarStatus(car.status, isCarCharging(car.status, car.charging))}
+                        tone={isCarCharging(car.status, car.charging) ? 'is-charge' : ''}
+                      />
                       {car.soc !== null && <Detail label="Car SOC" value={`${car.soc.toFixed(0)}%`} />}
                     </div>
                   ))}
@@ -513,11 +575,12 @@ export default function OverviewPage({ plan, powerFlow, updatedAt, socBoundaries
               ) : (
                 <>
                   {powerFlow.car.cars?.[0]?.name && <strong className="overview-ev-car-title">{powerFlow.car.cars[0].name}</strong>}
-                  <Detail label="Status" value={carStatus} tone={powerFlow.car.charging ? 'is-charge' : ''} />
+                  <Detail label="Status" value={carStatus} tone={carIsCharging ? 'is-charge' : ''} />
                   {powerFlow.car.soc !== null && <Detail label="Car SOC" value={`${powerFlow.car.soc.toFixed(0)}%`} />}
                   <Detail label="Last session" value={formatEnergy(powerFlow.car.energy_today)} />
                 </>
               )}
+              <EvChargeDetails plan={plan} powerFlow={powerFlow} />
             </OverviewCard>
           )}
 
@@ -544,9 +607,7 @@ export default function OverviewPage({ plan, powerFlow, updatedAt, socBoundaries
               />
             )}
             <path className={`overview-flow overview-flow-grid ${gridExporting ? 'is-export is-active' : powerFlow.grid_importing ? 'is-import is-active' : 'is-idle'}`} d={gridExporting ? flowPaths.batteryToGrid : flowPaths.gridToBattery} markerEnd={gridExporting ? 'url(#overview-arrow-grid-export)' : 'url(#overview-arrow-grid-import)'} />
-            <g className="overview-grid-point" transform={`translate(${gridPoint.x} ${gridPoint.y})`}>
-              <circle r="13" />
-            </g>
+            <GridPylon point={gridPoint} />
           </svg>
         </figure>
 

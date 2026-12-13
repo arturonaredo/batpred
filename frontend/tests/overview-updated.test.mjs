@@ -153,10 +153,11 @@ test('multi-car EV card renders one row per car and waits for per-car rows', () 
   const plan = loadTs('../src/utils/plan.ts')
   const overview = loadTs('../src/utils/overview.ts', { require: specifier => specifier === './plan' ? plan : require(specifier) })
   const card = { exports: {} }
-  vm.runInNewContext(compile(`export function CarRows({ plan, powerFlow, carStatus }) { return (<>{${carRows.getText(tree)}}</>); }`), {
+  vm.runInNewContext(compile(`export function CarRows({ plan, powerFlow, carStatus }) { const carIsCharging = isCarCharging(powerFlow.car.status, powerFlow.car.charging); return (<>{${carRows.getText(tree)}}</>); }`), {
     module: card, exports: card.exports, require,
     Detail: ({ label, value }) => React.createElement('p', null, `${label}: ${value}`),
     formatCarName: overview.formatCarName, formatCarStatus: overview.formatCarStatus,
+    isCarCharging: overview.isCarCharging,
     formatEnergy: value => value === null ? 'n/a' : `${value} kWh`
   })
   const cars = [
@@ -175,4 +176,118 @@ test('multi-car EV card renders one row per car and waits for per-car rows', () 
   const empty = renderToStaticMarkup(React.createElement(card.exports.CarRows, { plan: { num_cars: 3 }, powerFlow: { car: { cars: [], energy_today: 4.2, soc: 68 } }, carStatus: 'Connected' }))
   assert.match(empty, /Last session: 4\.2 kWh/)
   assert.doesNotMatch(empty, /Combined energy/)
+})
+
+function renderEvChargeDetails(plan, car, site = {}) {
+  const component = tree.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'EvChargeDetails')
+  assert.ok(component, 'Overview must render the EV state, source split and estimate')
+  const loadTs = (url, extra = {}) => {
+    const loaded = { exports: {} }
+    vm.runInNewContext(compile(readFileSync(new URL(url, import.meta.url), 'utf8')), { module: loaded, exports: loaded.exports, ...extra })
+    return loaded.exports
+  }
+  const planUtils = loadTs('../src/utils/plan.ts')
+  const overview = loadTs('../src/utils/overview.ts', { require: specifier => specifier === './plan' ? planUtils : require(specifier) })
+  const detailNode = tree.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'Detail')
+  const detail = { exports: {} }
+  vm.runInNewContext(compile(`export ${detailNode.getText(tree)}`), {
+    module: detail, exports: detail.exports, require
+  })
+  const formatPowerNode = tree.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'formatPower')
+  const formatPowerModule = { exports: {} }
+  vm.runInNewContext(compile(`export ${formatPowerNode.getText(tree)}`), {
+    module: formatPowerModule, exports: formatPowerModule.exports, require
+  })
+  const card = { exports: {} }
+  vm.runInNewContext(compile(`export ${component.getText(tree)}`), {
+    module: card,
+    exports: card.exports,
+    require,
+    Detail: detail.exports.Detail,
+    formatPower: formatPowerModule.exports.formatPower,
+    getCarChargePowerMix: overview.getCarChargePowerMix,
+    getEvWithdrawalMessage: overview.getEvWithdrawalMessage,
+    formatCarEstimatedFinish: overview.formatCarEstimatedFinish,
+    isCarCharging: overview.isCarCharging
+  })
+  return renderToStaticMarkup(React.createElement(card.exports.EvChargeDetails, {
+    plan,
+    powerFlow: { ...site, car }
+  }))
+}
+
+test('EV charge details label the whole site supply rather than attributing each source to the car', () => {
+  const html = renderEvChargeDetails({ num_cars: 1 }, { charging: true }, {
+    grid_power: -1200, grid_importing: true, pv_power: 800, battery_power: 250, battery_discharging: true
+  })
+  assert.match(html, /Whole site/)
+  assert.match(html, /From grid.*1\.20 kW/)
+  assert.match(html, /From solar.*800 W/)
+  assert.match(html, /From battery.*250 W/)
+  assert.doesNotMatch(html, /Charge source|Forecast/)
+})
+
+test('EV details omit unknown source values and explain household conflicts independently', () => {
+  const { plan } = JSON.parse(readFileSync(new URL('./fixtures/plan-data-ev-waiting.json', import.meta.url), 'utf8'))
+  const html = renderEvChargeDetails(plan, { charging: false })
+  assert.match(html, /Home plan/)
+  assert.match(html, /vehicle connection/)
+  assert.doesNotMatch(html, /From grid|From solar|From battery|Estimated finish/)
+})
+
+test('Overview flags power despite an off status without confusing the first of several cars with the whole site', () => {
+  const car = { status: 'Off', charging: true, power: 6000 }
+  const site = { grid_power: -5500, grid_importing: true, pv_power: 1200, battery_power: 0, battery_discharging: false }
+  const single = renderEvChargeDetails({ num_cars: 1 }, car, site)
+  assert.match(single, /power.*reported off/i)
+  assert.match(single, /From grid.*5\.50 kW/)
+  assert.doesNotMatch(renderEvChargeDetails({ num_cars: 2 }, car, site), /reported off/i)
+  assert.doesNotMatch(renderEvChargeDetails({ num_cars: 1 }, { ...car, charging: false, power: 0 }, site), /reported off|Whole site/i)
+})
+
+test('EV details explain withdrawal reasons and keep finish time explicitly estimated', () => {
+  for (const [reason, message] of [
+    ['connection_not_confirmed', 'Waiting for the vehicle connection to be confirmed'],
+    ['recurring_meter_stopped', 'meter did not advance'],
+    ['ev_pause_threshold', 'home battery']
+  ]) {
+    const html = renderEvChargeDetails({ num_cars: 1, ev_withdrawal_reason: reason }, { charging: false })
+    assert.ok(html.includes(message), `expected the message for ${reason}`)
+  }
+
+  const estimate = renderEvChargeDetails({ num_cars: 1, ev_estimated_finish: '2026-10-03T18:35:00Z' }, { charging: true })
+  assert.match(estimate, /Estimated finish/)
+  const finish = renderEvChargeDetails({ num_cars: 1, vehicle_finishing: true }, { charging: true, status: 'charging' })
+  assert.doesNotMatch(finish, /Estimated finish/)
+  assert.match(finish, /vehicle decides when charging stops/i)
+  assert.doesNotMatch(finish, /stop at 100%/)
+})
+
+test('Overview anchors a recognizable electricity pylon at the shared grid-path endpoint', () => {
+  const pylon = tree.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'GridPylon')
+  assert.ok(pylon, 'Overview must render its grid pylon as a dedicated SVG component')
+  const pylonModule = { exports: {} }
+  vm.runInNewContext(compile(`export ${pylon.getText(tree)}`), {
+    module: pylonModule, exports: pylonModule.exports, require
+  })
+
+  const markup = renderToStaticMarkup(React.createElement(pylonModule.exports.GridPylon, {
+    point: { x: 1430, y: 480 }
+  }))
+  assert.match(markup, /aria-hidden="true"/)
+  assert.match(markup, /transform="translate\(1430 480\)"/)
+  assert.match(markup, /overview-grid-pylon-crossarm/)
+  assert.match(markup, /overview-grid-pylon-lattice/)
+
+  let attachedToGridPoint = false
+  function findGridPylon(node) {
+    if (ts.isJsxSelfClosingElement(node) && node.tagName.getText(tree) === 'GridPylon') {
+      attachedToGridPoint = node.attributes.properties.some(property =>
+        ts.isJsxAttribute(property) && property.name.getText(tree) === 'point' && property.initializer?.getText(tree) === '{gridPoint}'
+      )
+    }
+    ts.forEachChild(node, findGridPylon)
+  }
+  findGridPylon(tree)
+  assert.ok(attachedToGridPoint, 'the pylon must share the endpoint used by both import and export paths')
 })

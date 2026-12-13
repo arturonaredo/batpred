@@ -1,0 +1,10 @@
+{
+  "unchanged": false,
+  "plan": {
+    "num_cars": 1,
+    "ev_withdrawal_reason": "connection_not_confirmed",
+    "household_conflict": true,
+    "vehicle_finishing": null,
+    "ev_estimated_finish": null
+  }
+}

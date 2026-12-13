@@ -1,4 +1,5 @@
 import type { PlanRow } from '../types/plan'
+import type { PowerFlowData } from '../types/powerFlow'
 import { getEffectivePlanState, hasCarHoldBeforeExport } from './plan'
 
 export type OverviewAction = {
@@ -155,18 +156,58 @@ export function formatCarName(name: string | null | undefined, index: number): s
   return name?.trim() || `Car ${index + 1}`
 }
 
-/** Convert common charger states into the three labels used by the Overview card. */
-export function formatCarStatus(status: string | null, charging: boolean): string {
-  if (charging) return 'Charging'
-  if (!status || ['unknown', 'unavailable', 'none'].includes(status.trim().toLowerCase())) return 'Unavailable'
+/** Treat an explicit off state as authoritative over a conflicting charging flag. */
+export function isCarCharging(status: string | null, charging: boolean | null | undefined): boolean {
+  return charging === true && status?.trim().toLowerCase() !== 'off'
+}
 
-  const normalised = status.trim().toLowerCase()
+/** Keep the final draw distinct from a measured full battery. */
+export function formatCarStatus(status: string | null, charging: boolean, finishingAtFullCharge = false): string {
+  const normalised = status?.trim().toLowerCase() ?? ''
+  if (normalised === 'off') return 'Off'
+  if (isCarCharging(status, charging)) return finishingAtFullCharge ? 'Finishing charge' : 'Charging'
+  if (!status || ['unknown', 'unavailable', 'none'].includes(normalised)) return 'Unavailable'
+
   if (normalised.includes('unplug') || normalised.includes('disconnect') || /\bnot[\s_-]+(?:connected|plugged)/.test(normalised)) return 'Unplugged'
-  if (/\bnot[\s_-]+charging\b/.test(normalised)) return 'Not charging'
-  if (normalised.includes('charg')) return 'Charging'
+  if (normalised.includes('charg')) return 'Not charging'
   if (normalised.includes('connect') || normalised.includes('plug') || normalised.includes('waiting') || normalised.includes('paused')) return 'Connected'
 
   return status.replace(/[_-]+/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase())
+}
+
+const EV_WITHDRAWAL_MESSAGES: Record<string, string> = {
+  connection_not_confirmed: 'Waiting for the vehicle connection to be confirmed',
+  ev_not_home: 'Waiting for the vehicle to return',
+  recurring_arrival_soc_pending: 'Waiting for an updated vehicle battery reading',
+  recurring_meter_stopped: 'EV charging blocked: the meter did not advance. Check the car and cable.',
+  recurring_meter_cycle_unproven: 'Waiting for matching charger meter readings',
+  ev_pause_threshold: 'EV charging paused to protect the home battery reserve',
+  ev_restart_threshold: 'Waiting for the home battery to recover',
+  ev_target_already_reached: 'The car has reached its charge target'
+}
+
+/** Translate known EV withdrawal codes without exposing unknown backend values. */
+export function getEvWithdrawalMessage(reason: string | null | undefined): string | null {
+  const key = reason?.trim().toLowerCase() ?? ''
+  return Object.hasOwn(EV_WITHDRAWAL_MESSAGES, key) ? EV_WITHDRAWAL_MESSAGES[key] : null
+}
+
+/** Simultaneous site inputs, not an attribution of individual watts to the car. */
+export function getCarChargePowerMix(charging: boolean, flow: PowerFlowData) {
+  if (!charging || ![flow.grid_power, flow.pv_power, flow.battery_power].every(Number.isFinite)) return null
+  return {
+    grid_w: flow.grid_importing ? Math.max(0, -flow.grid_power) : 0,
+    solar_w: Math.max(0, flow.pv_power),
+    battery_w: flow.battery_discharging ? Math.max(0, flow.battery_power) : 0
+  }
+}
+
+/** Format a backend finish timestamp as a time while keeping invalid values hidden. */
+export function formatCarEstimatedFinish(value: string | null | undefined): string | null {
+  if (!value) return null
+  const finish = new Date(value)
+  if (!Number.isFinite(finish.getTime())) return null
+  return finish.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 }
 
 const WEATHER_LABELS: Record<string, string> = {

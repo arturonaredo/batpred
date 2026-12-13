@@ -351,6 +351,40 @@
   overflow-wrap: anywhere;
 }
 
+.overview-ev-message {
+  margin: 0.15rem 0;
+  padding: 0.55rem 0.65rem;
+  border-radius: 0.55rem;
+  font-size: 0.78rem;
+  font-weight: 650;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.overview-ev-message.is-waiting {
+  background: color-mix(in srgb, var(--color-charge) 10%, transparent);
+  color: var(--color-charge-text);
+}
+
+.overview-ev-message.is-blocked {
+  background: color-mix(in srgb, var(--color-warning) 14%, transparent);
+  color: var(--color-warning-text);
+}
+
+.overview-ev-power-mix {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+  margin-top: 0.35rem;
+  font-size: 0.8rem;
+}
+
+.overview-ev-finish-note {
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
 
 .overview-detail {
   display: grid;
@@ -753,14 +787,39 @@
   fill: #374151;
 }
 
-.overview-page:not(.is-night) .overview-grid-point circle {
+.overview-grid-pylon {
+  fill: none;
+  stroke: var(--color-flow-grid);
+  stroke-width: 7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 1px 2px rgb(255 255 255 / 92%));
+}
+
+.overview-grid-pylon-frame {
+  stroke-width: 8;
+}
+
+.overview-grid-pylon-lattice {
+  stroke-width: 4;
+}
+
+.overview-grid-pylon-crossarm {
+  stroke-width: 6;
+}
+
+.overview-grid-pylon-wires {
+  stroke-width: 3;
+}
+
+.overview-page:not(.is-night) .overview-grid-pylon {
   stroke: #374151;
 }
 
-.overview-grid-point circle {
-  fill: var(--color-surface);
-  stroke: var(--color-flow-grid);
-  stroke-width: 7;
+[data-theme='dark'] .overview-grid-pylon,
+.overview-page.is-night .overview-grid-pylon {
+  stroke: #e2e8f0;
+  filter: drop-shadow(0 1px 2px rgb(15 23 42 / 95%));
 }
 
 .overview-battery-icon {

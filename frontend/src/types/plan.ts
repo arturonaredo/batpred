@@ -79,6 +79,10 @@ export type Plan = {
   carbon_enable?: boolean
   car_charging_from_battery: boolean
   car_energy_reported_load: boolean
+  ev_withdrawal_reason?: string | null
+  vehicle_finishing?: boolean | null
+  household_conflict?: boolean
+  ev_estimated_finish?: string | null
   description?: string[]
   totals?: {
     total_cost: number

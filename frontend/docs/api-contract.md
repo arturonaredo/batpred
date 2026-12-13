@@ -12,6 +12,25 @@ test when a new field affects the UI.
 Returns the active plan, previous-day plan, baseline plan, and manual
 overrides. The current plan is in `plan.rows`.
 
+### EV decisions in Overview
+
+The following optional fields belong to `plan`, not to an individual
+half-hour row. They may change without the plan table changing. See the
+[waiting example](../tests/fixtures/plan-data-ev-waiting.json).
+
+| Field | Meaning |
+| --- | --- |
+| `ev_withdrawal_reason` | EV permission was withheld. Only translate known codes. |
+| `household_conflict` | The home plan failed a safety or cost check. This can coexist with an EV reason. |
+| `vehicle_finishing` | An active charge with a full target is in its final stretch. This does not prove a measured 100%. |
+| `ev_estimated_finish` | Future ISO timestamp for an accepted full-target schedule, not a cut-off. Absent or null during vehicle-controlled finishing. |
+
+Use the power-flow response to show actual power. The combined `car.charging`
+flag reflects charger demand, not permission; `car.status` may refer to a
+different instant or just the first vehicle. Grid imports have negative
+`grid_power` and battery discharge has positive `battery_power`. These are
+whole-site measurements, not dedicated meters for each source at the EV.
+
 ### Important row fields
 
 | Field | Meaning |

@@ -25,7 +25,7 @@ vm.runInNewContext(compiled, {
   }
 })
 
-const { formatCarName, formatCarStatus, formatOverviewAction, formatWeatherStatus, getOverviewActions, getOverviewCarbonValues, getOverviewPowerTone, getOverviewSceneKey, getOverviewWeatherEffect, mapOverviewImagePoint } = module.exports
+const { formatCarEstimatedFinish, formatCarName, formatCarStatus, formatOverviewAction, formatWeatherStatus, getCarChargePowerMix, getEvWithdrawalMessage, getOverviewActions, getOverviewCarbonValues, getOverviewPowerTone, getOverviewSceneKey, getOverviewWeatherEffect, isCarCharging, mapOverviewImagePoint } = module.exports
 
 test('car names fall back to each car position when empty or missing', () => {
   assert.equal(formatCarName('  Family car  ', 0), 'Family car')
@@ -161,5 +161,36 @@ test('charger and Predbat states are expanded into readable labels', () => {
   assert.equal(formatCarStatus('Not plugged in', false), 'Unplugged')
   assert.equal(formatCarStatus('Connected', true), 'Charging')
   assert.equal(formatCarStatus('waiting_for_charge', true), 'Charging')
+  assert.equal(formatCarStatus('charging', true, true), 'Finishing charge')
+  assert.equal(formatCarStatus('off', true, true), 'Off')
+  assert.equal(formatCarStatus('charging', false), 'Not charging')
+  assert.equal(isCarCharging('off', true), false)
+  assert.equal(isCarCharging('charging', true), true)
   assert.equal(formatOverviewAction('Hold for car'), 'Hold for Car')
+})
+
+test('EV withdrawal reasons explain awaiting plug and household limits without exposing unknown codes', () => {
+  assert.equal(getEvWithdrawalMessage('connection_not_confirmed'), 'Waiting for the vehicle connection to be confirmed')
+  assert.match(getEvWithdrawalMessage('recurring_meter_stopped'), /meter did not advance/i)
+  assert.match(getEvWithdrawalMessage('ev_pause_threshold'), /home battery/i)
+  assert.match(getEvWithdrawalMessage('ev_restart_threshold'), /home battery/i)
+  assert.equal(getEvWithdrawalMessage('constructor'), null)
+  assert.equal(getEvWithdrawalMessage('new_backend_reason'), null)
+  assert.equal(getEvWithdrawalMessage(null), null)
+})
+
+test('power supplied to the site excludes export and battery charging', () => {
+  const flow = { grid_power: -1200, pv_power: 800, battery_power: 250, grid_importing: true, battery_discharging: true }
+  assert.deepEqual({ ...getCarChargePowerMix(true, flow) }, { grid_w: 1200, solar_w: 800, battery_w: 250 })
+  assert.equal(getCarChargePowerMix(false, flow), null)
+  assert.equal(getCarChargePowerMix(true, { ...flow, battery_power: null }), null)
+  assert.equal(getCarChargePowerMix(true, { ...flow, pv_power: NaN }), null)
+  const exporting = { ...flow, grid_power: 300, battery_power: -100, grid_importing: false, battery_discharging: false }
+  assert.deepEqual({ ...getCarChargePowerMix(true, exporting) }, { grid_w: 0, solar_w: 800, battery_w: 0 })
+})
+
+test('estimated EV finish accepts only a valid timestamp and formats it as an estimate time', () => {
+  assert.match(formatCarEstimatedFinish('2026-10-03T18:35:00Z'), /^\d{2}:\d{2}$/)
+  assert.equal(formatCarEstimatedFinish('not a timestamp'), null)
+  assert.equal(formatCarEstimatedFinish(null), null)
 })

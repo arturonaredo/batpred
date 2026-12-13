@@ -233,6 +233,37 @@ class UIFileResponse(web.FileResponse):
             await super()._start_compression(request)
 
 
+def _overview_ev_details(report):
+    """Expose current EV and domestic decisions independently, without a private replay preview."""
+    details = {"ev_withdrawal_reason": None, "vehicle_finishing": None, "ev_estimated_finish": None, "household_conflict": False}
+    if not isinstance(report, dict):
+        return details
+    now = datetime.now(timezone.utc)
+    try:
+        if not timedelta(0) <= now - datetime.fromisoformat(report["generated_at"]) < timedelta(minutes=10):
+            return details
+    except (ValueError, KeyError, TypeError):
+        return details
+    status = report.get("status")
+    details["household_conflict"] = status == "safety_economics_conflict"
+    reason = report.get("ev_withdrawal_reason") or report.get("household_unavailable_reason")
+    if not reason and status in ("apply_blocked", "household_waiting"):
+        reason = report.get("execution_reason")
+    if isinstance(reason, str) and reason.strip():
+        details["ev_withdrawal_reason"] = reason
+    if status != "applied" or report.get("domestic_only") or reason:
+        return details
+    details["vehicle_finishing"] = report.get("vehicle_finishing") is True
+    if not details["vehicle_finishing"] and report.get("requested_ev_target_met") is True:
+        try:
+            end = datetime.fromisoformat(report["ev_window_end_at"])
+            if end > now:
+                details["ev_estimated_finish"] = end.isoformat()
+        except (ValueError, KeyError, TypeError):
+            pass
+    return details
+
+
 def _optional_float(value):
     """Return a finite float for an optional Home Assistant value, otherwise None."""
     try:
@@ -3427,6 +3458,7 @@ chart.render();
         # Get JSON data (with timestamps embedded in the JSON)
         plan_json = self.get_state_wrapper(entity_id=plan_entity, attribute="raw", default=None)
         demand_text = None
+        ev_details = None
         if plan_json:
             # Work on our own copy rather than modifying the
             # object returned from Home Assistant state.
@@ -3436,6 +3468,8 @@ chart.render();
 
             plan_json["car_energy_reported_load"] = bool(getattr(self.base, "car_energy_reported_load", False))
             report = getattr(self.base, "car_charging_report", None)
+            ev_details = _overview_ev_details(report)
+            plan_json.update(ev_details)
             if isinstance(report, dict) and report.get("ev_available") is False:
                 forecast = report.get("conditional_ev_demand")
                 if isinstance(forecast, dict) and forecast.get("execution_permission") is False and isinstance(forecast.get("summary"), str):
@@ -3491,6 +3525,9 @@ chart.render();
 
         # Calculate hash of overrides for change detection
         overrides_json = json.dumps(overrides, sort_keys=True)
+        if ev_details:
+            # The lease can change while the native table timestamp stays fixed.
+            overrides_json += json.dumps(ev_details, sort_keys=True)
         if demand_text:
             # The live explanation can appear or expire without a new native table timestamp.
             overrides_json += json.dumps(demand_text)
