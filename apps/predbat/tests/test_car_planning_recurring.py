@@ -3355,7 +3355,7 @@ def test_vehicle_finishes_full_charge(base):
     from unit_test import create_predbat
 
     for priority in ("now", "cost"):
-        for case in ("before", "together", "meter_full", "vehicle_full", "lower", "stalled", "stale", "relay_off"):
+        for case in ("before", "together", "meter_full", "vehicle_full", "cheaper_later", "lower", "stalled", "stale", "relay_off"):
             base = create_predbat()
             recurring_inputs(base)
             settings = car_settings(base)
@@ -3366,6 +3366,8 @@ def test_vehicle_finishes_full_charge(base):
             base.car_charging_battery_size[0] = 20.0
             base.car_charging_limit[0] = 19.6 if case == "lower" else 20.0
             base.car_charging_loss = 0.9
+            if case == "cheaper_later":
+                base.car_charging_plan_time = [(start + timedelta(minutes=60)).strftime("%H:%M:%S")]
             initial = start - timedelta(minutes=1)
             _set_entity(base, settings["soc_entity"], "98" if case == "meter_full" else "96", last_changed=initial, last_updated=initial, attributes={"retrievalstatus": "VALID"})
             assert resolve_recurring_session(base, now=start)["status"] == "ready"
@@ -3375,7 +3377,7 @@ def test_vehicle_finishes_full_charge(base):
             power = "sensor.test_ev_power"
             _set_entity(base, power, "6", last_changed=start, last_updated=sample, attributes={"unit_of_measurement": "kW"})
             if case != "meter_full":
-                _set_entity(base, settings["soc_entity"], "100" if case in ("vehicle_full", "stalled", "stale", "relay_off") else "98", last_changed=sample, last_updated=sample, attributes={"retrievalstatus": "VALID"})
+                _set_entity(base, settings["soc_entity"], "100" if case in ("vehicle_full", "cheaper_later", "stalled", "stale", "relay_off") else "98", last_changed=sample, last_updated=sample, attributes={"retrievalstatus": "VALID"})
             if case != "together":
                 assert resolve_recurring_session(base, now=sample)["status"] == "ready"
             _set_entity(base, "sensor.test_ev_energy", "100.5", last_changed=batch, last_updated=batch, attributes={"unit_of_measurement": "kWh"})
@@ -3390,13 +3392,15 @@ def test_vehicle_finishes_full_charge(base):
                 assert outcome["reason"] == "recurring_meter_stopped", outcome
                 continue
             obs = outcome["observation"]
-            expected = 20 if case in ("meter_full", "vehicle_full", "stale", "relay_off") else 19.6
+            expected = 20 if case in ("meter_full", "vehicle_full", "cheaper_later", "stale", "relay_off") else 19.6
             assert abs(obs["ev_soc"] - expected) < 1e-6, (case, obs)
             base.now_utc = base.plan_last_updated = batch
             base.minutes_now += 5
             base.plan_last_updated_minutes = base.minutes_now
             for minute in range(base.minutes_now, base.minutes_now + base.forecast_minutes):
                 base.rate_import.setdefault(minute, 10)
+                if case == "cheaper_later":
+                    base.rate_import[minute] = 45 if minute < base.minutes_now + 30 else 4
                 base.rate_export.setdefault(minute, 0)
             slot = "binary_sensor." + base.prefix + "_car_charging_slot"
             with patch("car_charging_plan._observation_clock", return_value=end):
@@ -3409,7 +3413,9 @@ def test_vehicle_finishes_full_charge(base):
                 continue
             assert state == "on", (priority, case, state, report.get("execution_reason"))
             assert report["vehicle_finishing"] and report["ev_initial_state"]["ev_soc_kwh"] == obs["ev_soc"]
-            assert obs["observed_target_met"] == (case == "vehicle_full")
+            assert obs["observed_target_met"] == (case in ("vehicle_full", "cheaper_later"))
+            if case == "cheaper_later":
+                assert report["proposed_ev_windows"][0]["start"] == base.minutes_now
             if expected == 20:
                 idle = end + timedelta(seconds=10)
                 _set_entity(base, power, "0.003", last_changed=idle, last_updated=idle, attributes={"unit_of_measurement": "kW"})

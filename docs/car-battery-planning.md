@@ -188,7 +188,9 @@ replays and the economic checks, stopping remains possible. This preference neve
 extends a lease or bypasses dispatch checks.
 NOW still obeys availability, consent, reserve, hysteresis and cooldown;
 `immediate_start_not_validated` is a bounded search result, not physical impossibility.
-A satisfied target requests no extra charging. Priority changes take effect on the
+A satisfied target requests no new start. During a vehicle-controlled finish
+at 100%, COST only considers continuing the existing draw: it cannot move
+those two steps to a cheaper period. Priority changes take effect on the
 next update-loop tick, not as direct relay commands.
 
 `car_charging_priority` may reference an HA `input_select` or `select` whose values

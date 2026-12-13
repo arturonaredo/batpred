@@ -1383,6 +1383,12 @@ def _search_joint_cost_candidates(base, options, native_snapshot, configured_can
             attempts.append(attempt_record)
             continue
         _validate_candidate_modes(trial, result)
+        # The two-step allowance represents a draw already in progress, not
+        # energy the car could be asked to take later at a cheaper price.
+        if (options.get("confirmed_observation") or {}).get("vehicle_finishing") and any(action.ev_action != "on" for action in result.actions[:2]):
+            attempt_record["economic_rejection"] = "ev_finish_cannot_be_deferred"
+            attempts.append(attempt_record)
+            continue
         if saved_windows is None or saved_checks is None:
             candidate_windows, candidate_checks = _replay_candidate(base, trial, result, slots)
         else:
