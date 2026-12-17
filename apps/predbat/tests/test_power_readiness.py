@@ -420,6 +420,115 @@ def test_cheap_only_peak_cover_uses_authorised_cap_without_economic_solver(base)
     assert base.args == before
 
 
+def test_full_first_night_does_not_exhaust_second_night_retries(base):
+    """A second evening peak needs more than the second buffer, not more than a full first battery."""
+    from car_charging_plan import _replay_candidate, build_native_slots
+    from power_readiness import prepare_candidate, stage_household_readiness
+
+    options, _, seed = _inputs(base, minutes=2880)
+    base.args["battery_power_readiness"].update(target_soc_percent=35, maximum_soc_percent=70, daily_energy_margin_kwh=3.0)
+    base.battery_rate_max_charge = base.battery_rate_max_charge_dc = 8 / 60
+    base.rate_import_replicated = {}
+    base.rate_import_base_replicated = {}
+    for offset in range(2880):
+        cheap = offset % 1440 < 480
+        minute = base.minutes_now + offset
+        base.rate_import[minute] = base.rate_import_base[minute] = 8.1 if cheap else 19.1
+        if offset % 5 == 0:
+            load = 0.5 if cheap else (2.0 if offset < 1440 else 1.2)
+            base.load_minutes_step[offset] = base.load_minutes_step10[offset] = load / 12
+            base.pv_forecast_minute_step[offset] = base.pv_forecast_minute10_step[offset] = 0
+    peak = 1440 + 19 * 60 + 15
+    base.load_minutes_step10 = base.load_minutes_step.copy()
+    base.load_minutes_step10[peak] = 8.0928 / 12
+    slots = build_native_slots(base, options)
+    first = prepare_candidate(base, options, seed, slots, ([], [], []))
+    assert [period["target_soc_percent"] for period in first.power_readiness["periods"]] == [100, 35]
+    _, checks = _replay_candidate(base, options, first, slots)
+    assert checks["nominal"]["passed"] and checks["pv10"]["reasons"] == ["site_import_exceeded"], checks
+
+    report = stage_household_readiness(base, options, slots, "test_two_nights")
+    assert report["status"] == "candidate", report["power_readiness_target_attempts"]
+    attempts = report["power_readiness_target_attempts"]
+    assert attempts[0]["period_targets"] == [100, 35] and not attempts[0]["paired_safe"]
+    target = attempts[-1]["period_targets"][1]
+    assert 35 < target <= 70 and attempts[-1]["paired_safe"]
+    for check in report["native_checks"].values():
+        assert check["passed"] and check["checked_minutes"] == 2880 and check["peak_import_w"] <= 6000 + 1e-6
+    for command in base.car_charging_pending["commands"]:
+        offset = command["start"] - base.minutes_now
+        assert not command["ev_on"]
+        assert command["target_soc"] == (100 if offset < 480 else target if 1440 <= offset < 1920 else 0)
+
+    # A published first day must not give an unverified second day a 100% ceiling.
+    base.car_charging_pending = None
+    for offset in range(1920, peak, 5):
+        base.load_minutes_step10[offset] = 2.0 / 12
+    rejected = stage_household_readiness(base, options, build_native_slots(base, options), "test_peak_cap")
+    assert rejected["execution_reason"] == "power_readiness_native_replay_failed"
+    assert rejected["power_readiness_target_attempts"][-1]["period_targets"] == [100, 70]
+    assert base.car_charging_pending is None
+
+    # A higher native target is not a buffer override. It must come from the
+    # same cycle and cover the entire cheap band, and still pass both replays.
+    from power_readiness import readiness_input_fingerprint
+
+    now = base.minutes_now
+    base.plan_valid = True
+    base.plan_last_updated_minutes = now
+    base.plan_last_updated = base.now_utc - timedelta(minutes=5)
+    base.plan_made_by_version = base.running_version
+    base.calculate_plan_every = 10
+    base.export_window_best = []
+    base.export_limits_best = []
+    base.charge_window_best = [{"start": now, "end": now + 480}, {"start": now + 1440, "end": now + 1920}]
+    base.charge_limit_best = [31.15, base.soc_max]
+    slots = build_native_slots(base, options)
+    stale = stage_household_readiness(base, options, slots, "test_stale")
+    assert stale["execution_reason"] == "power_readiness_native_replay_failed"
+    base.plan_last_updated = base.now_utc
+    base.charge_window_best[1]["start"] += 5
+    partial = stage_household_readiness(base, options, slots, "test_partial")
+    assert partial["execution_reason"] == "power_readiness_native_replay_failed"
+    base.charge_window_best[1]["start"] -= 5
+    rescued = stage_household_readiness(base, options, slots, "test_native_target")
+    assert rescued["status"] == "candidate", rescued["power_readiness_target_attempts"]
+    last = rescued["power_readiness_target_attempts"][-1]
+    assert last["strategy"] == "preserve_native_cheap_targets" and last["period_targets"] == [100, 100]
+    assert all(check["passed"] and check["checked_minutes"] == 2880 and check["peak_import_w"] <= 6000 + 1e-6 for check in rescued["native_checks"].values())
+    pending = base.car_charging_pending
+    for command in pending["commands"]:
+        assert not command["ev_on"] and command["target_soc"] == (100 if (command["start"] - now) % 1440 < 480 else 0)
+    assert pending["readiness_input_fingerprint"] == readiness_input_fingerprint(base)
+    base.charge_limit_best[1] = 25.15
+    assert pending["readiness_input_fingerprint"] != readiness_input_fingerprint(base)
+
+    # The joint planner reuses its still-valid domestic plan between refreshes.
+    # Revalidate it with the current forecasts, never beyond its refresh deadline.
+    base.charge_limit_best[1] = base.soc_max
+    base.plan_last_updated_minutes = now - 5
+    base.plan_last_updated = base.now_utc - timedelta(minutes=5)
+    base.car_charging_pending = None
+    reused = stage_household_readiness(base, options, slots, "test_reuse")
+    assert reused["status"] == "candidate", reused["power_readiness_target_attempts"]
+    assert reused["power_readiness_target_attempts"][-1]["period_targets"] == [100, 100]
+    base.plan_last_updated_minutes = now - 10
+    base.plan_last_updated = base.now_utc - timedelta(minutes=10)
+    base.car_charging_pending = None
+    expired = stage_household_readiness(base, options, slots, "test_expired")
+    assert expired["execution_reason"] == "power_readiness_native_replay_failed"
+    assert base.car_charging_pending is None
+
+    base.plan_last_updated_minutes = now
+    base.plan_last_updated = base.now_utc
+    base.car_charging_pending = None
+    base.load_minutes_step10[peak] = 18 / 12
+    unsafe = stage_household_readiness(base, options, build_native_slots(base, options), "test_overload")
+    assert not unsafe["power_readiness_target_attempts"][-1]["paired_safe"]
+    assert unsafe["execution_reason"] == "power_readiness_native_replay_failed"
+    assert base.car_charging_pending is None
+
+
 def test_peak_rescue_uses_a_bounded_precharge_after_cheap_only_replay_fails(base):
     """A narrowly timed OFF-EV precharge can resolve a real peak under paired native replay."""
     from car_charging_plan import _replay_candidate, build_native_slots
@@ -1275,6 +1384,7 @@ def run_power_readiness_tests(base):
     test_continuous_targets_require_real_paired_non_regression(base)
     test_cheap_peak_cover_rejects_unapproved_targets_and_ev_authority(base)
     test_cheap_only_peak_cover_uses_authorised_cap_without_economic_solver(base)
+    test_full_first_night_does_not_exhaust_second_night_retries(base)
     test_peak_rescue_uses_a_bounded_precharge_after_cheap_only_replay_fails(base)
     test_peak_precharge_rolling_reschedule(base)
     test_peak_precharge_does_not_spend_daily_margin_above_peak_cap(base)

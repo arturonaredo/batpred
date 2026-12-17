@@ -400,15 +400,27 @@ too low, an eligible readiness service can prepare domestic energy with the EV
 OFF instead of blocking its own recovery. This does not enable the household
 economic optimiser, relax EV pause/restart or cooldown, or grant EV permission.
 
-Domestic readiness first replays the normal buffer target. If that would be
-unsafe before a later household peak, it can try higher targets in five-point
-steps, up to `maximum_soc_percent` for peak-only readiness or physical capacity
-for a tariff-verified daily target. By default every trial keeps the EV OFF,
-charges only in the same eligible cheap bands and uses Demand outside them. It does not invoke
-the household economic optimiser or add expensive charging. Both complete native
+Domestic readiness first replays the normal targets. If that would be unsafe
+before a later household peak, it raises the lowest eligible target in
+five-point steps without reducing higher targets. Each cheap band has its own
+ceiling: `maximum_soc_percent` for peak-only readiness or physical capacity for
+a tariff-verified daily target. A full first night does not prevent trying a
+higher target for the second night.
+
+With the daily margin enabled, if both simulations are complete and the only
+remaining failure is excessive import, one last trial can preserve higher
+targets from a valid, unexpired native plan without exports. Each such target
+must cover its whole cheap band. This trial adds no charging minutes and
+inherits no permission to operate the EV. It replays the proposed controls
+against the current forecasts, not the forecasts used to make the earlier plan.
+
+These trials keep the EV OFF, charge only in the same eligible cheap bands and
+use Demand outside them. They do not invoke the household economic optimiser
+or add expensive charging. Both complete native
 scenarios must pass electrical and EV safety checks before dispatch; a reported
 service-target shortfall alone does not block a safe best-effort candidate.
-`power_readiness_target_attempts` records the trials and shortfalls. These are
+`power_readiness_target_attempts` records the trials and shortfalls, including
+`period_targets` in chronological order for cheap-band trials. These are
 preparation limits, not a rigid reserve or an instruction to keep the battery
 permanently at that percentage.
 

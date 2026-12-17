@@ -366,6 +366,13 @@ def _readiness_window_mask(slots, actions, requested, minimum, initial_mode, ini
     return [target if mask & (1 << (len(slots) - 1 - index)) else 0 for index, target in enumerate(requested)], conflict
 
 
+def _service_target_cap(period, settings):
+    """Only the band with a verified daily requirement can exceed the peak buffer cap."""
+    if settings["daily_energy_margin_kwh"] > 0 and period["daily_energy_margin_status"] == "published":
+        return 100
+    return int(settings["maximum_soc_percent"])
+
+
 def prepare_candidate(base, options, result, slots, windows=None, service_target_percent=None):
     """Overlay the same independent readiness targets on candidate or reference controls."""
     profile = readiness_profile(base, options, result, slots)
@@ -373,14 +380,14 @@ def prepare_candidate(base, options, result, slots, windows=None, service_target
         return result
     if service_target_percent is not None:
         settings = readiness_settings(base)
-        daily_target_authorized = settings["daily_energy_margin_kwh"] > 0 and any(period.get("daily_energy_margin_status") == "published" for period in profile["periods"])
-        maximum_target = 100 if daily_target_authorized else settings["maximum_soc_percent"]
+        maximum_target = max(_service_target_cap(period, settings) for period in profile["periods"])
         if type(service_target_percent) is not int or not settings["target_soc_percent"] <= service_target_percent <= maximum_target:
             raise ValueError("Readiness replay target exceeds authorised bounds")
         if options.get("house_only") is not True or any(action.ev_action != "off" for action in result.actions):
             raise ValueError("Readiness replay target requires an OFF-EV household service")
         for period in profile["periods"]:
-            period["target_soc_percent"] = max(period["target_soc_percent"], service_target_percent)
+            floor = min(service_target_percent, _service_target_cap(period, settings))
+            period["target_soc_percent"] = max(period["target_soc_percent"], floor)
         profile["target_soc_percent"] = max(period["target_soc_percent"] for period in profile["periods"])
     from car_charging_plan import _native_windows, _solver_charge_run_limits
     from battery_window import window_conflict
@@ -633,6 +640,60 @@ def _peak_precharge_candidate(base, result, slots, precharge):
     return candidate
 
 
+def _current_native_targets(base):
+    """Return whole-percent limits only while the ordinary plan is valid for this joint cycle."""
+    from car_charging_household import _snapshot_native_plan
+    from const import RUN_EVERY
+
+    updated = getattr(base, "plan_last_updated", None)
+    updated_minute = getattr(base, "plan_last_updated_minutes", None)
+    if updated is None or type(updated_minute) is not int or not 0 <= updated_minute <= base.minutes_now:
+        return []
+    if updated != base.now_utc:
+        # Match plan_once: a retained plan must still cover the next dispatch.
+        # Do not carry targets across midnight, a version change or a clock jump.
+        age = (base.now_utc - updated).total_seconds() / 60
+        if age <= 0 or age != base.minutes_now - updated_minute or age + RUN_EVERY > base.calculate_plan_every:
+            return []
+        if not base.plan_made_by_version or base.plan_made_by_version != base.running_version:
+            return []
+    elif updated_minute != base.minutes_now:
+        return []
+    # The native plan stores limits to three decimal places. Accept a rounded
+    # full battery without changing either the snapshot validator or real capacity.
+    source = copy(base)
+    source.soc_max = max(base.soc_max, round(base.soc_max, 3))
+    snapshot = _snapshot_native_plan(source)
+    if not snapshot:
+        return []
+    return [(window["start"], window["end"], round(100 * min(limit, base.soc_max) / base.soc_max)) for window, limit in zip(snapshot["charge_windows"], snapshot["charge_limits"])]
+
+
+def _preserve_native_cheap_targets(base, result, checks):
+    """Try higher existing cheap targets without inheriting any native modes, windows or authority."""
+    if set(checks) != {"nominal", "pv10"} or any(check.get("checked_minutes") != base.forecast_minutes for check in checks.values()):
+        return False
+    failed = [check for check in checks.values() if not check.get("passed")]
+    if not failed or any(set(check.get("reasons", ())) != {"site_import_exceeded"} for check in failed):
+        return False
+    native = _current_native_targets(base)
+    _, windows, limits = result.native_policy_windows
+    changed = False
+    for period in result.power_readiness["periods"]:
+        target = next((value for start, end, value in native if start <= period["start"] and period["end"] <= end), 0)
+        if target <= period["target_soc_percent"]:
+            continue
+        # Keep the readiness dwell mask, including all deferred minutes.
+        for index, window in enumerate(windows):
+            if period["start"] <= window["start"] and window["end"] <= period["end"]:
+                limits[index] = base.soc_max * target / 100
+                period["target_soc_percent"] = target
+                changed = True
+    if changed:
+        result.power_readiness["target_soc_percent"] = max(period["target_soc_percent"] for period in result.power_readiness["periods"])
+    return changed
+
+
 def readiness_input_fingerprint(base):
     """Bind a domestic service to actual tariff and forecast inputs while SOC is independently replayed."""
     import hashlib
@@ -649,6 +710,8 @@ def readiness_input_fingerprint(base):
     }
     if settings.get("peak_precharge_price_ceiling") is not None or settings.get("daily_energy_margin_kwh"):
         payload["published_rates"] = [_published_rate(base, minute) for minute in range(base.minutes_now, base.minutes_now + base.forecast_minutes)]
+    if settings.get("daily_energy_margin_kwh"):
+        payload["native_targets"] = _current_native_targets(base)
     return hashlib.sha256(json.dumps(payload, sort_keys=True, allow_nan=False).encode()).hexdigest()
 
 
@@ -663,37 +726,38 @@ def stage_household_readiness(base, options, slots, unavailable_reason):
     result = prepare_candidate(base, options, seed, slots, ([], [], []))
     if not getattr(result, "power_readiness", {}).get("active"):
         return None
-    windows, checks = _replay_candidate(base, options, result, slots)
-    attempts = [
-        {
-            "target_soc_percent": result.power_readiness["target_soc_percent"],
-            "paired_safe": _paired_passed(checks, base.forecast_minutes),
-            "target_achieved": all(check.get("readiness_target_achieved", True) for check in checks.values()),
-            "target_shortfall_kwh": max((check.get("readiness_target_shortfall_kwh", 0.0) for check in checks.values()), default=0.0),
-        }
-    ]
-    if not attempts[-1]["paired_safe"] and options.get("house_only") is True:
-        initial_target = result.power_readiness["target_soc_percent"]
-        settings = readiness_settings(base)
-        daily_target_authorized = settings["daily_energy_margin_kwh"] > 0 and any(period.get("daily_energy_margin_status") == "published" for period in result.power_readiness["periods"])
-        maximum = 100 if daily_target_authorized else settings["maximum_soc_percent"]
-        # Search only more stored energy inside the same eligible cheap bands.
-        # Every trial keeps EV OFF and Demand outside those bands: no tariff
-        # optimiser, new expensive charge window or reduced replay horizon.
-        targets = list(range(initial_target + 5, maximum, 5)) + ([maximum] if maximum > initial_target else [])
-        for target in targets:
-            result = prepare_candidate(base, options, seed, slots, ([], [], []), service_target_percent=target)
-            windows, checks = _replay_candidate(base, options, result, slots)
-            attempts.append(
-                {
-                    "target_soc_percent": target,
-                    "paired_safe": _paired_passed(checks, base.forecast_minutes),
-                    "target_achieved": all(check.get("readiness_target_achieved", True) for check in checks.values()),
-                    "target_shortfall_kwh": max((check.get("readiness_target_shortfall_kwh", 0.0) for check in checks.values()), default=0.0),
-                }
-            )
-            if attempts[-1]["paired_safe"]:
-                break
+    settings = readiness_settings(base)
+    caps = [_service_target_cap(period, settings) for period in result.power_readiness["periods"]]
+    attempts = []
+    preserved_native = False
+    while True:
+        windows, checks = _replay_candidate(base, options, result, slots)
+        targets = [period["target_soc_percent"] for period in result.power_readiness["periods"]]
+        attempts.append(
+            {
+                "target_soc_percent": max(targets),
+                "period_targets": targets,
+                "paired_safe": _paired_passed(checks, base.forecast_minutes),
+                "target_achieved": all(check.get("readiness_target_achieved", True) for check in checks.values()),
+                "target_shortfall_kwh": max((check.get("readiness_target_shortfall_kwh", 0.0) for check in checks.values()), default=0.0),
+            }
+        )
+        if preserved_native:
+            attempts[-1]["strategy"] = "preserve_native_cheap_targets"
+            break
+        if attempts[-1]["paired_safe"] or options.get("house_only") is not True:
+            break
+        # A full first night must not exhaust the following night's search.
+        # Raise the lowest uncapped floor, retaining higher targets and keeping
+        # EV OFF and Demand outside the original cheap bands on every replay.
+        remaining = [target for target, cap in zip(targets, caps) if target < cap]
+        if not remaining:
+            if settings["daily_energy_margin_kwh"] and _preserve_native_cheap_targets(base, result, checks):
+                preserved_native = True
+                continue
+            break
+        floor = min(min(remaining) + 5, max(caps))
+        result = prepare_candidate(base, options, seed, slots, ([], [], []), service_target_percent=floor)
     if not attempts[-1]["paired_safe"]:
         precharge = _bounded_peak_precharge_window(base, options, slots, checks)
         if precharge is not None:
