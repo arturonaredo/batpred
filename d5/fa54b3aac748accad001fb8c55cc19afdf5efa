@@ -1,0 +1,28 @@
+docs/car-battery-planning.md
+  s_33b8f88a89d827::t_790d7d6633db38 403-419,422-423
+apps/predbat/tests/test_power_readiness.py
+  s_33b8f88a89d827::t_e13a255150ed6b 423-441,443-471,531,1387
+  s_33b8f88a89d827::t_919ebf3a3c5fb1 442
+  s_33b8f88a89d827::t_f87616b40c6097 472-479,482-505,524-530
+  s_33b8f88a89d827::t_ad0cea205bc9e9 480-481,506-523
+apps/predbat/power_readiness.py
+  s_33b8f88a89d827::t_75dc35b7dedf48 644,646,649-660
+  s_33b8f88a89d827::t_1af1ca4e6854e6 643,645,647-648,661-696,713-714,732,745-747,755-757
+  s_33b8f88a89d827::t_df28dcf77d06c3 369-375,383,389-390,729-731,733-744,748-754,758-760
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d5fa54b3aac748accad001fb8c55cc19afdf5efa",
+  "prompts": {},
+  "sessions": {
+    "s_33b8f88a89d827": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7a2135f5fferGrptn5OzRBmYy",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
