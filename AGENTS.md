@@ -131,6 +131,18 @@ The Storage component provides an abstraction of saving/loading from a cache and
 
 **IMPORTANT** Unit tests must be added for all new code.
 
+### Home fork release gate
+
+For home updates, compare the verified installed commit, the fetched fork
+`main` and `home/canonical` before selecting a candidate. Preserve pending
+fixes; never select the upstream tag or a local checkout by name alone.
+Run the trusted `tools/check_home_release.py CANDIDATE INSTALLED CANONICAL`
+with full commit IDs before packaging (repeat with the fork main tip if
+different). Stop on divergence or missing tests. Run the full suite from
+the exact candidate with `PREDBAT_JOINT_TEMPLATE_REQUIRED=1`, including
+`car_planning_recurring`, `power_readiness`, `load_forecast_replaces` and
+`predheat`. A test count or the lineage check alone is not sufficient.
+
 ## Documentation
 
 Documentation source lives in `docs/` and is built with MkDocs:

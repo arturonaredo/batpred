@@ -881,11 +881,15 @@ def test_recurring_cold_connection_cache_fails_closed_without_complete_history(b
 
 def test_inactive_recurring_session_recovers_after_proven_unplug_and_telemetry_gap(base):
     """A real reconnect can replace only an inactive, unchanged meter baseline."""
-    for inactive, disconnected, extra_energy, expected in (
-        (True, True, 0, "ready"),
-        (False, True, 0, "blocked"),
-        (True, False, 0, "blocked"),
-        (True, True, 0.2, "blocked"),
+    for inactive, disconnected, extra_energy, warm, expected in (
+        (True, True, 0, False, "ready"),
+        (False, True, 0, False, "blocked"),
+        (True, False, 0, False, "blocked"),
+        (True, True, 0.2, False, "blocked"),
+        (True, True, 0, True, "ready"),
+        (False, True, 0, True, "blocked"),
+        (True, False, 0, True, "blocked"),
+        (True, True, 0.2, True, "blocked"),
     ):
         _, store = recurring_inputs(base)
         settings = car_settings(base)
@@ -913,9 +917,13 @@ def test_inactive_recurring_session_recovers_after_proven_unplug_and_telemetry_g
             ("8", transition),
         )
         rows = [{"entity_id": entity, "state": state, "last_changed": stamp.isoformat(), "last_updated": stamp.isoformat()} for state, stamp in observations]
+        if warm:
+            cached = [{"state": state, "at": stamp.isoformat()} for state, stamp in observations[1:]]
+            attrs = {"retrievalstatus": "VALID", "value_history": cached, "value_last_changed": transition.isoformat()}
+            _set_entity(base, entity, "8", last_changed=transition, last_updated=transition, attributes=attrs)
         with patch.object(base.ha_interface, "get_history_window", return_value=[rows], create=True):
             result = resolve_recurring_session(base, now=now)
-        assert result["status"] == expected, (inactive, disconnected, extra_energy, result)
+        assert result["status"] == expected, (inactive, disconnected, extra_energy, warm, result)
         if expected == "ready":
             assert result["identity"] != first["identity"]
             assert store.records[key]["session"]["initial_kwh"] == 0
@@ -3218,6 +3226,72 @@ def test_silent_idle_arrival_needs_continuous_off_lease(base):
         assert not writes
 
 
+def test_arrival_after_idle_recorder_restart(base):
+    """A single aligned restore is not a new measurement; independent OFF renewals must span it."""
+    (_, writes, _, _), store, _ = arrival_baseline_inputs(base)
+    settings = car_settings(base)
+    base.args["car_charging_use_preconnection_soc_estimate"] = True
+    relay = settings["relay_entity"]
+    energy = settings["recurring_session"]["energy_entity"]
+    power = settings["recurring_session"]["power_entity"]
+    lease = "binary_sensor." + base.prefix + "_car_charging_slot"
+    now = base.now_utc.replace(microsecond=0)
+    start = now - timedelta(minutes=112)
+    measured = start - timedelta(seconds=325)
+    restored = start + timedelta(minutes=92, seconds=30)
+    recovered = restored + timedelta(seconds=118)
+    renewed = restored + timedelta(seconds=22)
+    _set_entity(base, settings["connection_observed_at_entity"], start.isoformat())
+    _set_entity(base, settings["soc_observed_at_entity"], measured.isoformat())
+    _set_entity(base, settings["soc_entity"], 0, attributes={"retrievalstatus": "VALID"})
+    histories = {}
+    for entity, state, unit, stamp in ((relay, "off", None, restored), (energy, "100", "kWh", restored + timedelta(milliseconds=2)), (power, "0", "kW", recovered), (lease, "off", None, renewed)):
+        attrs = {"unit_of_measurement": unit} if unit else {}
+        _set_entity(base, entity, state, attributes=attrs, last_changed=stamp, last_updated=now - timedelta(minutes=2) if entity == lease else stamp)
+        anchor = dict(entity_id=entity, state=state, attributes=attrs, last_changed=start.isoformat(), last_updated=start.isoformat())
+        histories[entity] = [[anchor, {**anchor, "last_changed": stamp.isoformat(), "last_updated": stamp.isoformat()}]]
+    histories[power][0].insert(1, {**histories[power][0][0], "state": "unknown", "last_changed": restored.isoformat(), "last_updated": restored.isoformat()})
+    for minute in range(5, 111, 5):
+        updated = start + timedelta(minutes=minute)
+        changed = renewed if updated > renewed else start - timedelta(hours=5)
+        histories[lease][0].append({**histories[lease][0][0], "last_changed": changed.isoformat(), "last_updated": updated.isoformat()})
+    histories[lease][0].sort(key=lambda row: row["last_updated"])
+    for fault in ("relay", "energy", "reset", "power", "gap", "lease", "lag", "missing", "extra", "unrelated", "cache", None):
+        store.records.clear()
+        rows = deepcopy(histories)
+        if fault == "relay":
+            rows[relay][0][0]["state"] = "on"
+        elif fault == "energy":
+            rows[energy][0][0]["state"] = "99.99"
+        elif fault == "reset":
+            rows[energy][0][0]["attributes"]["last_reset"] = measured.isoformat()
+        elif fault == "power":
+            rows[power][0][1]["state"] = "0.5"
+        elif fault == "gap":
+            del rows[lease][0][3:5]
+        elif fault == "lease":
+            rows[lease][0][3]["state"] = "on"
+        elif fault == "lag":
+            rows[lease][0].pop()
+        elif fault == "missing":
+            rows[power] = []
+        elif fault == "extra":
+            rows[relay][0].append(rows[relay][0][-1])
+        elif fault == "unrelated":
+            rows[power][0][1]["last_changed"] = (restored - timedelta(minutes=2)).isoformat()
+        history = [{"at": (start + timedelta(minutes=4)).isoformat(), "state": "on"}] if fault == "cache" else []
+        _set_entity(base, relay, "off", last_changed=restored, last_updated=restored, attributes={"value_history": history})
+        with patch.object(base.ha_interface, "get_history_window", side_effect=lambda name, *args, **kwargs: rows[name]):
+            result = resolve_recurring_session(base, now=now)
+        if fault:
+            assert result.get("reason") == "recurring_arrival_soc_pending", (fault, result)
+        else:
+            assert result["status"] == "ready", result
+            assert result["observation"]["ev_soc_is_estimate"] and result["observation"]["ev_soc"] == 0
+            assert store.records[("car_charging", "recurring_session")]["session"]["meter_baseline"] == 100
+        assert not writes
+
+
 def test_blocked_arrival_publishes_only_conditional_demand(base):
     """A retained 16% sizes a tariff forecast, not an executable window or a metered delivery."""
     from car_charging_plan import evaluate_car_charging
@@ -3920,6 +3994,7 @@ def run_car_planning_recurring_tests(base):
         test_recurring_preconnection_estimate_requires_history_when_relay_is_unchanged,
         test_recurring_unchanged_off_cannot_hide_counter_progress,
         test_silent_idle_arrival_needs_continuous_off_lease,
+        test_arrival_after_idle_recorder_restart,
         test_recurring_flat_meter_must_remain_in_one_reset_cycle,
         test_recurring_preconnection_soc_opt_in_accepts_a_real_zero,
         test_recurring_preconnection_soc_opt_in_rejects_invalid_values_and_clocks,

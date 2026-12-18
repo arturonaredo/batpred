@@ -763,7 +763,7 @@ def _solver_charge_run_limits(base, result, slots):
     return limits
 
 
-def _replay(base, options, result, slots, windows, scenario):
+def _replay(base, options, result, slots, windows, scenario, *, import_trace=None):
     """Independently check raw native import, reserve and EV hysteresis using a new Prediction."""
     ev_windows, charge_windows, limits = windows
     model = copy(base)
@@ -796,6 +796,8 @@ def _replay(base, options, result, slots, windows, scenario):
         if not isinstance(evidence, dict) or set(evidence) != set(range(0, base.forecast_minutes, PREDICT_STEP)):
             raise ValueError("Incomplete grid support replay evidence")
         peaks = [_number(row[1], "grid_support_peak") for row in evidence.values()]
+        if import_trace is not None:
+            import_trace.update(evidence)
         diagnostic = {"checked_minutes": len(peaks) * PREDICT_STEP, "peak_w": max(peaks, default=0), "minutes_over": sum(value - options["import_limit_w"] > 1e-6 for value in peaks) * PREDICT_STEP}
     elif not diagnostic or getattr(base, "import_limit", None) != options["import_limit_w"]:
         # Native saved grid

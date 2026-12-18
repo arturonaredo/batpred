@@ -468,6 +468,80 @@ def _silent_breaker_idle(base, settings, config, relay, meter, power, since, now
         return False
 
 
+def _restored_off_lease(base, since, now, restored, recovered, max_age):
+    """Require renewed OFF authority on both sides of exactly one Recorder restart."""
+    from car_charging_plan import _parse_entity_timestamp, _read_entity_state
+
+    entity = "binary_sensor." + base.prefix + "_car_charging_slot"
+    live = _read_entity_state(base, entity)
+    if not live or live["state"] != "off" or not restored <= live["last_changed"] <= recovered:
+        return False
+    history = base.ha_interface.get_history_window(entity, since, now, significant_changes_only=False)
+    if len(history) != 1 or len(history[0]) < 4:
+        return False
+    start = since.replace(microsecond=0)
+    previous = before = None
+    reset = False
+    for row in history[0]:
+        changed = _parse_entity_timestamp(row["last_changed"], "lease_changed")
+        updated = _parse_entity_timestamp(row["last_updated"], "lease_updated")
+        if row["entity_id"] != entity or row["state"] != "off" or changed > updated or updated > now:
+            return False
+        if previous is None:
+            if updated != start:
+                return False
+        elif not 0 < (updated - previous).total_seconds() <= max_age:
+            return False
+        elif updated < restored:
+            if changed > start or (before is not None and before != changed):
+                return False
+            before = changed
+        elif changed != live["last_changed"] or (not reset and changed != updated):
+            return False
+        else:
+            reset = True
+        previous = updated
+    return before is not None and reset and recovered < previous == live["last_updated"] and (now - previous).total_seconds() <= max_age
+
+
+def _restored_breaker_idle(base, settings, config, relay, meter, power, since, now, max_age):
+    """Recognise only a synchronised idle restart, never a generic stale meter or a stalled session."""
+    from car_charging_plan import _parse_entity_timestamp, _read_entity_state
+
+    restored = relay["last_updated"]
+    recovered = power["last_updated"]
+    if relay["state"] != "off" or power["state"] != 0 or not since < restored < recovered <= now or now - since > timedelta(hours=24):
+        return False
+    if (now - meter["last_updated"]).total_seconds() <= max_age or (recovered - restored).total_seconds() > min(180, max_age):
+        return False
+    try:
+        for entity, cached, unit in ((settings["relay_entity"], relay, None), (config["energy_entity"], meter, "kWh"), (config["power_entity"], power, "kW")):
+            # Keep raw power so the intermediate unknown cannot be converted to zero.
+            raw = _read_entity_state(base, entity)
+            if any(raw[key] != cached[key] for key in ("last_changed", "last_updated")):
+                return False
+            rows = _now_history(base, entity, raw, since, now)
+            if len(rows) != (3 if unit == "kW" else 2) or abs((rows[1][0] - restored).total_seconds()) > 1:
+                return False
+            for index, (changed, updated, row) in enumerate(rows):
+                if changed != updated:
+                    return False
+                if unit == "kW" and index == 1:
+                    if row["state"] != "unknown":
+                        return False
+                elif (normalise_car_meter(base, row, unit) if unit else row)["state"] != cached["state"]:
+                    return False
+                if unit == "kWh" and _meter_epoch(row["attributes"], updated) != _meter_epoch(cached["attributes"], cached["last_updated"]):
+                    return False
+            for item in raw.get("value_history") or []:
+                stamp = _parse_entity_timestamp(item["at"], "transition")
+                if stamp >= since and not any(stamp == changed and item["state"] == row["state"] for changed, _, row in rows):
+                    return False
+        return _restored_off_lease(base, since, now, restored, recovered, min(600, max_age))
+    except Exception:
+        return False
+
+
 def _recovery_breaker_witness(base, settings, since, now, max_age, *, silent):
     """Reject live contradictions and require a recorded voltage change for a silent breaker."""
     from car_charging_plan import _parse_entity_timestamp, _read_entity_state
@@ -842,11 +916,16 @@ def _resolve(base, settings, now):
                     return unavailable("connection_not_confirmed", end_session=False)
             if cache_gap or recovering_meter_stop:
                 cache_disconnected = False
+                cache_telemetry_gap = False
                 if history:
                     try:
                         previous = None
                         for item in history:
-                            if not isinstance(item, dict) or not (valid_connection_state(item.get("state")) or (now_recovery and item.get("state") in ("unavailable", "unknown"))):
+                            if not isinstance(item, dict):
+                                return unavailable("connection_not_confirmed", end_session=False)
+                            if item.get("state") in ("unavailable", "unknown") and (now_recovery or not recovering_meter_stop):
+                                cache_telemetry_gap = True
+                            elif not valid_connection_state(item.get("state")):
                                 return unavailable("connection_not_confirmed", end_session=False)
                             stamp = _parse_entity_timestamp(item["at"], "connection_history")
                             if stamp > now or (previous and stamp < previous):
@@ -854,7 +933,7 @@ def _resolve(base, settings, now):
                             if recovering_meter_stop:
                                 if item["state"] == unplugged_state and stamp > history_since:
                                     cache_disconnected = True
-                            elif item["state"] not in allowed:
+                            elif item["state"] not in allowed and item["state"] not in ("unknown", "unavailable"):
                                 cache_disconnected = True
                             previous = stamp
                         if (history[-1]["state"], previous) != (connection["state"], connection["value_last_changed"]):
@@ -882,6 +961,8 @@ def _resolve(base, settings, now):
                     unplugged_state=unplugged_state if recovering_meter_stop else None,
                     connection_measured_at=plugged,
                 )
+                if cache_telemetry_gap and not now_recovery and evidence != "reconnected_after_gap":
+                    return unavailable("connection_not_confirmed", end_session=False)
                 if evidence == "continuous" and not cache_disconnected:
                     new_connection = False
                 elif evidence in ("disconnected", "reconnected_after_gap"):
@@ -1021,6 +1102,8 @@ def _resolve(base, settings, now):
                     activated = False if _silent_breaker_idle(base, settings, config, relay, meter, power, arrival_connected_at, now, max_age) else None
                 else:
                     activated = _relay_activation_since(base, settings.get("relay_entity"), relay, arrival_connected_at, now, config["energy_entity"], meter, max_age)
+                    if activated is None and not recovering_meter_stop and _restored_breaker_idle(base, settings, config, relay, meter, power, arrival_connected_at, now, max_age):
+                        activated = False
                 if activated is not False:
                     blocked = unavailable("recurring_arrival_soc_pending", end_session=False)
                     if activated is None and not recovering_meter_stop:

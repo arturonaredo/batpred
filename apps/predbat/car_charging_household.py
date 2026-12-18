@@ -991,6 +991,26 @@ def evaluate_household_fallback(base, settings, unavailable_reason):
         return _plan_report(base, "household_plan_inputs_invalid", household_error_type=type(exc).__name__)
 
 
+def _current_charge_only(base, pending):
+    """Recognise a staged current-band exception, never an EV or general native pass."""
+    report = pending["report"]
+    warning = pending.get("current_charge_warning")
+    checks = report.get("native_checks")
+    return (
+        isinstance(warning, dict)
+        and warning == report.get("future_import_warning")
+        and pending.get("readiness_service") is True
+        and pending.get("domestic_only") is True
+        and report.get("power_readiness_service") is True
+        and pending.get("ev_windows") == []
+        and bool(pending.get("commands"))
+        and _paired_complete(checks, base.forecast_minutes)
+        and all(check.get("reasons") in ([], ["site_import_exceeded"]) for check in checks.values())
+        and pending["commands"][0]["target_soc"] == 100
+        and pending["commands"][0]["end"] <= warning["charge_until"]
+    )
+
+
 def execution_evidence(base, settings, pending):
     """Revalidate only domestic hardware/support evidence, never EV SOC or permission."""
     from car_charging_plan import _collect_blockers, _forecast_inputs
@@ -999,7 +1019,7 @@ def execution_evidence(base, settings, pending):
     blockers = [blocker for blocker in _collect_blockers(base, options) if blocker != "ev_from_battery_required"]
     if blockers:
         raise HouseholdFallbackBlocked("household_plan_inputs_blocked")
-    if not _paired_passed(pending.get("report", {}).get("native_checks", {}), base.forecast_minutes):
+    if not _paired_passed(pending.get("report", {}).get("native_checks", {}), base.forecast_minutes) and not _current_charge_only(base, pending):
         raise HouseholdFallbackBlocked("native_checks_failed")
     if pending.get("options", {}).get("grid_charge_support_w") != options["grid_charge_support_w"]:
         raise HouseholdFallbackBlocked("grid_charge_support_changed")
@@ -1251,9 +1271,6 @@ def execute_household_candidate(base):
         command = commands[0]
         if not command["start"] <= minute < command["end"]:
             raise HouseholdFallbackBlocked("current_command_expired")
-        if not _paired_passed(report.get("native_checks", {}), base.forecast_minutes):
-            raise HouseholdFallbackBlocked("native_checks_failed")
-
         from battery_window import commands_respect_windows, observed_window, record_observed_window
 
         if not commands_respect_windows(
@@ -1264,7 +1281,21 @@ def execute_household_candidate(base):
         ):
             raise HouseholdFallbackBlocked("battery_window_candidate_invalid")
         previous_window = observed_window(base, now) if options["battery_min_window_minutes"] > 5 else None
-        if abs(base.soc_kw - pending["initial_battery_soc_kwh"]) > 0.002:
+        if pending.get("current_charge_warning") is not None:
+            from car_charging_plan import _candidate_commands
+            from power_readiness import current_charge_proof
+
+            if not _current_charge_only(base, pending) or _candidate_commands(base, *pending["replay_inputs"]) != commands:
+                raise HouseholdFallbackBlocked("current_charge_evidence_changed")
+            proof = current_charge_proof(base, options, *pending["replay_inputs"])
+            if not proof:
+                raise HouseholdFallbackBlocked("dispatch_replay_failed")
+            checks, warning = proof
+            report = {**report, "native_checks": _public_checks(checks), "future_import_warning": warning, "dispatch_soc_revalidated_kwh": base.soc_kw}
+            pending["current_charge_warning"] = deepcopy(warning)
+            pending["report"] = deepcopy(report)
+            base.car_charging_report = deepcopy(report)
+        elif abs(base.soc_kw - pending["initial_battery_soc_kwh"]) > 0.002:
             checks = replay_pending_household(base, options, pending)
             if not _paired_passed(checks, base.forecast_minutes):
                 raise HouseholdFallbackBlocked("dispatch_replay_failed")
@@ -1308,6 +1339,8 @@ def execute_household_candidate(base):
         record_observed_window(base, command, now, previous_window)
         _publish_ev(base)
         _report(base, "applied", True, "inverter_observed_not_hardware_confirmed", attempted=True)
+        if pending.get("current_charge_warning"):
+            return ("Charging", "Cheap domestic charge only; a later household peak exceeds the import limit even without charging")
         return ("Charging" if target > 0 else "Demand", "Domestic-only plan; HA observations only")
     except (HouseholdFallbackBlocked, ValueError, TypeError, KeyError, AttributeError) as exc:
         reason = exc.reason if isinstance(exc, HouseholdFallbackBlocked) else "execution_validation_failed"

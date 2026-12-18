@@ -416,9 +416,24 @@ against the current forecasts, not the forecasts used to make the earlier plan.
 
 These trials keep the EV OFF, charge only in the same eligible cheap bands and
 use Demand outside them. They do not invoke the household economic optimiser
-or add expensive charging. Both complete native
-scenarios must pass electrical and EV safety checks before dispatch; a reported
-service-target shortfall alone does not block a safe best-effort candidate.
+or add expensive charging. A reported service-target shortfall alone does
+not block a safe best-effort candidate.
+
+If even a full target cannot cover a **later household peak**, a narrowly
+scoped exception applies only to the current five-minute domestic charge.
+It requires the daily margin, a published cheap band already in progress,
+no peak precharge option, and an observed OFF relay. Both complete native
+replays must stay within the import limit throughout charging. The only
+permitted failure is a later import excess in Demand between the end of
+this band and the next cheap start. In each scenario, each such interval
+must already exceed the limit without grid charging, with neither its raw
+peak nor its average increased. Missing evidence blocks the command.
+
+The failing checks remain visible alongside `future_import_warning`; this
+is **not** a safe rating for the rest of the day. The comparison runs again
+before dispatch, and the next cycle must qualify independently. It never
+grants EV permission, changes the import limit or waives a reserve check.
+
 `power_readiness_target_attempts` records the trials and shortfalls, including
 `period_targets` in chronological order for cheap-band trials. These are
 preparation limits, not a rigid reserve or an instruction to keep the battery
@@ -592,13 +607,21 @@ Even if the relay's OFF timestamp has not changed, Recorder must show OFF
 at plug-in and no later activation, and the independent AC counter must stay
 exactly flat from plug-in to its latest cached publication. That publication
 normally must be after plug-in and no older than `car_charging_meter_stall_seconds`.
-For a change-only breaker there is one alternative during the first 24 hours:
+For a change-only breaker there are two alternatives during the first 24 hours:
 all three cached readings (relay off, zero power and the AC total) must predate
 plug-in. Recorder must independently return only the matching initial state
 for each, and Predbat's slot must have remained off with recorded renewals
 after plug-in and no gap longer than `car_charging_meter_stall_seconds`.
 The live slot must still be off, with the same transition time as the
 renewals and the same last update as Recorder. A lagging history must wait.
+Alternatively, Recorder can prove a single restart: the relay and unchanged
+AC total were restored together, power went from zero to unknown at that
+instant and recovered to zero within three minutes, and renewed OFF slots
+span the restart with a single matching transition and no gap over the
+stall interval or ten minutes, whichever is shorter. Any conflicting
+transition or missing endpoint blocks this route. A telemetry gap in an
+incomplete connection cache never proves a disconnect: replacing an inactive
+baseline also needs an independent recorded unplug and unchanged meter.
 This alone cannot recover a stopped meter. The lease history corroborates absence
 of a command, not device availability or delivered energy. The original SOC
 clock and meter publication stay unchanged; normal execution and stall checks

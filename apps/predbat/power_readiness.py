@@ -715,6 +715,74 @@ def readiness_input_fingerprint(base):
     return hashlib.sha256(json.dumps(payload, sort_keys=True, allow_nan=False).encode()).hexdigest()
 
 
+def _later_excess(candidate, demand, limit, start, end, next_start, horizon):
+    """Compare every raw five-minute average and boundary peak, not just the two maxima."""
+    offsets = range(0, horizon, 5)
+    if set(candidate) != set(offsets) or set(demand) != set(offsets):
+        return None
+    excess = []
+    charge_peak = 0.0
+    for offset in offsets:
+        average, peak = candidate[offset]
+        reference_average, reference_peak = demand[offset]
+        if not all(type(value) in (float, int) and math.isfinite(value) and value >= 0 for value in (average, peak, reference_average, reference_peak)):
+            return None
+        if average > peak or reference_average > reference_peak:
+            return None
+        minute = start + offset
+        if minute < end:
+            charge_peak = max(charge_peak, peak)
+        if peak > limit + 1e-6:
+            if not end <= minute < next_start or reference_peak <= limit + 1e-6 or peak > reference_peak + 1e-6 or average > reference_average + 1e-6:
+                return None
+            excess.append(minute)
+    return {"first_excess": excess[0] if excess else None, "minutes_over": 5 * len(excess), "charge_peak_w": charge_peak}
+
+
+def current_charge_proof(base, options, result, slots, windows):
+    """Prove only the current cheap domestic service against independent all-Demand replays."""
+    from car_charging_plan import _replay
+
+    settings = readiness_settings(base)
+    if options.get("house_only") is not True or not options.get("grid_charge_support_w") or not settings.get("daily_energy_margin_kwh") or settings["peak_precharge_price_ceiling"] is not None:
+        return None
+    if windows[0] or not windows[1] or len(slots) != base.forecast_minutes // 5 or len(result.actions) != len(slots):
+        return None
+    if any(action.ev_action != "off" or action.battery_mode not in ("charge", "demand") or action.discharge_limit_kw is not None for action in result.actions):
+        return None
+    period = result.power_readiness["periods"][0]
+    start, end = period["start"], period["end"]
+    next_start = period.get("next_cheap_start_minute")
+    if start != base.minutes_now or period["daily_energy_margin_status"] != "published" or not next_start or not start < end < next_start or period["target_soc_percent"] != 100:
+        return None
+    if result.actions[0].battery_mode != "charge" or windows[1][0]["start"] != start or abs(windows[2][0] - base.soc_max) > 1e-6:
+        return None
+    for minute in range(start, end):
+        published = _published_rate(base, minute)
+        if published is None or max(published, base.rate_import[minute]) >= settings["cheap_price_ceiling"]:
+            return None
+    if any(window["start"] < next_start and window["end"] > end for window in windows[1]):
+        return None
+    demand = SimpleNamespace(actions=tuple(SimpleNamespace(slot_index=slot.index, battery_mode="demand", ev_action="off", discharge_limit_kw=None) for slot in slots))
+    warning = {"charge_until": end, "reason": "later_household_peak_also_present_without_charging"}
+    checks = {}
+    for name, scenario in (("nominal", 0), ("pv10", 1)):
+        trace, reference = {}, {}
+        check = _replay(base, options, result, slots, windows, scenario, import_trace=trace)
+        baseline = _replay(base, options, demand, slots, ([], [], []), scenario, import_trace=reference)
+        if any(row["checked_minutes"] != base.forecast_minutes or row["reasons"] not in ([], ["site_import_exceeded"]) for row in (check, baseline)):
+            return None
+        comparison = _later_excess(trace, reference, options["import_limit_w"], start, end, next_start, base.forecast_minutes)
+        if comparison is None or bool(comparison["minutes_over"]) == check["passed"]:
+            return None
+        warning[name] = comparison
+        check.pop("_charge_peak_kwh", None)
+        checks[name] = check
+    if not any(warning[name]["minutes_over"] for name in checks):
+        return None
+    return checks, warning
+
+
 def stage_household_readiness(base, options, slots, unavailable_reason):
     """Stage an explicitly authorised OFF-EV power service without pretending it is an energy saving."""
     from car_charging_plan import _candidate_commands, _replay_candidate
@@ -786,8 +854,12 @@ def stage_household_readiness(base, options, slots, unavailable_reason):
                             "precharge_windows": [precharge],
                         }
                     )
+    warning = None
     if not _paired_passed(checks, base.forecast_minutes):
-        return _plan_report(base, "power_readiness_native_replay_failed", native_checks=_public_checks(checks), power_readiness=result.power_readiness, power_readiness_target_attempts=attempts)
+        proof = current_charge_proof(base, options, result, slots, windows)
+        if proof is None:
+            return _plan_report(base, "power_readiness_native_replay_failed", native_checks=_public_checks(checks), power_readiness=result.power_readiness, power_readiness_target_attempts=attempts)
+        checks, warning = proof
     costs = _native_adjusted_cost(base, checks)
     if costs is None:
         return _plan_report(base, "power_readiness_costs_unavailable")
@@ -814,9 +886,12 @@ def stage_household_readiness(base, options, slots, unavailable_reason):
         execution_blockers=[],
         hardware_confirmed=False,
     )
+    if warning:
+        report["future_import_warning"] = warning
     base.car_charging_pending = {
         "domestic_only": True,
         "readiness_service": True,
+        "current_charge_warning": deepcopy(warning),
         "readiness_input_fingerprint": readiness_input_fingerprint(base),
         "report": deepcopy(report),
         "options": deepcopy(options),

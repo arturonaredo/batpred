@@ -1,6 +1,7 @@
 """Power-readiness policy regressions using real native shared-support prediction."""
 
 from copy import deepcopy
+import math
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -1365,6 +1366,73 @@ def test_continuous_targets_require_real_paired_non_regression(base):
     assert rejected is strict and evidence["reason"] == "continuity_material_improvement_lost"
 
 
+def test_later_peak_comparison_rejects_worse_or_missing_evidence():
+    """Neither a smaller global maximum nor an equal peak can hide an aggravated interval."""
+    from power_readiness import _later_excess
+
+    reference = {0: (600, 600), 5: (6500, 7000), 10: (7700, 8000), 15: (10, 10)}
+    same = {**reference, 0: (5900, 6000), 10: (4000, 4000)}
+    assert _later_excess(same, reference, 6000, 0, 5, 15, 20)["minutes_over"] == 5
+    for changed in ({0: (6001, 6001)}, {5: (6800, 7000)}, {5: (6400, 7100)}, {10: (math.nan, 7700)}, {15: (7000, 7000)}):
+        assert _later_excess({**same, **changed}, reference, 6000, 0, 5, 15, 20) is None
+    assert _later_excess(same, {**reference, 5: (6000, 6000)}, 6000, 0, 5, 15, 20) is None
+    assert _later_excess(same, reference, 6000, 0, 10, 15, 20) is None
+    assert _later_excess(same, reference, 6000, 0, 5, 15, 25) is None
+
+
+def test_current_cheap_charge_does_not_worsen_later_household_peak(base):
+    """Keep the live cheap command, not EV permission or an all-clear for a later overload."""
+    from car_charging_plan import evaluate_car_charging
+    from car_charging_execute import execute_car_charging_plan, refresh_car_charging_lease
+    from tests.test_car_planning_grid_support import _household_template_fixture
+    from tests.test_infra import reset_rates
+
+    inverter, writes = _household_template_fixture(base, minutes=2880, economic_fallback=False)
+    reset_rates(base, 8.1, 0)
+    base.soc_kw = inverter.soc_kw = base.reserve = base.soc_max * 0.1
+    inverter.soc_percent = 10
+    base.args["battery_power_readiness"] = {"enabled": True, "target_soc_percent": 35, "maximum_soc_percent": 70, "minimum_cheap_minutes": 360, "cheap_price_ceiling": 10, "daily_energy_margin_kwh": 3}
+    base.args["inverter_limit_charge"] = [8192]
+    inverter.battery_rate_max_charge = inverter.battery_rate_max_charge_dc = base.battery_rate_max_charge = base.battery_rate_max_charge_dc = 8.192 / 60
+    base.rate_import_base_replicated = base.rate_import_replicated = {}
+    start = base.minutes_now
+    stamp = base.now_utc
+    base.load_minutes_step10 = base.load_minutes_step.copy()
+    for offset in range(2880):
+        cheap = offset < 480 or offset >= 1440
+        base.rate_import[start + offset] = base.rate_import_base[start + offset] = 8.1 if cheap else 19.1
+        if offset % 5 == 0:
+            base.load_minutes_step[offset] = base.load_minutes_step10[offset] = (0.5 if cheap else 3.5) / 12
+            base.pv_forecast_minute_step[offset] = base.pv_forecast_minute10_step[offset] = 0
+    base.load_minutes_step10[1155] = 6.7404 / 12
+    with patch("car_charging_plan._observation_clock", return_value=stamp), patch("car_charging_execute._clock", return_value=stamp):
+        plan = evaluate_car_charging(base, publish=False)
+        assert plan["status"] == "candidate", (plan["status"], plan.get("execution_reason"), plan.get("power_readiness_target_attempts"))
+        assert plan["native_checks"]["nominal"]["passed"]
+        assert not plan["native_checks"]["pv10"]["passed"]
+        warning = plan["future_import_warning"]
+        assert warning["charge_until"] == start + 480
+        assert warning["pv10"]["first_excess"] == start + 1155 and warning["pv10"]["minutes_over"] == 5
+        assert warning["pv10"]["charge_peak_w"] <= 6000.000001 and warning["nominal"]["minutes_over"] == 0
+        assert all(not cmd["ev_on"] and not cmd["freeze"] and (not cmd["target_soc"] or base.rate_import[cmd["start"]] == 8.1) for cmd in base.car_charging_pending["commands"])
+        assert not writes
+        base.car_charging_pending["report"]["future_import_warning"]["charge_until"] += 5
+        assert execute_car_charging_plan(base)[0] != "Charging" and not writes
+        base.load_minutes_step10[0] = 7.5 / 12
+        blocked = evaluate_car_charging(base, publish=False)
+        assert blocked["status"] != "candidate" and not blocked.get("future_import_warning")
+        base.load_minutes_step10[0] = 0.5 / 12
+        evaluate_car_charging(base, publish=False)
+        assert execute_car_charging_plan(base)[0] == "Charging", base.car_charging_report.get("execution_reason")
+        assert writes and base.car_charging_report["future_import_warning"] == warning
+        assert base.get_state_wrapper(entity_id="binary_sensor.combined_test_relay") == "off"
+    count = len(writes)
+    later = stamp + timedelta(seconds=240)
+    with patch("car_charging_plan._observation_clock", return_value=later), patch("car_charging_execute._clock", return_value=later):
+        refresh_car_charging_lease(base)
+        assert base.car_charging_report["status"] == "applied" and len(writes) == count
+
+
 def run_power_readiness_tests(base):
     """Run service-policy and complete native numerical regressions."""
     test_daily_energy_margin_uses_next_published_cheap_start_and_conservative_net_load(base)
@@ -1385,6 +1453,8 @@ def run_power_readiness_tests(base):
     test_cheap_peak_cover_rejects_unapproved_targets_and_ev_authority(base)
     test_cheap_only_peak_cover_uses_authorised_cap_without_economic_solver(base)
     test_full_first_night_does_not_exhaust_second_night_retries(base)
+    test_later_peak_comparison_rejects_worse_or_missing_evidence()
+    test_current_cheap_charge_does_not_worsen_later_household_peak(base)
     test_peak_rescue_uses_a_bounded_precharge_after_cheap_only_replay_fails(base)
     test_peak_precharge_rolling_reschedule(base)
     test_peak_precharge_does_not_spend_daily_margin_above_peak_cap(base)
