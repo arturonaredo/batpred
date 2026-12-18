@@ -194,7 +194,7 @@ For example, disable charging, set its target, then enable it only after observi
       verify: True
 ```
 
-See [Deye Solarman local](#deye-solarman-local) for a six-row example and its commissioning limitations.
+See [Deye Solarman local](inverter-setup.md#deye-solarman-local) for a six-row example and its commissioning limitations.
 
 #### charge_start_service
 
