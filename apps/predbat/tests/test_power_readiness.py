@@ -1222,6 +1222,55 @@ def test_now_with_empty_home_battery_prepares_house_instead_of_deadlocking(base)
         assert settings["household_economic_fallback"] is False
 
 
+def test_cost_rejection_keeps_the_cheap_household_buffer(base):
+    """A connected car needing every remaining step must not strand the house below restart SOC."""
+    from car_charging_execute import execute_car_charging_plan, publish_car_charging_slot
+    from car_charging_plan import evaluate_car_charging
+    from tests.car_planning_fixtures import car_settings
+    from tests.test_car_planning_actual import _set_entity
+    from tests.test_infra import reset_rates
+
+    for case in ("reserve", "interrupted", "expensive", "disabled", "opt_out", "relay_changed", "price_changed"):
+        inverter, writes, sources, targets = _readiness_ev_fixture(base)
+        settings = car_settings(base)
+        settings.update(ev_charging_priority="cost", household_fallback=case != "opt_out", import_limit_w=6000, ev_pause_percent=20)
+        settings.pop("household_economic_fallback", None)
+        base.import_limit = 6000
+        _set_entity(base, settings["grid_charge_support"]["limit_entity"], "6000")
+        base.args["battery_power_readiness"] = {"enabled": case != "disabled", "auto_ev_now": False, "target_soc_percent": 35, "cheap_price_ceiling": 10}
+        base.all_active_keep = {}
+        inverter.soc_percent = 19 if case == "interrupted" else 10
+        base.soc_kw = inverter.soc_kw = base.soc_max * 0.19 if case == "interrupted" else base.reserve
+        price = 10.0 if case == "expensive" else 8.1
+        reset_rates(base, price, 0)
+        for minute in range(base.minutes_now - 360, base.minutes_now):
+            base.rate_import[minute] = price
+        with patch("car_charging_plan._observation_clock", return_value=base.now_utc), patch("car_charging_execute._clock", return_value=base.now_utc):
+            report = evaluate_car_charging(base, publish=False)
+            if case in ("expensive", "disabled", "opt_out"):
+                assert report["status"] == "economic_rejected" and base.car_charging_pending is None, (case, report)
+                continue
+            assert report["status"] == "candidate" and report["domestic_only"] and report["power_readiness_service"], (case, report)
+            assert report["joint_candidate_rejection"]["status"] == "economic_rejected"
+            assert report["ev_priority_attempt"] == {"requested": "cost", "effective": "cost"}
+            assert report["proposed_ev_windows"] == [] and all(not item["ev_on"] for item in base.car_charging_pending["commands"])
+            assert all(report["native_checks"][name]["passed"] and report["native_checks"][name]["peak_import_w"] <= 6000.001 for name in ("nominal", "pv10"))
+            if case == "relay_changed":
+                _set_entity(base, settings["relay_entity"], "on")
+            elif case == "price_changed":
+                base.rate_import[base.minutes_now] = 19.1
+            executed = execute_car_charging_plan(base)
+            if case in ("relay_changed", "price_changed"):
+                assert not writes and base.car_charging_execution is None, (case, writes)
+                continue
+            assert executed[0] == "Charging" and base.car_charging_execution["domestic_only"] is True
+            assert all(base.ha_interface.get_state(entity) == "Grid" for entity in sources)
+            assert all(float(base.ha_interface.get_state(entity)) == 35 for entity in targets)
+            assert publish_car_charging_slot(base) and base.dashboard_values["binary_sensor." + base.prefix + "_car_charging_slot"]["state"] == "off"
+        assert writes and not any(service.startswith("switch") for service, _ in writes)
+        assert car_settings(base)["ev_charging_priority"] == "cost" and "household_economic_fallback" not in car_settings(base)
+
+
 def test_empty_battery_readiness_keeps_live_safety_checks(base):
     """Preparation after a failed NOW start cannot bypass authority, relay OFF or grid-support checks."""
     from tests.car_planning_fixtures import car_settings
@@ -1481,5 +1530,6 @@ def run_power_readiness_tests(base):
     test_automatic_now_is_current_band_only_and_restores_requested_priority(base)
     test_full_ev_automatic_now_is_revalidated_before_dispatch(base)
     test_now_with_empty_home_battery_prepares_house_instead_of_deadlocking(base)
+    test_cost_rejection_keeps_the_cheap_household_buffer(base)
     test_empty_battery_readiness_keeps_live_safety_checks(base)
     return False

@@ -14,6 +14,7 @@ CASES = {
         "test_silent_idle_arrival_needs_continuous_off_lease",
     ],
     "power_readiness": [
+        "test_cost_rejection_keeps_the_cheap_household_buffer",
         "test_full_first_night_does_not_exhaust_second_night_retries",
         "test_current_cheap_charge_does_not_worsen_later_household_peak",
         "test_later_peak_comparison_rejects_worse_or_missing_evidence",

@@ -400,6 +400,13 @@ too low, an eligible readiness service can prepare domestic energy with the EV
 OFF instead of blocking its own recovery. This does not enable the household
 economic optimiser, relax EV pause/restart or cooldown, or grant EV permission.
 
+In COST, if no joint candidate passes the economic checks, the same domestic
+service can run during a current qualifying cheap band. This requires both
+`car_charging_household_fallback` and `battery_power_readiness.enabled`, not
+`auto_ev_now` or the separate household economic optimiser. The EV stays OFF
+and the report keeps the joint rejection. The buffer (35% by default) is a
+charging target, not a hard reserve or a promise to meet the EV deadline.
+
 Domestic readiness first replays the normal targets. If that would be unsafe
 before a later household peak, it raises the lowest eligible target in
 five-point steps without reducing higher targets. Each cheap band has its own

@@ -1885,6 +1885,13 @@ def _publish_report(base, report, publish):
             _log_failure(base, "publication", exc)
 
 
+def _current_household_readiness(base, settings):
+    """Keep the opted-in domestic buffer independent of EV priority and economic continuation."""
+    from power_readiness import current_readiness_period, readiness_enabled
+
+    return settings.get("household_fallback") is True and readiness_enabled(base) and current_readiness_period(base, _observation_clock()) is not None
+
+
 def evaluate_car_charging(base, publish=True, *, retry_observed=False):
     """Evaluate a candidate; only explicit apply may stage it for later native execution."""
     from power_readiness import ReadinessWindowConflict
@@ -2102,11 +2109,16 @@ def evaluate_car_charging(base, publish=True, *, retry_observed=False):
                     ready_to_activate=False,
                     bounded_search=True,
                 )
-                if settings.get("household_fallback") is True and settings.get("household_economic_fallback") is True:
+                # COST exits here, before the ordinary no-plan path. An EV that
+                # cannot start below restart SOC must not veto an OFF-EV buffer.
+                readiness_fallback = _current_household_readiness(base, settings)
+                if settings.get("household_fallback") is True and (settings.get("household_economic_fallback") is True or readiness_fallback):
                     from car_charging_household import evaluate_household_fallback
 
                     fallback_report = evaluate_household_fallback(base, settings, "joint_candidate_economic_rejected")
                     if isinstance(fallback_report, dict):
+                        if readiness_fallback:
+                            fallback_report["ev_priority_attempt"] = {"requested": options.get("requested_ev_charging_priority", options["ev_charging_priority"]), "effective": options["ev_charging_priority"]}
                         fallback_report["joint_candidate_rejection"] = {
                             "status": report["status"],
                             "execution_reason": report["execution_reason"],
@@ -2446,10 +2458,8 @@ def evaluate_car_charging(base, publish=True, *, retry_observed=False):
                 report["execution_blockers"] = [*report.get("execution_blockers", []), "immediate_start_not_validated"]
                 report["reason"] = "No paired-safe EV start was validated for the current control interval; NOW does not defer the start"
         readiness_fallback = False
-        if options["mode"] == "apply" and settings.get("household_fallback") is True and options["ev_charging_priority"] == "now" and report["status"] in ("no_plan_found", "native_rejected"):
-            from power_readiness import readiness_enabled, current_readiness_period
-
-            readiness_fallback = readiness_enabled(base) and current_readiness_period(base, _observation_clock()) is not None
+        if options["mode"] == "apply" and options["ev_charging_priority"] == "now" and report["status"] in ("no_plan_found", "native_rejected"):
+            readiness_fallback = _current_household_readiness(base, settings)
         if options["mode"] == "apply" and settings.get("household_fallback") is True and (settings.get("household_economic_fallback") is True or readiness_fallback) and report["status"] in ("no_plan_found", "native_rejected"):
             from car_charging_household import evaluate_household_fallback
 
