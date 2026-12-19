@@ -1,0 +1,25 @@
+tools/check_home_release.py
+  s_33b8f88a89d827::t_c80d0fc38764df 17
+apps/predbat/car_charging_plan.py
+  s_33b8f88a89d827::t_9c7855c66b8bf8 1888-1894,2112-2115,2120-2121,2461-2462
+docs/car-battery-planning.md
+  s_33b8f88a89d827::t_c80d0fc38764df 403-409
+apps/predbat/tests/test_power_readiness.py
+  s_33b8f88a89d827::t_9343a528cfa312 1225-1273,1533
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ea24faca01c87b7f95e5220c5b4b72a5805decbc",
+  "prompts": {},
+  "sessions": {
+    "s_33b8f88a89d827": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7a2135f5fferGrptn5OzRBmYy",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
