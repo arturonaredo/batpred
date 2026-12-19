@@ -70,7 +70,7 @@ as session evidence remain values of their documented flat argument.
 | `car_charging_session` | Dated expected availability: offset-aware `available_from`, `departure`, observed `soc_kwh` and `soc_observed_at`. |
 | `car_charging_soc_max_age_minutes` | Maximum SOC observation age; default 60 minutes, maximum 1440. |
 | `car_charging_battery_pause_soc` / `car_charging_battery_restart_soc` | Domestic-battery EV pause/restart thresholds; defaults 15 / 25 percent. |
-| `car_charging_min_off_minutes` | Minimum EV OFF interval; default 10 minutes. |
+| `car_charging_min_off_minutes` | Minimum EV OFF interval: 5–60 whole minutes (default 10), or explicitly `0` for no fixed delay. Use zero only if the charger allows immediate restart. |
 | `car_charging_priority` | `cost` (default), `asap`, `now`, `solar`, or a watched HA dropdown. |
 | `car_charging_self_consumption_first` | Default false; with shared grid support, first try a complete continuous candidate using native Demand in the current step. COST also compares the separately validated ordinary candidate and keeps Demand on cost ties; a feasible Demand step must not repeatedly defer cheaper charging now. Both native replays must pass. Other priorities retain the Demand-first fallback. Not a ban on economically useful import. |
 | `battery_terminal_min_soc` | End-of-horizon domestic floor; defaults to the configured reserve. |
@@ -573,8 +573,16 @@ baseline, delivered energy or latched faults.
 For recurring **NOW** and **COST**, the ready time is a target, not proof the
 car left. If the car remains plugged in below target, Predbat keeps the original
 ready time and allows enough planning time for the remaining energy and relay
-cooldown, up to the current forecast horizon. A late charge does not count as
-having met the original deadline. This does not extend an execution lease:
+cooldown, up to the current forecast horizon. A delay that has already elapsed
+at observation time does not consume another five-minute step. Setting the delay
+to zero allows the next safe plan to start immediately, not a direct relay command.
+The restart SOC, permission, connection, metering and power checks still apply.
+
+Acknowledging relay ON, metered progress and a new forecast step can move the
+estimated finish without changing the configured ready time or the plug session.
+These estimates do not invalidate an otherwise valid lease. A renewal cannot
+run past the original dispatch's session end or the current, earlier estimate.
+A late charge does not count as having met the original deadline:
 each new plan must still pass the normal checks, including the paired cost
 comparison for COST. Unplugging or withdrawing permission still stops authority.
 ASAP's configured grace period and dated sessions are unchanged.

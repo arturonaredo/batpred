@@ -4,7 +4,7 @@ Standing user intent is not a daily operator confirmation or an EV execution lea
 Only the existing combined executor can consume the resulting bounded planning session.
 """
 
-from car_charging_config import measurement_policy, read_car_charging_config
+from car_charging_config import measurement_policy, minimum_off_minutes, read_car_charging_config
 from car_charging_measurements import normalise_car_meter
 from const import PREDICT_STEP
 
@@ -1287,8 +1287,11 @@ def _resolve(base, settings, now):
         cycle = base.now_utc.astimezone(timezone.utc)
         earliest = started
         if relay["state"] == "off":
-            cooldown = _number(settings.get("min_off_minutes", 10), "min_off_minutes", PREDICT_STEP, 60)
-            earliest = max(earliest, relay["last_changed"] + timedelta(minutes=cooldown))
+            eligible_at = relay["last_changed"] + timedelta(minutes=minimum_off_minutes(settings))
+            # A delay already satisfied at observation time does not consume
+            # a whole future step just because it elapsed after the grid tick.
+            if eligible_at > now:
+                earliest = max(earliest, eligible_at)
         wait_steps = max(0, math.ceil((earliest - cycle).total_seconds() / (60 * PREDICT_STEP)))
         charge_steps = math.ceil((target - planning_soc) * 60 / (forecast_kw * efficiency * PREDICT_STEP) - 1e-9)
         minutes = min((wait_steps + charge_steps) * PREDICT_STEP, base.forecast_minutes)

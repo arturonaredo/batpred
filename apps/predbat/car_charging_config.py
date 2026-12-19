@@ -53,6 +53,16 @@ CAR_SETTING_KEYS = {
 INDEXED_CAR_SETTINGS = frozenset(("relay_entity", "connection_entity", "permission_entity", "soc_entity", "soc_entity_unit", "home_entity", "connection_observed_at_entity", "soc_observed_at_entity"))
 
 
+def minimum_off_minutes(settings):
+    """Allow explicit zero or the existing whole-minute relay delay range."""
+    from const import PREDICT_STEP
+
+    value = settings.get("min_off_minutes", 10)
+    if type(value) not in (int, float) or not (value == 0 or PREDICT_STEP <= value <= 60) or value != int(value):
+        raise ValueError("Invalid EV/battery numeric field: min_off_minutes")
+    return int(value)
+
+
 def read_car_charging_config(base):
     """Read explicit native arguments without enabling control from unrelated car settings."""
     mode = base.args.get("car_charging_plan_mode", "off")

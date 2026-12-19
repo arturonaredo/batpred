@@ -5,7 +5,7 @@ replays them. Shadow never changes executable controls. Explicit apply stages a
 candidate for the native executor; staging alone cannot energise an EV or inverter.
 """
 
-from car_charging_config import read_car_charging_config
+from car_charging_config import minimum_off_minutes, read_car_charging_config
 
 from copy import copy, deepcopy
 from datetime import datetime, timedelta, timezone
@@ -391,10 +391,10 @@ def _options(base):
     end_offset = max(0, math.floor((departure - now).total_seconds() / (60 * PREDICT_STEP)) * PREDICT_STEP)
     pause = _number(settings.get("ev_pause_percent", 15), "ev_pause_percent", 0, 100)
     restart = _number(settings.get("ev_restart_percent", 25), "ev_restart_percent", pause, 100)
-    off_minutes = _number(settings.get("min_off_minutes", 10), "min_off_minutes", PREDICT_STEP, 60)
+    off_minutes = minimum_off_minutes(settings)
     beam = _number(settings.get("beam_width", 128), "beam_width", 8, 512)
-    if beam != int(beam) or off_minutes != int(off_minutes):
-        raise ValueError("Beam width and cooldown must be integers")
+    if beam != int(beam):
+        raise ValueError("Beam width must be an integer")
     # Relay-driven initial state: only the relay entity defines the physical
     # switch state. The state value ('on'/'off') is read explicitly so an 'off'
     # can never masquerade as 'on'. The relay's last_changed defines the

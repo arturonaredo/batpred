@@ -170,7 +170,12 @@ def execution_fingerprint(base):
 
     if recurring_enabled(payload["settings"]):
         resolved = resolve_recurring_session(base)
-        payload["recurring_session"] = {"identity": resolved.get("identity"), "departure": resolved.get("session", {}).get("departure"), "reason": resolved.get("reason")}
+        # NOW/COST catch-up recalculates its planning horizon from the relay,
+        # meter and cycle. Bind the real due date, not this moving estimate.
+        departure = resolved.get("session", {}).get("departure")
+        if payload["ev_charging_priority"] in ("now", "cost") and resolved.get("status") == "ready":
+            departure = resolved["ready_at"]
+        payload["recurring_session"] = {"identity": resolved.get("identity"), "departure": departure, "reason": resolved.get("reason")}
         payload["recurring_ready_time"] = base.car_charging_plan_time
         payload["recurring_timezone"] = base.args.get("timezone")
     payload["deye_local"] = base.args.get("deye_local")
@@ -996,8 +1001,11 @@ def execute_car_charging_plan(base):
         handoff = _ev_handoff_until(base, options, run, pending["commands"])
         authority_end = _stamp(handoff) if handoff else base.midnight_utc + timedelta(minutes=run["end"])
         expires = min(authority_end, now + timedelta(seconds=RECEIPT_TTL_SECONDS))
+        session_end = None
         if command["ev_on"]:
-            expires = min(expires, _stamp(options["settings"]["session"]["departure"]))
+            session_end = min(_stamp(pending["options"]["settings"]["session"]["departure"]), _stamp(options["settings"]["session"]["departure"]))
+            _require(now < session_end, "session_phase_changed")
+            expires = min(expires, session_end)
         if solar:
             expires = min(expires, now + timedelta(seconds=SOLAR_RECEIPT_SECONDS), _stamp(solar["observed_at"]) + timedelta(seconds=SOLAR_OBSERVATION_SECONDS))
         base.car_charging_execution = {
@@ -1007,6 +1015,7 @@ def execute_car_charging_plan(base):
             "expires_at": expires.isoformat(),
             "command": run,
             "ev_handoff_until": handoff,
+            "session_authority_until": session_end.isoformat() if session_end else None,
             "fingerprint": execution_fingerprint(base),
             "control_fingerprint": _control_fingerprint(inverter),
             "observations_match": True,
@@ -1076,6 +1085,11 @@ def publish_car_charging_slot(base, renew=False):
         command = receipt["command"]
         _intent(command, inverter, bool(options.get("grid_charge_support_w")))
         authority_end = _receipt_authority_end(base, options, receipt)
+        if command["ev_on"]:
+            # Neither a later estimate nor another renewal may extend the
+            # original session authority. Honour a shorter live bound too.
+            authority_end = min(authority_end, _stamp(receipt["session_authority_until"]), _stamp(options["settings"]["session"]["departure"]))
+            expires = min(expires, authority_end)
         start = _stamp(receipt["dispatch_midnight"]) + timedelta(minutes=command["start"])
         _require(start <= now < authority_end, "command_authority_expired")
         solar = _ev_permitted(base, options, relay, now, command["ev_on"])
@@ -1089,8 +1103,6 @@ def publish_car_charging_slot(base, renew=False):
             plan_time = _stamp(receipt["plan_generated_at"])
             _require(0 <= (now - plan_time).total_seconds() < PLAN_REVALIDATION_MAX_AGE_SECONDS, "plan_revalidation_expired")
             expires = min(authority_end, now + timedelta(seconds=RECEIPT_TTL_SECONDS), plan_time + timedelta(seconds=PLAN_REVALIDATION_MAX_AGE_SECONDS))
-            if command["ev_on"]:
-                expires = min(expires, _stamp(options["settings"]["session"]["departure"]))
             if solar:
                 expires = min(expires, now + timedelta(seconds=SOLAR_RECEIPT_SECONDS), _stamp(solar["observed_at"]) + timedelta(seconds=SOLAR_OBSERVATION_SECONDS))
             receipt = {**receipt, "generated_at": now.isoformat(), "expires_at": expires.isoformat()}

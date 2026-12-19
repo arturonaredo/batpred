@@ -553,6 +553,102 @@ def test_recurring_now_cost_finish_after_ready_time(base):
         assert not any(service.startswith("switch") for service, _ in writes)
 
 
+def test_recurring_relay_ack_keeps_catch_up_lease(base):
+    """A relay acknowledgement or a moving estimate is not a new ready time or a new plan."""
+    from car_charging_execute import execute_car_charging_plan, refresh_car_charging_lease
+    from car_charging_plan import evaluate_car_charging
+    from unit_test import create_predbat
+
+    for priority, cooldown, revoke in (("now", 10, "permission"), ("cost", 10, "schedule"), ("now", 0, "disconnected"), ("cost", 0, "cooldown")):
+        base = create_predbat()
+        (_, writes, _, _), _ = recurring_inputs(base)
+        settings = car_settings(base)
+        settings.update(ev_charging_priority=priority, min_off_minutes=cooldown)
+        start = base.now_utc
+        due = start + timedelta(minutes=5)
+        cycle = start + timedelta(minutes=15)
+        base.car_charging_plan_time = [due.strftime("%H:%M:%S")]
+        for prices in (base.rate_import, base.rate_export):
+            last = base.minutes_now + base.forecast_minutes - 1
+            prices.update({minute: prices[last] for minute in range(last + 1, last + 21)})
+        first = resolve_recurring_session(base, now=start)
+        assert first["ready_at"] == due.isoformat()
+        # OFF expired 2.739 seconds into this five-minute slot, before the observation.
+        off = cycle - timedelta(minutes=cooldown) + timedelta(seconds=2.739)
+        _set_entity(base, settings["relay_entity"], "off", last_changed=off, last_updated=off)
+        base.now_utc = base.plan_last_updated = cycle
+        base.minutes_now = base.plan_last_updated_minutes = int((cycle - base.midnight_utc).total_seconds() // 60)
+        slot = "binary_sensor." + base.prefix + "_car_charging_slot"
+        with patch("car_charging_plan._observation_clock", return_value=cycle + timedelta(seconds=6.713)):
+            report = evaluate_car_charging(base, publish=False)
+            assert report["status"] == "candidate", (priority, cooldown, report.get("execution_blockers"))
+            assert all(check["passed"] for check in report["native_checks"].values())
+            execute_car_charging_plan(base)
+            assert base.dashboard_values[slot]["state"] == "on", base.car_charging_report.get("execution_reason")
+            staged_end = resolve_recurring_session(base)["session"]["departure"]
+            assert base.car_charging_execution["session_authority_until"] == staged_end
+            original_plan = base.car_charging_execution["plan_generated_at"]
+        count = len(writes)
+        on = cycle + timedelta(seconds=9.9)
+        _set_entity(base, settings["relay_entity"], "on", last_changed=on, last_updated=on)
+        idle = cycle + timedelta(seconds=12.5)
+        _set_entity(base, "sensor.test_ev_power", "0.003", last_changed=idle, last_updated=idle, attributes={"unit_of_measurement": "kW"})
+        with patch("car_charging_plan._observation_clock", return_value=cycle + timedelta(seconds=14.383)):
+            refresh_car_charging_lease(base)
+            assert base.dashboard_values[slot]["state"] == "on", (priority, base.car_charging_report.get("execution_reason"))
+            assert resolve_recurring_session(base)["session"]["departure"] == staged_end
+        base.now_utc += timedelta(minutes=5)
+        base.minutes_now += 5
+        with patch("car_charging_plan._observation_clock", return_value=base.now_utc + timedelta(seconds=1)):
+            moved = resolve_recurring_session(base)
+            assert moved["session"]["departure"] != staged_end and moved["ready_at"] == first["ready_at"]
+            refresh_car_charging_lease(base)
+            assert base.dashboard_values[slot]["state"] == "on", base.car_charging_report.get("execution_reason")
+            assert base.car_charging_execution["plan_generated_at"] == original_plan
+            assert base.car_charging_execution["session_authority_until"] == staged_end
+            assert datetime.fromisoformat(base.car_charging_execution["expires_at"]) <= datetime.fromisoformat(staged_end)
+            if revoke == "schedule":
+                base.car_charging_plan_time = [(due + timedelta(minutes=40)).strftime("%H:%M:%S")]
+            elif revoke == "permission":
+                _set_entity(base, settings["permission_entity"], "off")
+            elif revoke == "cooldown":
+                settings["min_off_minutes"] = 10
+            else:
+                _set_entity(base, settings["connection_entity"], "disconnected", attributes={"retrievalstatus": "VALID"})
+            refresh_car_charging_lease(base)
+            assert base.dashboard_values[slot]["state"] == "off"
+            assert len(writes) == count
+
+
+def test_recurring_zero_off_interval_keeps_live_guards(base):
+    """Only explicit zero disables waiting; it cannot bypass time, hysteresis or meter checks."""
+    from car_charging_plan import _options, evaluate_car_charging
+    from unit_test import create_predbat
+
+    for case in ("default", "zero", "future", "reserve", "meter", "fraction", "negative", "boolean", "too_short", "too_long"):
+        base = create_predbat()
+        (_, writes, _, _), _ = recurring_inputs(base)
+        settings = car_settings(base)
+        settings.update(ev_charging_priority="now")
+        if case == "default":
+            settings.pop("min_off_minutes", None)
+        else:
+            settings["min_off_minutes"] = {"fraction": 5.5, "negative": -1, "boolean": False, "too_short": 1, "too_long": 61}.get(case, 0)
+        now = base.now_utc
+        changed = now + timedelta(seconds=1 if case == "future" else -1)
+        _set_entity(base, settings["relay_entity"], "off", last_changed=changed, last_updated=changed)
+        if case == "reserve":
+            base.soc_kw = base.soc_max * 0.19
+        elif case == "meter":
+            _set_entity(base, "sensor.test_ev_energy", "unavailable")
+        with patch("car_charging_plan._observation_clock", return_value=now):
+            if case in ("zero", "default"):
+                assert _options(base)["off_minutes"] == (0 if case == "zero" else 10)
+            report = evaluate_car_charging(base, publish=False)
+            assert (report["status"] == "candidate") == (case == "zero"), (case, report["status"])
+            assert not writes
+
+
 def test_recurring_catch_up_guards(base):
     """Only an unfinished eligible session retains the old ready time; COST still needs paired evidence."""
     from car_charging_plan import evaluate_car_charging
@@ -3917,6 +4013,8 @@ def run_car_planning_recurring_tests(base):
         test_recurring_absent_deadline_is_not_hidden,
         test_recurring_soft_deadline_preserves_bounded_execution_window,
         test_recurring_now_cost_finish_after_ready_time,
+        test_recurring_relay_ack_keeps_catch_up_lease,
+        test_recurring_zero_off_interval_keeps_live_guards,
         test_recurring_catch_up_guards,
         test_recurring_soft_deadline_does_not_extend_an_attainable_target_or_override_permission,
         test_real_cache_force_update_and_gaps,

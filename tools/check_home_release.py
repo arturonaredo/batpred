@@ -12,6 +12,8 @@ CASES = {
         "test_recurring_meter_stop_rejects_zero_soc_even_with_fresh_source_time",
         "test_arrival_after_idle_recorder_restart",
         "test_silent_idle_arrival_needs_continuous_off_lease",
+        "test_recurring_relay_ack_keeps_catch_up_lease",
+        "test_recurring_zero_off_interval_keeps_live_guards",
     ],
     "power_readiness": [
         "test_cost_rejection_keeps_the_cheap_household_buffer",
