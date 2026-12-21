@@ -1,0 +1,34 @@
+docs/car-battery-planning.md
+  s_de84183bda27d8::t_ad0dc89ff53299 409-410
+  s_de84183bda27d8::t_ead4520336f077 405-408
+  s_de84183bda27d8::t_520567ab84b19d 402-404
+apps/predbat/car_charging_plan.py
+  s_de84183bda27d8::t_b0cfe6021c2b71 2462
+  s_de84183bda27d8::t_b6ff9b8ce086b5 1895,1952-1954,2458-2461,2463-2484,2504-2509
+  s_de84183bda27d8::t_e2ecc4e4f486a6 2485-2503
+apps/predbat/tests/test_power_readiness.py
+  s_de84183bda27d8::t_1087d5949449c9 1185
+  s_de84183bda27d8::t_aa75f4650fb2b2 1321-1322,1330
+  s_de84183bda27d8::t_0aea8cf50af3c2 1319,1331-1332
+  s_de84183bda27d8::t_d7de106336de60 1247,1265,1271-1272,1333
+  s_de84183bda27d8::t_05c1120abb0e3c 1275-1297,1669
+  s_de84183bda27d8::t_b2dd6c65354b3d 1251-1264,1266-1270,1273-1274,1668
+  s_de84183bda27d8::t_305e7e9c8b84fb 1236
+  s_de84183bda27d8::t_b9f1b807a8477c 1164-1184,1186-1194,1227-1235,1237-1246,1248-1250,1298-1318,1320,1323-1329,1334-1336,1667,1670-1671
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "376e2b262bbdb4bb60f1a364978034c4f00f657a",
+  "prompts": {},
+  "sessions": {
+    "s_de84183bda27d8": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d657e1256ffeTY7ajZyEjbfpDa",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
