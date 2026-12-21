@@ -1,0 +1,26 @@
+apps/predbat/tests/test_power_readiness.py
+  s_64b0ca25d4c78c::t_449d46a91d22b8 1301
+  s_64b0ca25d4c78c::t_3656d5c698cf2a 1719-1720
+  s_64b0ca25d4c78c::t_275ca9b25d739d 1247-1300,1302-1329
+apps/predbat/car_charging_plan.py
+  s_64b0ca25d4c78c::t_516336b317d61c 1348,1353
+  s_64b0ca25d4c78c::t_449d46a91d22b8 1352
+docs/car-battery-planning.md
+  s_64b0ca25d4c78c::t_9a266847a5555b 153,163-175
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d4a60eab233aca3682cdf1b0cbc9ee392f1e2d74",
+  "prompts": {},
+  "sessions": {
+    "s_64b0ca25d4c78c": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d657e125cffeySYT92EhM0Wsvj",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
