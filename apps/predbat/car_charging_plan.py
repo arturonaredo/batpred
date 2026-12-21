@@ -1345,10 +1345,12 @@ def _continuous_grid_support_shadow(base, options):
 
 
 def _deferred_ev_soc_recovery_retry(base, options, previous_report):
-    """Allow one deferred retry only after the same supported apply session gains home SOC."""
+    """Allow opted-in NOW readiness or one same-session retry after home SOC recovery."""
     settings = options.get("settings") or {}
     session = settings.get("session") or {}
     requested = options.get("requested_ev_charging_priority")
+    if requested == "now" and options.get("ev_charging_priority") == "now" and options.get("mode") == "apply" and not options.get("readiness_now_override") and _current_household_readiness(base, settings):
+        return True
     previous_soc = previous_report.get("initial_battery_soc_kwh") if isinstance(previous_report, dict) else None
     departure = session.get("departure")
     if (

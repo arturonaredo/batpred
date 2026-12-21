@@ -150,7 +150,7 @@ Any model-only assumption without a relay observation cannot authorise energisin
 | --- | --- |
 | `cost` | Compare whole-house economic outcomes over the complete forecast horizon while meeting the EV target by departure, including solar opportunity cost, cycling and terminal energy. A cheaper validated split schedule may beat continuity. |
 | `asap` | Prefer nearby useful solar, then the next lower import-rate band, with an earlier deadline-preserving fallback. |
-| `now` | Require a validated start in the current control interval, including any separately authorised partial alternative. Never silently substitute a later start. |
+| `now` | Require a validated start in the current control interval, including any separately authorised partial alternative. If that start is rejected, an opted-in household-readiness profile may separately stage a validated later full-target plan; it never authorises a current start. |
 | `solar` | Use forecast household PV surplus only, with an independent fresh local-meter gate. No grid/battery fallback for EV charging. |
 
 ASAP checks starts within 30 minutes with conservative surplus covering full EV
@@ -160,15 +160,19 @@ Up to twelve preferred and twelve earlier fallback starts are considered at
 five-minute resolution before the ordinary validated search. Full target and both
 native replays still take precedence over waiting for a cheaper opportunity.
 
-On explicit `apply` with the supported shared Deye/Solarman model, one deferred
-recovery retry is available for `now` or `asap` only when the previous evaluation
-for the same priority, target and departure ended without a plan and the observed
-home-battery SOC has since risen. The retry starts no earlier than the next
-five-minute control interval, keeps the original target and departure, and must
-meet the full target in both complete native replays before staging. It never
-grants NOW an immediate start; a changed session or target, unchanged SOC, a
-previous retry, unsupported controls or failed replay leaves it unavailable.
-SOLAR has no such grid/battery fallback.
+On explicit `apply` with the supported shared Deye/Solarman model, a rejected
+NOW start may also try one bounded deferred alternative when household fallback,
+power readiness and a qualifying cheap band are currently enabled. That profile
+uses the current request and forecast; it does not depend on the previous report
+or a home-SOC increase. Separately, a recovery retry is available for `now` or
+`asap` when the previous evaluation for the same priority, target and departure
+ended without a plan and observed home-battery SOC has since risen. Either
+alternative starts no earlier than the next five-minute control interval, keeps
+the current target and departure, and must meet the full target in both complete
+native replays before staging. Neither grants NOW an immediate start. Unsupported
+controls, missing cheap/readiness opt-in, changed recovery-session inputs,
+unchanged recovery SOC or failed replay leave the corresponding alternative
+unavailable. SOLAR has no such grid/battery fallback.
 
 The cost path ranks up to twelve continuous candidates against an unrestricted
 schedule. These are bounded searches, not proofs of global optimality.

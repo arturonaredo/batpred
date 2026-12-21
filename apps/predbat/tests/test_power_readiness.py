@@ -1244,6 +1244,89 @@ def _future_cheap_readiness_ev_inputs(base, priority, future_cheap):
     return settings, writes
 
 
+def _night_now_readiness_inputs(base, *, household_fallback=True, readiness_enabled=True, cheap_band=True):
+    """Build the integrated 23% NOW case while independently varying its eligibility gates."""
+    from tests.car_planning_fixtures import car_settings
+    from tests.test_car_planning_actual import _set_entity
+    from tests.test_infra import reset_rates
+
+    inverter, writes, _sources, _targets = _readiness_ev_fixture(base)
+    settings = car_settings(base)
+    departure = (base.now_utc + timedelta(minutes=60)).isoformat()
+    settings.update(
+        ev_charging_priority="now",
+        household_fallback=household_fallback,
+        household_economic_fallback=False,
+        ev_pause_percent=20,
+        ev_restart_percent=25,
+        import_limit_w=6000,
+    )
+    settings["session"] = {**settings["session"], "departure": departure}
+    settings["confirmed_session"] = {**settings["confirmed_session"], "departure": departure}
+    base.args["battery_power_readiness"] = {
+        "enabled": readiness_enabled,
+        "auto_ev_now": False,
+        "target_soc_percent": 35,
+        "maximum_soc_percent": 60,
+    }
+    base.import_limit = 6000
+    base.all_active_keep = {}
+    base.soc_kw = inverter.soc_kw = base.soc_max * 0.23
+    inverter.soc_percent = 23
+    _set_entity(base, settings["grid_charge_support"]["limit_entity"], "6000")
+    reset_rates(base, 8.1 if cheap_band else 30.0, 0)
+    for minute in range(base.minutes_now - 360, base.minutes_now + base.forecast_minutes):
+        base.rate_import[minute] = 8.1 if cheap_band else 30.0
+    return settings, writes
+
+
+def test_now_stages_safe_deferred_ev_from_first_readiness_rejection(base):
+    """A first NOW rejection can use a validated future band without report or SOC-growth history."""
+    from car_charging_plan import evaluate_car_charging
+    from car_charging_execute import execute_car_charging_plan
+
+    _settings, writes = _night_now_readiness_inputs(base)
+    target = base.car_charging_limit[0]
+    assert base.soc_kw == base.soc_max * 0.23 and base.car_charging_report is None
+
+    with patch("car_charging_plan._observation_clock", return_value=base.now_utc), patch("car_charging_execute._clock", return_value=base.now_utc):
+        report = evaluate_car_charging(base, publish=False)
+
+        assert report["status"] == "candidate" and report.get("domestic_only") is not True, report
+        assert report["deferred_ev_fallback_attempted"] is True, report
+        assert report["deferred_ev_fallback"]["requested_priority"] == "now"
+        assert report["requested_ev_target_kwh"] == target and report["requested_ev_target_met"] is True
+        assert report["proposed_ev_windows"] and report["proposed_ev_windows"][0]["start"] >= base.minutes_now + 5
+        assert max(window["end"] for window in report["proposed_ev_windows"]) <= base.minutes_now + 60
+        assert all(check["passed"] and check["final_ev_kwh"] >= target - 0.002 for check in report["native_checks"].values())
+        assert not base.car_charging_pending["commands"][0]["ev_on"]
+        executed = execute_car_charging_plan(base)
+
+    assert executed[0] == "Charging" and base.car_charging_execution["command"]["ev_on"] is False
+    assert not any(service.startswith("switch") for service, _data in writes)
+
+
+def test_now_deferred_ev_requires_household_readiness_opt_in_and_cheap_band(base):
+    """Fallback/readiness opt-out or a missing cheap band never stages a deferred EV plan."""
+    from unit_test import create_predbat
+    from car_charging_plan import evaluate_car_charging
+
+    for case in ("household_opt_out", "readiness_disabled", "no_cheap_band"):
+        fresh = create_predbat()
+        _night_now_readiness_inputs(
+            fresh,
+            household_fallback=case != "household_opt_out",
+            readiness_enabled=case != "readiness_disabled",
+            cheap_band=case != "no_cheap_band",
+        )
+        with patch("car_charging_plan._observation_clock", return_value=fresh.now_utc):
+            report = evaluate_car_charging(fresh, publish=False)
+
+        assert not report.get("deferred_ev_fallback_attempted"), (case, report)
+        assert report.get("proposed_ev_windows") == [], (case, report)
+        assert fresh.car_charging_pending is None, (case, report)
+
+
 def test_failed_now_and_asap_keep_future_household_readiness(base):
     """Failed EV starts still stage safe house charging at the next qualifying cheap band."""
     from car_charging_plan import _current_household_readiness, build_native_slots, evaluate_car_charging
@@ -1633,6 +1716,8 @@ def run_power_readiness_tests(base):
     test_automatic_now_is_current_band_only_and_restores_requested_priority(base)
     test_full_ev_automatic_now_is_revalidated_before_dispatch(base)
     test_now_with_empty_home_battery_prepares_house_instead_of_deadlocking(base)
+    test_now_stages_safe_deferred_ev_from_first_readiness_rejection(base)
+    test_now_deferred_ev_requires_household_readiness_opt_in_and_cheap_band(base)
     test_failed_now_and_asap_keep_future_household_readiness(base)
     test_ev_failure_does_not_stage_readiness_without_a_qualifying_cheap_band(base)
     test_failed_cost_candidate_keeps_future_household_readiness(base)
