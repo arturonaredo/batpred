@@ -159,6 +159,17 @@ first lower tariff band, including a current band already below its predecessor.
 Up to twelve preferred and twelve earlier fallback starts are considered at
 five-minute resolution before the ordinary validated search. Full target and both
 native replays still take precedence over waiting for a cheaper opportunity.
+
+On explicit `apply` with the supported shared Deye/Solarman model, one deferred
+recovery retry is available for `now` or `asap` only when the previous evaluation
+for the same priority, target and departure ended without a plan and the observed
+home-battery SOC has since risen. The retry starts no earlier than the next
+five-minute control interval, keeps the original target and departure, and must
+meet the full target in both complete native replays before staging. It never
+grants NOW an immediate start; a changed session or target, unchanged SOC, a
+previous retry, unsupported controls or failed replay leaves it unavailable.
+SOLAR has no such grid/battery fallback.
+
 The cost path ranks up to twelve continuous candidates against an unrestricted
 schedule. These are bounded searches, not proofs of global optimality.
 

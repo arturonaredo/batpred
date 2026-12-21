@@ -503,6 +503,104 @@ def test_now_never_substitutes_asap_or_cost_fallback(base):
     assert execute_car_charging_plan(base)[0] == "EV blocked" and not writes
 
 
+def test_now_and_asap_keep_deferred_ev_plan_after_home_soc_recovers(base):
+    """A fresh recovered home SOC gets one safe future EV plan, never a NOW start."""
+    from tests.test_car_planning_priority import _priority_inputs
+    from unit_test import create_predbat
+
+    for priority in ("now", "asap"):
+        fresh = create_predbat()
+        writes = _priority_inputs(fresh, priority=priority)
+        settings = car_settings(fresh)
+        fresh.forecast_minutes = 180
+        departure = fresh.now_utc + timedelta(minutes=120)
+        settings["session"]["departure"] = settings["confirmed_session"]["departure"] = departure.isoformat()
+        settings["import_limit_w"] = 5000
+        fresh.import_limit = 5000
+        fresh.car_charging_limit[0] = 0.5
+        fresh.all_active_keep = {fresh.minutes_now + minute: 80 for minute in range(5)}
+        for offset in range(0, fresh.forecast_minutes, 5):
+            fresh.load_minutes_step[offset] = fresh.load_minutes_step10[offset] = 0.5 * 5 / 60
+            fresh.pv_forecast_minute_step[offset] = fresh.pv_forecast_minute10_step[offset] = 0
+        fresh.pv_forecast_minute_step[0] = fresh.pv_forecast_minute10_step[0] = 0.5 * 5 / 60
+        fresh.rate_import.update({fresh.minutes_now + minute: 50 if minute < 60 else 1 for minute in range(180)})
+        fresh.rate_export.update({fresh.minutes_now + minute: 0 for minute in range(180)})
+        inverter = fresh.inverters[0]
+        fresh.soc_kw = fresh.reserve
+        inverter.soc_kw, inverter.soc_percent = fresh.soc_kw, fresh.soc_kw * 100 / fresh.soc_max
+        _set_entity(fresh, "number.test_support", "5000")
+
+        with patch("car_charging_plan._observation_clock", side_effect=lambda: fresh.now_utc):
+            unavailable = evaluate_car_charging(fresh, publish=False)
+            assert unavailable["status"] in ("no_plan_found", "native_rejected"), unavailable
+            assert unavailable["initial_battery_soc_kwh"] == fresh.reserve
+            assert not unavailable.get("deferred_ev_fallback_attempted")
+            assert fresh.car_charging_pending is None
+
+            fresh.soc_kw = fresh.soc_max * 0.8
+            inverter.soc_kw, inverter.soc_percent = fresh.soc_kw, 80
+            report = evaluate_car_charging(fresh, publish=False)
+            assert report["status"] == "candidate", report
+            if priority == "now":
+                assert report["deferred_ev_fallback_attempted"] is True
+                assert report["deferred_ev_fallback"]["requested_priority"] == priority
+            else:
+                assert not report.get("deferred_ev_fallback_attempted")
+            assert report["ev_charging_priority"] == priority
+            assert report["proposed_ev_windows"] and report["proposed_ev_windows"][0]["start"] >= fresh.minutes_now + 60
+            assert all(window["end"] <= fresh.minutes_now + 120 for window in report["proposed_ev_windows"])
+            assert report["requested_ev_target_met"] is True
+            assert report["planned_ev_kwh_by_departure"] >= fresh.car_charging_limit[0] - 0.002
+            assert all(check["passed"] and check["final_ev_kwh"] >= fresh.car_charging_limit[0] - 0.002 for check in report["native_checks"].values())
+            assert fresh.car_charging_pending["commands"][0]["ev_on"] is False
+
+            status = execute_car_charging_plan(fresh)
+            assert status[0] != "EV blocked", fresh.car_charging_report
+            assert fresh.car_charging_execution["command"]["ev_on"] is False
+            assert not any(service.startswith("switch") for service, _ in writes)
+
+
+def test_soc_recovery_retry_does_not_cross_target_change(base):
+    """A recovered home SOC cannot carry a failed retry into a changed EV target."""
+    from tests.test_car_planning_priority import _priority_inputs
+    from unit_test import create_predbat
+
+    fresh = create_predbat()
+    _priority_inputs(fresh, priority="now")
+    settings = car_settings(fresh)
+    fresh.forecast_minutes = 180
+    departure = fresh.now_utc + timedelta(minutes=120)
+    settings["session"]["departure"] = settings["confirmed_session"]["departure"] = departure.isoformat()
+    settings["import_limit_w"] = 5000
+    fresh.import_limit = 5000
+    fresh.car_charging_limit[0] = 0.5
+    fresh.all_active_keep = {fresh.minutes_now + minute: 80 for minute in range(5)}
+    for offset in range(0, fresh.forecast_minutes, 5):
+        fresh.load_minutes_step[offset] = fresh.load_minutes_step10[offset] = 0.5 * 5 / 60
+        fresh.pv_forecast_minute_step[offset] = fresh.pv_forecast_minute10_step[offset] = 0
+    fresh.pv_forecast_minute_step[0] = fresh.pv_forecast_minute10_step[0] = 0.5 * 5 / 60
+    fresh.rate_import.update({fresh.minutes_now + minute: 50 if minute < 60 else 1 for minute in range(180)})
+    fresh.rate_export.update({fresh.minutes_now + minute: 0 for minute in range(180)})
+    inverter = fresh.inverters[0]
+    fresh.soc_kw = fresh.reserve
+    inverter.soc_kw, inverter.soc_percent = fresh.soc_kw, fresh.soc_kw * 100 / fresh.soc_max
+    _set_entity(fresh, "number.test_support", "5000")
+
+    with patch("car_charging_plan._observation_clock", side_effect=lambda: fresh.now_utc):
+        unavailable = evaluate_car_charging(fresh, publish=False)
+        assert unavailable["status"] in ("no_plan_found", "native_rejected"), unavailable
+
+        fresh.car_charging_limit[0] = 0.75
+        fresh.soc_kw = fresh.soc_max * 0.8
+        inverter.soc_kw, inverter.soc_percent = fresh.soc_kw, 80
+        report = evaluate_car_charging(fresh, publish=False)
+        assert report["status"] in ("candidate", "no_plan_found", "native_rejected"), report
+        if report["status"] == "candidate":
+            assert report["proposed_ev_windows"][0]["start"] == fresh.minutes_now, report
+        assert not report.get("deferred_ev_fallback_attempted")
+        assert "deferred_ev_fallback" not in report
+
+
 def test_now_cooldown_and_active_continuation(base):
     """NOW cannot waive the OFF cooldown; an already-ON EV does not acquire a new restart wait."""
     writes = now_inputs(base)
@@ -623,6 +721,8 @@ def run_car_planning_now_tests(base, template_available):
             test_now_prefix_is_not_an_alternative_priority_or_household_mode,
             test_now_current_command_and_selector_event,
             test_now_never_substitutes_asap_or_cost_fallback,
+            test_now_and_asap_keep_deferred_ev_plan_after_home_soc_recovers,
+            test_soc_recovery_retry_does_not_cross_target_change,
             test_now_cooldown_and_active_continuation,
             test_now_requires_both_native_forecasts,
             test_now_partial_target_preserves_immediate_start,

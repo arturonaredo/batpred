@@ -1344,6 +1344,138 @@ def _continuous_grid_support_shadow(base, options):
     return best, attempts
 
 
+def _deferred_ev_soc_recovery_retry(base, options, previous_report):
+    """Allow one deferred retry only after the same supported apply session gains home SOC."""
+    settings = options.get("settings") or {}
+    session = settings.get("session") or {}
+    requested = options.get("requested_ev_charging_priority")
+    previous_soc = previous_report.get("initial_battery_soc_kwh") if isinstance(previous_report, dict) else None
+    departure = session.get("departure")
+    if (
+        not isinstance(previous_report, dict)
+        or options.get("mode") != "apply"
+        or options.get("control_model") != "deye_solarman"
+        or not options.get("grid_charge_support_w")
+        or options.get("readiness_now_override")
+        or options.get("house_only")
+        or options.get("departure_passed")
+        or options.get("ev_soc") >= base.car_charging_limit[0] - 0.002
+        or previous_report.get("status") not in ("no_plan_found", "native_rejected")
+        or previous_report.get("deferred_ev_fallback_attempted") is True
+        or previous_report.get("requested_mode") != options.get("mode")
+        or previous_report.get("control_model") != options.get("control_model")
+        or previous_report.get("ev_charging_priority") != requested
+        or previous_report.get("ev_departure_at") != departure
+        or previous_report.get("requested_ev_target_kwh") != base.car_charging_limit[0]
+        or requested not in ("now", "asap")
+        or type(previous_soc) not in (int, float)
+        or not math.isfinite(previous_soc)
+    ):
+        return False
+    return base.soc_kw > previous_soc + 0.002
+
+
+def _deferred_ev_fallback_candidate(base, options, *, recovery_retry=False):
+    """Try one bounded, full-target future schedule after a NOW/ASAP candidate fails."""
+    requested = options.get("requested_ev_charging_priority")
+    if (
+        not recovery_retry
+        or options.get("mode") != "apply"
+        or options.get("control_model") != "deye_solarman"
+        or not options.get("grid_charge_support_w")
+        or requested not in ("now", "asap")
+        or options.get("ev_charging_priority") != requested
+        or options.get("readiness_now_override")
+        or options.get("house_only")
+        or options.get("departure_passed")
+        or options.get("ev_soc") >= base.car_charging_limit[0] - 0.002
+    ):
+        return None
+
+    # This alternative is never allowed to energise the EV in the current
+    # command interval. Keep the dated target and departure unchanged.
+    fallback_options = {
+        **options,
+        "ev_charging_priority": "asap",
+        "arrival": max(options["arrival"], PREDICT_STEP),
+        "ev_initial_run_minutes": 0,
+    }
+    if fallback_options["arrival"] >= fallback_options["deadline"]:
+        return None
+
+    continuous, attempts = _continuous_grid_support_shadow(base, fallback_options)
+    if continuous is not None:
+        result, slots, windows, checks = continuous
+        if _deferred_ev_candidate_passed(base, fallback_options, result, slots, windows, checks):
+            return _deferred_ev_fallback_result(base, options, fallback_options, result, slots, windows, checks, attempts)
+        for attempt in attempts:
+            attempt.pop("selected", None)
+
+    search_options = {**fallback_options, "forecast_basis": "envelope"}
+    result, slots = build_candidate(base, search_options)
+    if not result.actions and search_options["beam"] < 512:
+        search_options = {**search_options, "beam": 512}
+        result, slots = build_candidate(base, search_options)
+    checks = {}
+    windows = ([], [], [])
+    if result.actions:
+        _validate_candidate_modes(fallback_options, result)
+        windows, checks = _replay_candidate(base, search_options, result, slots)
+    passed = _deferred_ev_candidate_passed(base, fallback_options, result, slots, windows, checks)
+    attempts.append(
+        {
+            "priority_reason": "deferred_full_target_fallback",
+            "beam_width": search_options["beam"],
+            "solver_status": result.status,
+            "native_passed": passed,
+            "native_reasons": _check_reasons(checks) if checks else {"nominal": ["solver_no_plan"], "pv10": ["solver_no_plan"]},
+        }
+    )
+    if not passed:
+        return None
+    attempts[-1]["selected"] = True
+    return _deferred_ev_fallback_result(base, options, fallback_options, result, slots, windows, checks, attempts)
+
+
+def _deferred_ev_candidate_passed(base, options, result, slots, windows, checks):
+    """Require a later, complete EV target with paired native evidence before staging."""
+    ev_windows = windows[0] if isinstance(windows, (tuple, list)) and windows else []
+    target = base.car_charging_limit[0]
+    return (
+        bool(result.actions)
+        and len(result.actions) == len(slots)
+        and bool(ev_windows)
+        and ev_windows[0]["start"] >= base.minutes_now + PREDICT_STEP
+        and max(window["end"] for window in ev_windows) <= base.minutes_now + options["deadline"]
+        and set(checks) == {"nominal", "pv10"}
+        and all(
+            check.get("passed") is True and check.get("checked_minutes") == base.forecast_minutes and type(check.get("final_ev_kwh")) in (int, float) and math.isfinite(check["final_ev_kwh"]) and check["final_ev_kwh"] >= target - 0.002
+            for check in checks.values()
+        )
+    )
+
+
+def _deferred_ev_fallback_result(base, original_options, fallback_options, result, slots, windows, checks, attempts):
+    """Bundle one deferred full-target fallback with report evidence, never authority."""
+    first_start = windows[0][0]["start"]
+    selected_reason = next((attempt.get("priority_reason") for attempt in attempts if attempt.get("selected")), "deferred_full_target_fallback")
+    report = {
+        "ev_run_strategy": "deferred_overnight_fallback",
+        "priority_selection_reason": selected_reason,
+        "effective_ev_charging_priority": fallback_options["ev_charging_priority"],
+        "deferred_ev_fallback": {
+            "requested_priority": original_options["requested_ev_charging_priority"],
+            "effective_priority": fallback_options["ev_charging_priority"],
+            "first_start_offset_minutes": first_start - base.minutes_now,
+            "current_interval_ev_on": False,
+            "full_target_by_departure_required": True,
+            "bounded_search": True,
+        },
+        "deferred_ev_fallback_attempts": [{key: value for key, value in attempt.items() if key != "_candidate"} for attempt in attempts],
+    }
+    return result, slots, windows, checks, fallback_options, report
+
+
 def _battery_mode_switches(result):
     """Count battery-mode transitions in a complete slot sequence."""
     modes = [getattr(action, "battery_mode", None) for action in getattr(result, "actions", ())]
@@ -1902,6 +2034,7 @@ def evaluate_car_charging(base, publish=True, *, retry_observed=False):
     from power_readiness import ReadinessWindowConflict
 
     settings = read_car_charging_config(base)
+    previous_report = getattr(base, "car_charging_report", None)
     previous = getattr(base, "car_charging_pending", None)
     if retry_observed and isinstance(previous, dict):
         # A staged plan is not the observed inverter schedule.
@@ -2004,6 +2137,9 @@ def evaluate_car_charging(base, publish=True, *, retry_observed=False):
             "soc_observed_at": options["soc_observed_at"],
             "soc_observation_age_minutes": options["soc_observation_age_minutes"],
             "planning_alignment_seconds": options["planning_alignment_seconds"],
+            "initial_battery_soc_kwh": base.soc_kw,
+            "requested_ev_target_kwh": base.car_charging_limit[0],
+            "ev_departure_at": (options["settings"] or {}).get("session", {}).get("departure"),
             "session_closed": options["departure_passed"],
             "ev_session_renewed": False,
         }
@@ -2057,6 +2193,7 @@ def evaluate_car_charging(base, publish=True, *, retry_observed=False):
         result, slots = continuous[:2] if continuous is not None else build_candidate(model_base, options)
         configured_candidate = (result, slots)
         continuous_attempts = []
+        deferred_fallback_selected = False
         if continuous is not None:
             report["ev_run_strategy"] = "immediate_revalidated_schedule"
             report["priority_selection_reason"] = "observed_commands_passed_fresh_paired_replay"
@@ -2161,11 +2298,22 @@ def evaluate_car_charging(base, publish=True, *, retry_observed=False):
                 for attempt in economic_attempts
             ]
         if not result.actions:
-            report["status"] = "conditional_no_plan_found" if stale_hypothesis else "no_plan_found"
-            report["execution_blockers"] = list(blockers)
-            report["entity_observations"] = entity_observations
-            report["initial_execution_state_assumption"] = "relay_value_and_elapsed_off_time" if options["entity_config"]["relay_entity"] else "assumed_off_for_minimum_cooldown_no_relay"
-        else:
+            recovery_retry = _deferred_ev_soc_recovery_retry(base, options, previous_report)
+            if recovery_retry:
+                report["deferred_ev_fallback_attempted"] = True
+            fallback = _deferred_ev_fallback_candidate(model_base, options, recovery_retry=recovery_retry)
+            if fallback is not None:
+                result, slots, windows, checks, options, fallback_report = fallback
+                continuous = (result, slots, windows, checks)
+                continuous_attempts = fallback_report["deferred_ev_fallback_attempts"]
+                deferred_fallback_selected = True
+                report.update(fallback_report)
+            else:
+                report["status"] = "conditional_no_plan_found" if stale_hypothesis else "no_plan_found"
+                report["execution_blockers"] = list(blockers)
+                report["entity_observations"] = entity_observations
+                report["initial_execution_state_assumption"] = "relay_value_and_elapsed_off_time" if options["entity_config"]["relay_entity"] else "assumed_off_for_minimum_cooldown_no_relay"
+        if result.actions:
             if economic_selected is not None:
                 selected_basis = options.get("forecast_basis", "envelope")
                 attempts = economic_attempts
@@ -2174,7 +2322,7 @@ def evaluate_car_charging(base, publish=True, *, retry_observed=False):
                 windows, checks = continuous[2:] if continuous is not None else _replay_candidate(model_base, options, result, slots)
                 selected_basis = "envelope" if continuous is not None else "nominal"
                 attempts = [{"forecast_basis": selected_basis, "solver_status": result.status, "native_passed": all(check["passed"] for check in checks.values())}]
-            if economic_selected is None and options["control_model"] in ("deye_tou", "deye_solarman") and not attempts[0]["native_passed"]:
+            if economic_selected is None and not deferred_fallback_selected and options["control_model"] in ("deye_tou", "deye_solarman") and not attempts[0]["native_passed"]:
                 # One bounded retry uses the forecast envelope and PV10 charge
                 # delivery assumption. Native nominal AND PV10 still validate
                 # the same full-rate commands; this is not charge modulation.
@@ -2213,6 +2361,19 @@ def evaluate_car_charging(base, publish=True, *, retry_observed=False):
                             "native_passed": bool(fallback_checks) and all(check["passed"] for check in fallback_checks.values()),
                         }
                     )
+            if economic_selected is None and checks and not all(check["passed"] for check in checks.values()):
+                recovery_retry = _deferred_ev_soc_recovery_retry(base, options, previous_report)
+                if recovery_retry:
+                    report["deferred_ev_fallback_attempted"] = True
+                fallback = _deferred_ev_fallback_candidate(model_base, options, recovery_retry=recovery_retry)
+                if fallback is not None:
+                    result, slots, windows, checks, options, fallback_report = fallback
+                    continuous = (result, slots, windows, checks)
+                    continuous_attempts = fallback_report["deferred_ev_fallback_attempts"]
+                    deferred_fallback_selected = True
+                    attempts = continuous_attempts
+                    selected_basis = "envelope"
+                    report.update(fallback_report)
             from car_charging_replay import discharge_limit_w
 
             power_limits = []
