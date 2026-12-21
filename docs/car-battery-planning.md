@@ -396,12 +396,17 @@ SOLAR is never overridden. Reports retain the selected `ev_charging_priority`
 and disclose `effective_ev_charging_priority` and `readiness_now_override`.
 
 NOW still requires an independently safe immediate EV start. If the battery is
-too low, an eligible readiness service can prepare domestic energy with the EV
-OFF instead of blocking its own recovery. This does not enable the household
-economic optimiser, relax EV pause/restart or cooldown, or grant EV permission.
+too low or the EV candidate is otherwise rejected, an eligible readiness service
+can prepare domestic energy with the EV OFF instead of blocking its own recovery.
+ASAP and COST rejections can use the same independent household service. A
+qualifying cheap band may be current or upcoming within the forecast; targets
+are staged only for that band, not as immediate off-band charging. This does not
+enable the household economic optimiser, relax EV pause/restart or cooldown, or
+grant EV permission. Without a qualifying band, the rejected EV plan remains
+rejected and no domestic readiness plan is staged.
 
 In COST, if no joint candidate passes the economic checks, the same domestic
-service can run during a current qualifying cheap band. This requires both
+service can run during a current or upcoming qualifying cheap band. This requires both
 `car_charging_household_fallback` and `battery_power_readiness.enabled`, not
 `auto_ev_now` or the separate household economic optimiser. The EV stays OFF
 and the report keeps the joint rejection. The buffer (35% by default) is a

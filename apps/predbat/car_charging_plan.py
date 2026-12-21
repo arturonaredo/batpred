@@ -1886,10 +1886,15 @@ def _publish_report(base, report, publish):
 
 
 def _current_household_readiness(base, settings):
-    """Keep the opted-in domestic buffer independent of EV priority and economic continuation."""
-    from power_readiness import current_readiness_period, readiness_enabled
+    """Keep an opted-in domestic buffer eligible for any current or upcoming cheap band."""
+    from power_readiness import cheap_readiness_periods, readiness_enabled
 
-    return settings.get("household_fallback") is True and readiness_enabled(base) and current_readiness_period(base, _observation_clock()) is not None
+    if settings.get("household_fallback") is not True or not readiness_enabled(base):
+        return False
+    slots = [SimpleNamespace(start_min=minute, duration_min=5) for minute in range(0, base.forecast_minutes, 5)]
+    periods = cheap_readiness_periods(base, slots)
+    observed_minute = (_observation_clock() - base.midnight_utc).total_seconds() / 60
+    return any(period["end"] > observed_minute for period in periods)
 
 
 def evaluate_car_charging(base, publish=True, *, retry_observed=False):
@@ -2458,7 +2463,7 @@ def evaluate_car_charging(base, publish=True, *, retry_observed=False):
                 report["execution_blockers"] = [*report.get("execution_blockers", []), "immediate_start_not_validated"]
                 report["reason"] = "No paired-safe EV start was validated for the current control interval; NOW does not defer the start"
         readiness_fallback = False
-        if options["mode"] == "apply" and options["ev_charging_priority"] == "now" and report["status"] in ("no_plan_found", "native_rejected"):
+        if options["mode"] == "apply" and report["status"] in ("no_plan_found", "native_rejected"):
             readiness_fallback = _current_household_readiness(base, settings)
         if options["mode"] == "apply" and settings.get("household_fallback") is True and (settings.get("household_economic_fallback") is True or readiness_fallback) and report["status"] in ("no_plan_found", "native_rejected"):
             from car_charging_household import evaluate_household_fallback

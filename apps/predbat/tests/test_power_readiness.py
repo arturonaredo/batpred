@@ -1222,6 +1222,109 @@ def test_now_with_empty_home_battery_prepares_house_instead_of_deadlocking(base)
         assert settings["household_economic_fallback"] is False
 
 
+def _future_cheap_readiness_ev_inputs(base, priority, future_cheap):
+    """Keep EV consent real while varying only whether a qualifying cheap band is forecast."""
+    from tests.car_planning_fixtures import car_settings
+    from tests.test_infra import reset_rates
+
+    inverter, writes, _sources, _targets = _readiness_ev_fixture(base)
+    settings = car_settings(base)
+    settings.update(ev_charging_priority=priority, household_fallback=True, household_economic_fallback=False, beam_width=128)
+    base.args["battery_power_readiness"] = {"enabled": True, "auto_ev_now": False, "target_soc_percent": 35, "maximum_soc_percent": 60}
+    base.all_active_keep = {}
+    base.soc_kw = inverter.soc_kw = base.reserve
+    base.forecast_minutes = 600
+    reset_rates(base, 30, 0)
+    for offset in range(base.forecast_minutes):
+        price = 8.1 if future_cheap and 120 <= offset < 480 else 30.0
+        base.rate_import[base.minutes_now + offset] = price
+    for offset in range(0, base.forecast_minutes, 5):
+        base.load_minutes_step[offset] = base.load_minutes_step10[offset] = 0.5 * 5 / 60
+        base.pv_forecast_minute_step[offset] = base.pv_forecast_minute10_step[offset] = 0.0
+    return settings, writes
+
+
+def test_failed_now_and_asap_keep_future_household_readiness(base):
+    """Failed EV starts still stage safe house charging at the next qualifying cheap band."""
+    from car_charging_plan import _current_household_readiness, build_native_slots, evaluate_car_charging
+
+    for priority in ("now", "asap"):
+        settings, writes = _future_cheap_readiness_ev_inputs(base, priority, future_cheap=True)
+        with patch("car_charging_plan._observation_clock", return_value=base.now_utc):
+            eligible = _current_household_readiness(base, settings)
+        assert eligible, (base.minutes_now, base.forecast_minutes, settings.get("household_fallback"), base.args.get("battery_power_readiness"))
+
+        def no_ev_candidate(observed_base, options):
+            """Keep the EV solver outcome deterministically infeasible while retaining native slots."""
+            return SimpleNamespace(status="no_plan_found", actions=()), build_native_slots(observed_base, options)
+
+        with (
+            patch("car_charging_plan._continuous_grid_support_shadow", return_value=(None, [])),
+            patch("car_charging_plan.build_candidate", side_effect=no_ev_candidate),
+            patch("car_charging_plan._observation_clock", return_value=base.now_utc),
+        ):
+            report = evaluate_car_charging(base, publish=False)
+
+        assert report["status"] == "candidate" and report["domestic_only"] and report["power_readiness_service"], report
+        assert report["joint_candidate_rejection"]["status"] == "no_plan_found"
+        assert report["ev_priority_attempt"] == {"requested": priority, "effective": priority}
+        assert report["proposed_ev_windows"] == []
+        assert report["proposed_charge_windows"][0]["start"] == base.minutes_now + 120
+        assert base.car_charging_pending["commands"] and all(not command["ev_on"] for command in base.car_charging_pending["commands"])
+        assert [attempt["beam_width"] for attempt in report["joint_candidate_rejection"]["search_beam_attempts"]] == [settings["beam_width"], 512]
+        assert not writes
+
+
+def test_ev_failure_does_not_stage_readiness_without_a_qualifying_cheap_band(base):
+    """A missing future cheap band remains a fail-closed EV rejection, not a domestic charge request."""
+    from car_charging_plan import build_native_slots, evaluate_car_charging
+
+    _settings, writes = _future_cheap_readiness_ev_inputs(base, "now", future_cheap=False)
+
+    def no_ev_candidate(observed_base, options):
+        """Keep the EV solver outcome deterministically infeasible while retaining native slots."""
+        return SimpleNamespace(status="no_plan_found", actions=()), build_native_slots(observed_base, options)
+
+    with (
+        patch("car_charging_plan._continuous_grid_support_shadow", return_value=(None, [])),
+        patch("car_charging_plan.build_candidate", side_effect=no_ev_candidate),
+        patch("car_charging_plan._observation_clock", return_value=base.now_utc),
+    ):
+        report = evaluate_car_charging(base, publish=False)
+
+    assert report["status"] == "no_plan_found" and "immediate_start_not_validated" in report["execution_blockers"], report
+    assert base.car_charging_pending is None
+    assert not writes
+
+
+def test_failed_cost_candidate_keeps_future_household_readiness(base):
+    """A rejected joint COST proposal can hand back to an upcoming cheap-band service."""
+    from car_charging_plan import build_native_slots, evaluate_car_charging
+
+    settings, writes = _future_cheap_readiness_ev_inputs(base, "cost", future_cheap=True)
+
+    def no_ev_candidate(observed_base, options):
+        """Keep the EV solver outcome deterministically infeasible while retaining native slots."""
+        return SimpleNamespace(status="no_plan_found", actions=()), build_native_slots(observed_base, options)
+
+    with (
+        patch("car_charging_plan._continuous_grid_support_shadow", return_value=(None, [])),
+        patch("car_charging_plan._search_joint_cost_candidates", return_value=(None, [])),
+        patch("car_charging_plan.build_candidate", side_effect=no_ev_candidate),
+        patch("car_charging_plan._observation_clock", return_value=base.now_utc),
+    ):
+        report = evaluate_car_charging(base, publish=False)
+
+    assert report["status"] == "candidate" and report["domestic_only"] and report["power_readiness_service"], report
+    assert report["joint_candidate_rejection"]["status"] == "economic_rejected"
+    assert report["ev_priority_attempt"] == {"requested": "cost", "effective": "cost"}
+    assert report["proposed_ev_windows"] == []
+    assert report["proposed_charge_windows"][0]["start"] == base.minutes_now + 120
+    assert base.car_charging_pending["commands"] and all(not command["ev_on"] for command in base.car_charging_pending["commands"])
+    assert [attempt["beam_width"] for attempt in report["joint_candidate_rejection"]["search_beam_attempts"]] == [settings["beam_width"]]
+    assert not writes
+
+
 def test_cost_rejection_keeps_the_cheap_household_buffer(base):
     """A connected car needing every remaining step must not strand the house below restart SOC."""
     from car_charging_execute import execute_car_charging_plan, publish_car_charging_slot
@@ -1530,6 +1633,9 @@ def run_power_readiness_tests(base):
     test_automatic_now_is_current_band_only_and_restores_requested_priority(base)
     test_full_ev_automatic_now_is_revalidated_before_dispatch(base)
     test_now_with_empty_home_battery_prepares_house_instead_of_deadlocking(base)
+    test_failed_now_and_asap_keep_future_household_readiness(base)
+    test_ev_failure_does_not_stage_readiness_without_a_qualifying_cheap_band(base)
+    test_failed_cost_candidate_keeps_future_household_readiness(base)
     test_cost_rejection_keeps_the_cheap_household_buffer(base)
     test_empty_battery_readiness_keeps_live_safety_checks(base)
     return False
