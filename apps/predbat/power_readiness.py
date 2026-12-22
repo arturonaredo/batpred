@@ -108,7 +108,7 @@ def _published_rate(base, minute):
 
 
 def _published_cheap_start(base, slots, after, settings):
-    """Find the next complete qualifying base-tariff band without extrapolation."""
+    """Return verified next start, status and exclusive daily forecast boundary."""
     expected = after
     run_start = None
     run_minutes = 0
@@ -118,22 +118,25 @@ def _published_cheap_start(base, slots, after, settings):
         if end <= after:
             continue
         if start < after or start != expected or slot.duration_min != 5:
-            return None, "published_coverage_gap"
+            return None, "published_coverage_gap", None
         prices = [_published_rate(base, minute) for minute in range(start, end)]
         if any(price is None for price in prices):
-            return None, "published_coverage_gap"
+            # A copied tail can bound consumption, never establish another cheap band.
+            if start > after and run_start is None and all(_published_rate(base, minute) is None for minute in range(start, base.minutes_now + base.forecast_minutes)):
+                return None, "published_prefix", start
+            return None, "published_coverage_gap", None
         if sum(prices) / len(prices) < settings["cheap_price_ceiling"]:
             if run_start is None:
                 run_start = start
                 run_minutes = 0
             run_minutes += slot.duration_min
             if run_minutes >= settings["minimum_cheap_minutes"]:
-                return run_start, "published"
+                return run_start, "published", run_start
         else:
             run_start = None
             run_minutes = 0
         expected = end
-    return None, "next_cheap_not_in_horizon"
+    return None, "next_cheap_not_in_horizon", None
 
 
 def _published_cheap_span(base, start, end, settings):
@@ -208,6 +211,7 @@ def readiness_profile(base, options, result, slots):
         daily_margin = settings["daily_energy_margin_kwh"]
         margin_status = "disabled" if daily_margin == 0 else "not_evaluated"
         next_cheap_start = None
+        energy_end = None
         margin_stored = 0.0
         margin_applied = 0.0
         margin_shortfall = 0.0
@@ -220,8 +224,8 @@ def readiness_profile(base, options, result, slots):
                 margin_status = current_status
                 margin_shortfall = daily_margin
             else:
-                next_cheap_start, margin_status = _published_cheap_start(base, slots, end, settings)
-                if next_cheap_start is None:
+                next_cheap_start, margin_status, energy_end = _published_cheap_start(base, slots, end, settings)
+                if energy_end is None:
                     margin_shortfall = daily_margin
                 else:
                     margin_stored = daily_margin / discharge_efficiency
@@ -230,11 +234,11 @@ def readiness_profile(base, options, result, slots):
                     for slot, action in zip(slots[index:], result.actions[index:]):
                         slot_start = base.minutes_now + slot.start_min
                         slot_end = slot_start + slot.duration_min
-                        if slot_start >= next_cheap_start:
+                        if slot_start >= energy_end:
                             break
-                        if slot_start != expected_future_start or slot_end > next_cheap_start:
+                        if slot_start != expected_future_start or slot_end > energy_end:
                             margin_status = "forecast_coverage_gap"
-                            next_cheap_start = None
+                            next_cheap_start = energy_end = None
                             break
                         minute = slot.start_min
                         duration = slot.duration_min
@@ -250,10 +254,10 @@ def readiness_profile(base, options, result, slots):
                             future_debt = max(0.0, future_debt - solar_charge)
                         future_peak_debt = max(future_peak_debt, future_debt)
                         expected_future_start = slot_end
-                    if next_cheap_start is not None and expected_future_start != next_cheap_start:
+                    if energy_end is not None and expected_future_start != energy_end:
                         margin_status = "forecast_coverage_gap"
-                        next_cheap_start = None
-                    if next_cheap_start is not None:
+                        next_cheap_start = energy_end = None
+                    if energy_end is not None:
                         forecast_energy = future_peak_debt
                         daily_requirement_kwh = base.reserve + future_peak_debt * 1.1
                         required_without_margin_kwh = max(peak_policy_requirement_kwh, daily_requirement_kwh)
@@ -290,6 +294,7 @@ def readiness_profile(base, options, result, slots):
                 "target_capped": target_capped,
                 "required_soc_kwh": required_kwh,
                 "next_cheap_start_minute": next_cheap_start,
+                "daily_energy_end_minute": energy_end,
                 "daily_energy_margin_status": margin_status,
                 "daily_energy_margin_requested_kwh": daily_margin,
                 "daily_energy_margin_applied_kwh": margin_applied,
@@ -368,7 +373,7 @@ def _readiness_window_mask(slots, actions, requested, minimum, initial_mode, ini
 
 def _service_target_cap(period, settings):
     """Only the band with a verified daily requirement can exceed the peak buffer cap."""
-    if settings["daily_energy_margin_kwh"] > 0 and period["daily_energy_margin_status"] == "published":
+    if settings["daily_energy_margin_kwh"] > 0 and period["daily_energy_margin_status"] in ("published", "published_prefix"):
         return 100
     return int(settings["maximum_soc_percent"])
 

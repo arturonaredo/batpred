@@ -362,12 +362,17 @@ The next start must have continuous published base-tariff coverage for the full
 configured minimum cheap duration; midnight, copied, forecast, adjusted and
 gap-filled rates do not qualify. Compact and ordinary tariffs use the same
 check: neither the base nor the active tariff may mark a minute as copied.
+If publication ends after a continuous stretch of higher prices and the
+remaining horizon has no published prices, `published_prefix` uses consumption
+up to `daily_energy_end_minute` (exclusive). `next_cheap_start_minute` stays
+unset. This does not authorise any exception requiring a verified next band.
 The requested daily target may exceed
 `maximum_soc_percent` (which caps peak readiness only), but cannot exceed
 physical battery capacity. Native higher charge targets are preserved. Reports
 separately show the uncapped requirement, peak-cap result, physically capped
-target and remaining shortfall. Incomplete tariff or forecast coverage leaves
-the daily addition unapplied and reports the deficit. A target that cannot be
+target and remaining shortfall. Internal tariff gaps, an unfinished cheap
+band at the publication boundary or incomplete forecast coverage leave
+the daily addition unapplied; the report shows the deficit. A target that cannot be
 reached does not by itself reject a paired-safe best-effort plan or block an
 otherwise safe EV schedule; only complete native import, reserve, battery-power
 and EV checks decide safety. The 10% physical reserve and EV protections are

@@ -111,13 +111,35 @@ def test_daily_energy_margin_preserves_peak_debt_before_later_solar_recharge(bas
 
 
 def test_daily_energy_margin_never_invents_a_next_cheap_start_from_gaps_or_copied_rates(base):
-    """Missing or replicated tariff minutes leave the requested margin unserved, not scheduled."""
+    """Only a clean publication boundary permits a bounded forecast without a next cheap start."""
+    from car_charging_plan import _replay_candidate
     from power_readiness import prepare_candidate
 
-    for fault in ("missing", "copied", "overridden_copy"):
+    for boundary in (780, 840):
+        options, slots, seed = _daily_margin_inputs(base, 3.0)
+        for minute in range(base.minutes_now + boundary, base.minutes_now + 1200):
+            base.rate_import_base_replicated[minute] = "copy"
+        prepared = prepare_candidate(base, options, seed, slots, ([], [], []))
+        period = prepared.power_readiness["periods"][0]
+        assert period["daily_energy_margin_status"] == "published_prefix", period
+        assert period["next_cheap_start_minute"] is None
+        assert period["daily_energy_end_minute"] == base.minutes_now + boundary
+        expected = (boundary - 480) / 60 * (2.5 - 0.25 * 0.95) / (0.95 * 0.96)
+        assert abs(period["forecast_energy_to_next_cheap_kwh"] - expected) < 1e-6
+        assert period["target_soc_percent"] > 35
+        assert period["daily_energy_margin_applied_kwh"] == 3.0
+        _, checks = _replay_candidate(base, options, prepared, slots)
+        assert all(check["passed"] for check in checks.values()), checks
+        for check in checks.values():
+            if not check["readiness_target_achieved"]:
+                assert check["readiness_target_shortfall_kwh"] > 0
+
+    for fault in ("missing", "copied", "overridden_copy", "partial_cheap"):
         options, slots, seed = _daily_margin_inputs(base, 3.0)
         minute = base.minutes_now + (850 if fault == "copied" else 600)
-        if fault == "missing":
+        if fault == "partial_cheap":
+            base.rate_import_base_replicated = {base.minutes_now + offset: "copy" for offset in range(900, 1200)}
+        elif fault == "missing":
             base.rate_import_base.pop(minute)
         elif fault == "copied":
             base.rate_import_replicated[minute] = "copy"
