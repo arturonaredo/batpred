@@ -1,0 +1,25 @@
+apps/predbat/tests/test_power_readiness.py
+  s_33b8f88a89d827::t_62808758b9b8a0 522-523
+  s_33b8f88a89d827::t_e2c2a084afbfe8 468-471,489-490,494-495
+  s_33b8f88a89d827::t_71b4f26b5aced5 1658-1669
+apps/predbat/power_readiness.py
+  s_33b8f88a89d827::t_66a6308ac3feba 885
+  s_33b8f88a89d827::t_327c3da9b533d1 768,778-786
+  s_33b8f88a89d827::t_b9f9fe8f2d4d8e 766-767,871-884,886-895
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f76f17cfa51b2dc574b8b84cee1e2e586276d643",
+  "prompts": {},
+  "sessions": {
+    "s_33b8f88a89d827": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7a2135f5fferGrptn5OzRBmYy",
+        "model": "gpt-6.3-astra-fast"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
