@@ -465,10 +465,10 @@ def test_full_first_night_does_not_exhaust_second_night_retries(base):
     base.car_charging_pending = None
     for offset in range(1920, peak, 5):
         base.load_minutes_step10[offset] = 2.0 / 12
-    rejected = stage_household_readiness(base, options, build_native_slots(base, options), "test_peak_cap")
-    assert rejected["execution_reason"] == "power_readiness_native_replay_failed"
-    assert rejected["power_readiness_target_attempts"][-1]["period_targets"] == [100, 70]
-    assert base.car_charging_pending is None
+    isolated = stage_household_readiness(base, options, build_native_slots(base, options), "test_peak_cap")
+    assert isolated["power_readiness_target_attempts"][-2]["period_targets"] == [100, 70]
+    assert isolated["future_import_warning"]["pv10"]["first_excess"] == base.minutes_now + peak
+    assert all(not cmd["ev_on"] and cmd["target_soc"] == (100 if cmd["start"] < base.minutes_now + 480 else 0) for cmd in base.car_charging_pending["commands"])
 
     # A higher native target is not a buffer override. It must come from the
     # same cycle and cover the entire cheap band, and still pass both replays.
@@ -486,11 +486,13 @@ def test_full_first_night_does_not_exhaust_second_night_retries(base):
     base.charge_limit_best = [31.15, base.soc_max]
     slots = build_native_slots(base, options)
     stale = stage_household_readiness(base, options, slots, "test_stale")
-    assert stale["execution_reason"] == "power_readiness_native_replay_failed"
+    assert stale["power_readiness_target_attempts"][-1]["strategy"] == "current_cheap_band_only"
+    assert all(window["end"] <= now + 480 for window in stale["proposed_charge_windows"])
     base.plan_last_updated = base.now_utc
     base.charge_window_best[1]["start"] += 5
     partial = stage_household_readiness(base, options, slots, "test_partial")
-    assert partial["execution_reason"] == "power_readiness_native_replay_failed"
+    assert partial["power_readiness_target_attempts"][-1]["strategy"] == "current_cheap_band_only"
+    assert all(window["end"] <= now + 480 for window in partial["proposed_charge_windows"])
     base.charge_window_best[1]["start"] -= 5
     rescued = stage_household_readiness(base, options, slots, "test_native_target")
     assert rescued["status"] == "candidate", rescued["power_readiness_target_attempts"]
@@ -517,8 +519,8 @@ def test_full_first_night_does_not_exhaust_second_night_retries(base):
     base.plan_last_updated = base.now_utc - timedelta(minutes=10)
     base.car_charging_pending = None
     expired = stage_household_readiness(base, options, slots, "test_expired")
-    assert expired["execution_reason"] == "power_readiness_native_replay_failed"
-    assert base.car_charging_pending is None
+    assert expired["power_readiness_target_attempts"][-1]["strategy"] == "current_cheap_band_only"
+    assert all(window["end"] <= now + 480 for window in expired["proposed_charge_windows"])
 
     base.plan_last_updated_minutes = now
     base.plan_last_updated = base.now_utc
@@ -1653,6 +1655,18 @@ def test_current_cheap_charge_does_not_worsen_later_household_peak(base):
         assert not writes
         base.car_charging_pending["report"]["future_import_warning"]["charge_until"] += 5
         assert execute_car_charging_plan(base)[0] != "Charging" and not writes
+        # A second evening may also overload on Demand. Prove night one alone.
+        for offset in range(1920, 2880):
+            base.rate_import[start + offset] = base.rate_import_base[start + offset] = 19.1
+            if offset % 5 == 0:
+                base.load_minutes_step[offset] = base.load_minutes_step10[offset] = 3.5 / 12
+        base.load_minutes_step10[2700] = 7.1304 / 12
+        isolated = evaluate_car_charging(base, publish=False)
+        assert isolated["status"] == "candidate", isolated.get("execution_reason")
+        warning = isolated["future_import_warning"]
+        assert warning["pv10"]["minutes_over"] == 10 and warning["pv10"]["charge_peak_w"] <= 6000.000001
+        assert all(window["end"] <= start + 480 for window in isolated["proposed_charge_windows"])
+        assert all(not cmd["ev_on"] and (cmd["start"] < start + 480 or not cmd["target_soc"]) for cmd in base.car_charging_pending["commands"])
         base.load_minutes_step10[0] = 7.5 / 12
         blocked = evaluate_car_charging(base, publish=False)
         assert blocked["status"] != "candidate" and not blocked.get("future_import_warning")

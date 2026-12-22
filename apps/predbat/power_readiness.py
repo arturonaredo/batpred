@@ -763,6 +763,9 @@ def current_charge_proof(base, options, result, slots, windows):
             return None
     if any(window["start"] < next_start and window["end"] > end for window in windows[1]):
         return None
+    # Only an entirely passive tail can extend the Demand comparison beyond
+    # the next cheap band. Check both representations again at dispatch.
+    passive_tail = all(window["end"] <= end for window in windows[1]) and all(action.battery_mode == "demand" for action in result.actions[(end - start) // 5 :])
     demand = SimpleNamespace(actions=tuple(SimpleNamespace(slot_index=slot.index, battery_mode="demand", ev_action="off", discharge_limit_kw=None) for slot in slots))
     warning = {"charge_until": end, "reason": "later_household_peak_also_present_without_charging"}
     checks = {}
@@ -772,7 +775,15 @@ def current_charge_proof(base, options, result, slots, windows):
         baseline = _replay(base, options, demand, slots, ([], [], []), scenario, import_trace=reference)
         if any(row["checked_minutes"] != base.forecast_minutes or row["reasons"] not in ([], ["site_import_exceeded"]) for row in (check, baseline)):
             return None
-        comparison = _later_excess(trace, reference, options["import_limit_w"], start, end, next_start, base.forecast_minutes)
+        comparison_end = next_start
+        if passive_tail:
+            # Do not extend the exception to peaks beyond even the combined
+            # grid and rated battery power. This is a veto, not extra headroom.
+            discharge_w = base.battery_rate_max_discharge * 60000
+            if not math.isfinite(discharge_w) or discharge_w <= 0 or any(peak > options["import_limit_w"] + discharge_w for offset, (_, peak) in trace.items() if start + offset >= next_start):
+                return None
+            comparison_end = start + base.forecast_minutes
+        comparison = _later_excess(trace, reference, options["import_limit_w"], start, end, comparison_end, base.forecast_minutes)
         if comparison is None or bool(comparison["minutes_over"]) == check["passed"]:
             return None
         warning[name] = comparison
@@ -857,9 +868,32 @@ def stage_household_readiness(base, options, slots, unavailable_reason):
     warning = None
     if not _paired_passed(checks, base.forecast_minutes):
         proof = current_charge_proof(base, options, result, slots, windows)
-        if proof is None:
+        first = result.power_readiness["periods"][0]
+        if proof is None and options.get("house_only") is True and first["start"] == base.minutes_now and first["target_soc_percent"] == 100 and len(result.power_readiness["periods"]) > 1:
+            # A later night is a separate decision. Remove its commands, not
+            # its load, and replay the entire horizon before accepting night one.
+            from battery_window import commands_respect_windows
+
+            end = first["end"]
+            count = sum(window["end"] <= end for window in windows[1])
+            cut = (end - base.minutes_now) // 5
+            isolated = copy(result)
+            isolated.actions = result.actions[:cut] + seed.actions[cut:]
+            isolated.power_readiness = {**result.power_readiness, "periods": [first]}
+            isolated.native_policy_windows = ([], windows[1][:count], windows[2][:count])
+            commands = _candidate_commands(base, isolated, slots, isolated.native_policy_windows)
+            if count and commands_respect_windows(commands, options.get("battery_min_window_minutes", 5), options.get("initial_window_mode"), options.get("initial_window_remaining_minutes", 0)):
+                isolated_windows, isolated_checks = _replay_candidate(base, options, isolated, slots)
+                safe = _paired_passed(isolated_checks, base.forecast_minutes)
+                if not safe:
+                    proof = current_charge_proof(base, options, isolated, slots, isolated_windows)
+                if safe or proof:
+                    result, windows, checks = isolated, isolated_windows, isolated_checks
+                    attempts.append({"strategy": "current_cheap_band_only", "target_soc_percent": 100, "period_targets": [100], "paired_safe": safe})
+        if proof is not None:
+            checks, warning = proof
+        elif not _paired_passed(checks, base.forecast_minutes):
             return _plan_report(base, "power_readiness_native_replay_failed", native_checks=_public_checks(checks), power_readiness=result.power_readiness, power_readiness_target_attempts=attempts)
-        checks, warning = proof
     costs = _native_adjusted_cost(base, checks)
     if costs is None:
         return _plan_report(base, "power_readiness_costs_unavailable")
