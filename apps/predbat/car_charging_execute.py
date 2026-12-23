@@ -716,7 +716,7 @@ def _blocked(base, reason, attempted=False):
 
 
 def _withdraw_for_household(base, reason, attempted=False):
-    """Withdraw EV authority, then require observed relay OFF before the sole native handback."""
+    """Withdraw EV authority before domestic handback; legacy routing still requires relay OFF."""
     ev_withdrawal_reason = reason
     settings = read_car_charging_config(base) or {}
     pending = getattr(base, "car_charging_pending", None)
@@ -750,8 +750,8 @@ def _withdraw_for_household(base, reason, attempted=False):
                     attempted = attempted or exc.attempted
                     if exc.waiting:
                         _report(base, "household_waiting", False, exc.reason, attempted)
-                        base.car_charging_report.update(household_executor="waiting_for_ev_off", ev_available=False, household_demand_handback=False)
-                        return "EV waiting", "EV authority withdrawn; waiting for fresh relay OFF evidence"
+                        base.car_charging_report.update(household_executor="waiting_for_transport", ev_available=False, household_demand_handback=False)
+                        return "EV waiting", "EV authority withdrawn; waiting for household control transport"
                     return _blocked(base, "hardware_stop_not_observed", attempted)
                 except (ValueError, TypeError, KeyError, AttributeError):
                     return _blocked(base, "hardware_stop_not_observed", attempted)
@@ -761,8 +761,8 @@ def _withdraw_for_household(base, reason, attempted=False):
             except HouseholdFallbackBlocked as exc:
                 if exc.waiting:
                     _report(base, "household_waiting", False, exc.reason, attempted)
-                    base.car_charging_report.update(household_executor="waiting_for_ev_off", ev_available=False, household_demand_handback=demand_cancelled, household_native_handoff="blocked")
-                    return "EV waiting", "Native handoff blocked while waiting for fresh relay OFF evidence"
+                    base.car_charging_report.update(household_executor="waiting_for_transport", ev_available=False, household_demand_handback=demand_cancelled, household_native_handoff="blocked")
+                    return "EV waiting", "Native handoff blocked while waiting for household control transport"
                 reason = exc.reason
             except (ValueError, TypeError, KeyError, AttributeError):
                 reason = "native_baseline_replay_failed"

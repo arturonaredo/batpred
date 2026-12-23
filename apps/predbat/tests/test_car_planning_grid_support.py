@@ -1362,7 +1362,6 @@ def test_household_authorized_metered_route_does_not_require_ev_reads(base):
     assert "execution_authorised_or_apply_commissioning" in report["activation_requirements"]
     assert "apply_commissioning" not in report["activation_requirements"]
     assert set(reads) == {
-        "binary_sensor.combined_test_relay",
         "switch.combined_test_grid_support",
         "number.combined_test_grid_support",
     }
@@ -1551,8 +1550,8 @@ def test_household_fallback_requires_live_ha_transport_for_cached_controls(base)
 
 
 def test_household_fallback_rechecks_controls_from_live_ha_state_api(base):
-    """A cached relay-OFF value cannot override a live HA response that says relay ON."""
-    from car_charging_household import HouseholdFallbackBlocked, household_options
+    """Only grid support controls are read; domestic options never claim relay OFF."""
+    from car_charging_household import household_options
 
     _household_template_fixture(base)
     live_states = {
@@ -1578,20 +1577,16 @@ def test_household_fallback_rechecks_controls_from_live_ha_state_api(base):
             "attributes": {},
         },
     }
-    base.ha_interface.api_call = lambda endpoint, **_kwargs: live_states.get(endpoint)
-
-    try:
-        with patch("car_charging_plan._observation_clock", return_value=base.now_utc):
-            household_options(base, car_settings(base))
-    except HouseholdFallbackBlocked as exc:
-        assert exc.reason == "waiting_for_ev_relay_off"
-        assert exc.waiting is True
-    else:
-        raise AssertionError("Cached relay OFF overrode a fresh HA state response showing relay ON")
+    reads = []
+    base.ha_interface.api_call = lambda endpoint, **_kwargs: reads.append(endpoint) or live_states.get(endpoint)
+    with patch("car_charging_plan._observation_clock", return_value=base.now_utc):
+        options = household_options(base, car_settings(base))
+    assert set(reads) == {endpoint for endpoint in live_states if "grid_support" in endpoint}
+    assert options["entity_observations"] == {}
 
 
 def test_household_fallback_blocks_when_live_control_request_raises(base):
-    """A failed current-state request becomes a bounded wait instead of escaping execution."""
+    """Missing live grid support blocks domestic charging."""
     from car_charging_household import HouseholdFallbackBlocked, household_options
 
     _household_template_fixture(base)
@@ -1605,8 +1600,8 @@ def test_household_fallback_blocks_when_live_control_request_raises(base):
         with patch("car_charging_plan._observation_clock", return_value=base.now_utc):
             household_options(base, car_settings(base))
     except HouseholdFallbackBlocked as exc:
-        assert exc.reason == "relay_observation_unavailable"
-        assert exc.waiting is True
+        assert exc.reason == "grid_charge_support_unavailable"
+        assert not exc.waiting
     else:
         raise AssertionError("A failed current-state request was treated as valid cached evidence")
 
@@ -2037,14 +2032,14 @@ def test_household_fallback_plans_cheaper_than_demand_without_ev_evidence(base):
 
 
 def test_household_execution_rechecks_relay_and_support_before_dispatch(base):
-    """Support loss cancels safely; an ON relay waits before any new inverter call."""
+    """Support loss blocks dispatch independently of relay changes."""
     from car_charging_policy import household_reason
     from car_charging_execute import execute_car_charging_plan
     from inverter_service_control import dispatch_template
 
     for entity, state, expected_status in (
-        ("switch.combined_test_grid_support", "off", "household_fallback"),
-        ("binary_sensor.combined_test_relay", "on", "household_waiting"),
+        ("switch.combined_test_grid_support", "off", "safety_economics_conflict"),
+        ("binary_sensor.combined_test_relay", "on", "applied"),
     ):
         _, writes = _household_template_fixture(base)
         reset_rates(base, 10, 0)
@@ -2064,24 +2059,23 @@ def test_household_execution_rechecks_relay_and_support_before_dispatch(base):
             if entity == "switch.combined_test_grid_support":
                 assert shared_dispatch.call_count == 0
             else:
-                assert shared_dispatch.call_count == 0
+                assert shared_dispatch.call_count == 1
             assert fallback_reason.call_count == 0
             base.publish_car_plan()
             assert fallback_reason.call_count == 0
 
         if entity == "switch.combined_test_grid_support":
             assert not writes
+            assert base.car_charging_pending is None
             assert outcome[0] == "Household conflict", outcome
             assert base.car_charging_report["status"] == "safety_economics_conflict"
             assert base.car_charging_report["household_demand_handback"] is False
         else:
-            assert not writes
-        assert base.car_charging_pending is None and base.car_charging_execution is None
-        assert base.car_charging_report["status"] == ("safety_economics_conflict" if entity == "switch.combined_test_grid_support" else expected_status)
-        if entity == "switch.combined_test_grid_support":
-            assert outcome[0] == "Household conflict", outcome
-        else:
-            assert outcome[0] == "EV waiting", outcome
+            assert base.car_charging_execution["domestic_only"], outcome
+            assert not any(service.startswith("switch") for service, _ in writes)
+            assert outcome[0] == ("Charging" if base.isCharging else "Demand"), outcome
+        assert (base.car_charging_execution is None) == (entity == "switch.combined_test_grid_support")
+        assert base.car_charging_report["status"] == expected_status
         signal = base.dashboard_values["binary_sensor." + base.prefix + "_car_charging_slot"]
         assert signal["state"] == "off" and signal["attributes"]["planned"] == []
 
@@ -2093,8 +2087,8 @@ def test_household_execution_rechecks_relay_and_support_after_dispatch(base):
     from inverter_service_control import dispatch_template
 
     for changed_entity, changed_state, expected_status in (
-        ("switch.combined_test_grid_support", "off", "household_fallback"),
-        ("binary_sensor.combined_test_relay", "on", "household_waiting"),
+        ("switch.combined_test_grid_support", "off", "safety_economics_conflict"),
+        ("binary_sensor.combined_test_relay", "unavailable", "applied"),
     ):
         _, writes = _household_template_fixture(base)
         reset_rates(base, 10, 0)
@@ -2127,14 +2121,15 @@ def test_household_execution_rechecks_relay_and_support_after_dispatch(base):
             assert fallback_reason.call_count == 0
 
         assert writes
-        assert base.car_charging_pending is None and base.car_charging_execution is None
-        assert base.car_charging_report["status"] == ("safety_economics_conflict" if changed_entity == "switch.combined_test_grid_support" else expected_status)
+        assert (base.car_charging_execution is None) == (changed_entity == "switch.combined_test_grid_support")
+        assert base.car_charging_report["status"] == expected_status
         if changed_entity == "switch.combined_test_grid_support":
+            assert base.car_charging_pending is None
             assert outcome[0] == "Household conflict", outcome
             assert base.car_charging_report["household_demand_handback"] is True
             assert base.car_charging_report["status"] == "safety_economics_conflict"
         else:
-            assert outcome[0] == "EV waiting", outcome
+            assert outcome[0] == ("Charging" if candidate_target else "Demand") and base.car_charging_execution["domestic_only"], outcome
         signal = base.dashboard_values["binary_sensor." + base.prefix + "_car_charging_slot"]
         assert signal["state"] == "off" and signal["attributes"]["planned"] == []
 
@@ -2202,7 +2197,7 @@ def test_household_fallback_keeps_demand_when_arbitrage_does_not_save(base):
 
 
 def test_household_fallback_waits_for_relay_off_and_enabled_grid_support(base):
-    """Support loss blocks new charge, while only live relay OFF permits a safe Demand handback."""
+    """Support loss blocks new charge; relay status cannot veto a domestic decision."""
     from car_charging_execute import execute_car_charging_plan
     from inverter_service_control import dispatch_template
 
@@ -2220,17 +2215,19 @@ def test_household_fallback_waits_for_relay_off_and_enabled_grid_support(base):
         assert handback.call_count == 0
         assert base.car_charging_report["status"] == "safety_economics_conflict"
 
-    for relay_state in ("on", "unknown"):
+    for relay_state in ("on", "unknown", "unavailable"):
         _, writes = _household_template_fixture(base, minutes=60)
         _set_entity(base, "binary_sensor.combined_test_relay", relay_state)
         with patch("car_charging_plan._observation_clock", return_value=base.now_utc):
             report = evaluate_car_charging(base, publish=False)
-        assert report["status"] == "household_waiting", (relay_state, report)
-        assert base.car_charging_pending is None
+        assert report["status"] == "candidate" and report["domestic_only"], (relay_state, report)
+        assert report["proposed_ev_windows"] == []
+        _set_entity(base, "select.combined_test_program_1_charging", "Grid", attributes={"options": ["Disabled", "Grid", "Generator", "Both"]})
         with patch("car_charging_plan._observation_clock", return_value=base.now_utc):
             outcome = execute_car_charging_plan(base)
-        assert outcome[0] == "EV waiting", (relay_state, outcome)
-        assert not writes
+        assert outcome[0] == "Demand", (relay_state, outcome)
+        assert writes and base.ha_interface.get_state("select.combined_test_program_1_charging") == "Disabled"
+        assert base.dashboard_values["binary_sensor." + base.prefix + "_car_charging_slot"]["state"] == "off"
 
 
 def run_car_planning_grid_support_tests(base):

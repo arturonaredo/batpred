@@ -1099,6 +1099,7 @@ def test_readiness_setting_is_admitted_by_full_ev_configuration(base):
 
 def test_household_readiness_survives_native_memory_cleanup(base):
     """Ordinary debug-off cleanup cannot erase evidence needed by the next real lease refresh."""
+    from tests.test_car_planning_actual import _set_entity
     from tests.test_car_planning_grid_support import _household_template_fixture
     from tests.test_infra import reset_rates
     from car_charging_plan import evaluate_car_charging
@@ -1117,6 +1118,8 @@ def test_household_readiness_survives_native_memory_cleanup(base):
             assert execute_car_charging_plan(base)[0] == "Charging"
         before = len(writes)
         base.release_plan_forecasts()
+        if invalidation == "expired":
+            _set_entity(base, "binary_sensor.combined_test_relay", "unavailable")
         for seconds in (3, 15, 60, 240):
             observed = started + timedelta(seconds=seconds)
             with patch("car_charging_plan._observation_clock", return_value=observed), patch("car_charging_execute._clock", return_value=observed):
@@ -1137,6 +1140,9 @@ def test_household_readiness_survives_native_memory_cleanup(base):
         assert any(call.args == ("Info: EV/household authority withdrawn: " + reason,) for call in log.call_args_list), log.call_args_list
         assert base.car_charging_execution is None
         assert base.car_charging_report["status"] != "applied"
+        if invalidation == "expired":
+            assert base.car_charging_report["household_demand_handback"] is True
+            assert len(writes) > before
         base.release_plan_forecasts()
         assert all(not getattr(base, name) for name in ("load_minutes_step", "load_minutes_step10", "pv_forecast_minute_step", "pv_forecast_minute10_step"))
 
@@ -1470,7 +1476,7 @@ def test_cost_rejection_keeps_the_cheap_household_buffer(base):
             elif case == "price_changed":
                 base.rate_import[base.minutes_now] = 19.1
             executed = execute_car_charging_plan(base)
-            if case in ("relay_changed", "price_changed"):
+            if case == "price_changed":
                 assert not writes and base.car_charging_execution is None, (case, writes)
                 continue
             assert executed[0] == "Charging" and base.car_charging_execution["domestic_only"] is True
@@ -1482,7 +1488,7 @@ def test_cost_rejection_keeps_the_cheap_household_buffer(base):
 
 
 def test_empty_battery_readiness_keeps_live_safety_checks(base):
-    """Preparation after a failed NOW start cannot bypass authority, relay OFF or grid-support checks."""
+    """Domestic preparation needs authority and support but does not control the EV relay."""
     from tests.car_planning_fixtures import car_settings
     from tests.test_car_planning_actual import _set_entity
     from tests.test_infra import reset_rates
@@ -1511,6 +1517,10 @@ def test_empty_battery_readiness_keeps_live_safety_checks(base):
         with patch("car_charging_plan._observation_clock", return_value=base.now_utc), patch("car_charging_execute._clock", return_value=base.now_utc):
             evaluate_car_charging(base, publish=False)
             execute_car_charging_plan(base)
+        if fault == "relay_on":
+            assert writes and base.car_charging_execution["domestic_only"]
+            assert not any(service.startswith("switch") for service, _ in writes)
+            continue
         assert not writes, (fault, writes)
         assert base.car_charging_execution is None, (fault, base.car_charging_report)
 

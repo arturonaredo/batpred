@@ -90,7 +90,7 @@ as session evidence remain values of their documented flat argument.
 | `car_charging_confirmed_session` | Explicit operator baseline: `confirmed_at`, unchanged `departure`, `soc_kwh`, dedicated cumulative `energy_entity` / `energy_kwh`, and `power_entity`. |
 | `car_charging_control_authorised` | Default false; explicit execution request for the metered shared-support path, distinct from commissioning verification. |
 | `car_charging_error_acknowledgement` | Exact configured `state`, original `observed_at`, `acknowledged_at` and unchanged `departure` for an operator-attributed interruption event. Never a general error allowlist. |
-| `car_charging_household_fallback` | Default false; withdraw EV authority and return to native household execution only after observed relay OFF. |
+| `car_charging_household_fallback` | Default false; withdraw EV authority before household execution. Legacy handback requires observed relay OFF. |
 | `car_charging_household_economic_fallback` | Default false and requires `car_charging_household_fallback: true`. Separately opts into domestic-only optimization after the joint EV plan is absent or rejected. Requires the shared Deye/Solarman profile, explicit execution authorization or commissioning attestation, configured grid-support observations and complete nominal/PV10 native replays. It does not require EV SOC, meter or permission reads. |
 | `car_charging_home` | Optional vehicle tracker; only `home` counts as present. |
 | `car_charging_partial_target` | Default false; separately authorise a validated partial shared-support apply target while retaining the original request and shortfall. |
@@ -382,7 +382,7 @@ This service requires the existing explicitly authorised shared Deye/Solarman
 apply installation and grid-support observations. It does not enable control
 when car planning is off. With household handback enabled it can prepare the
 house battery while the EV is unavailable, without enabling the separate
-household economic optimiser; dispatch first requires an observed EV relay OFF.
+household economic optimiser or waiting for the EV relay to report OFF.
 No vehicle SOC or permission is needed to justify domestic-only energy storage.
 Both complete native scenarios must pass, the existing minimum mode duration
 and manual protections remain in force, and solar-only EV-on slots do not
@@ -454,7 +454,7 @@ not block a safe best-effort candidate.
 If even a full target cannot cover a **later household peak**, a narrowly
 scoped exception applies only to the current five-minute domestic charge.
 It requires the daily margin, a published cheap band already in progress,
-no peak precharge option, and an observed OFF relay. Both complete native
+no peak precharge option, and a domestic-only plan without EV authority. Both complete native
 replays must stay within the import limit throughout charging. The only
 permitted failure is a later import excess in Demand between the end of
 this band and the next cheap start. In each scenario, each such interval
@@ -518,9 +518,10 @@ commissioned and verified. An opt-in or an HA state match is not that evidence.
 
 `car_charging_household_fallback` opts into availability-first routing in apply.
 Away, disconnected, unpermitted, unauthorised and expired sessions are checked
-before vehicle SOC or metered delivery. EV authority is revoked, but native
-household execution resumes only after observed relay OFF. While ON or unknown,
-existing battery support is retained and no second writer runs. Ordinary absence
+before vehicle SOC or metered delivery. EV authority is revoked. Legacy native
+handback waits for observed relay OFF. Shared Deye domestic readiness and
+economic plans do not require vehicle telemetry or relay feedback. An OFF
+permission is not proof of zero physical load. Ordinary absence
 does not turn into a global error or override read-only/manual controls.
 
 `car_charging_household_economic_fallback` is a distinct, default-false opt-in.
@@ -534,7 +535,7 @@ its valid native charge windows and limits, the fallback is not staged. The
 direct all-Demand schedule remains a separately labeled, non-executable
 counterfactual only; it is not the economic reference. The bounded 128/512
 search is not a proof of global optimality. Planning and new-charge dispatch
-require the EV relay plus both configured grid-support controls from HA's
+require both configured grid-support controls from HA's
 current-state endpoint; unchanged entity timestamps are not treated as fresh
 evidence and no timestamp TTL is invented.
 
@@ -544,9 +545,9 @@ settings: execution authorization does not attest to commissioning and does not
 modify the commissioning value.
 
 If a domestic candidate or its execution checks fail, this route never falls
-through to an unrelated native charge plan. With relay ON or unknown it waits
-without issuing a second inverter command. With relay OFF, it may issue only the
-validated shared-template Demand intent after current relay-OFF evidence and
+through to an unrelated native charge plan. Even with the relay ON or unknown
+it can cancel a previous target using only the shared-template Demand intent
+after live transport and
 template validation; cancelling an existing target does not require grid support
 to remain ON or its limit to remain valid. A failed cancellation reports
 `hardware_stop_not_observed`, blocks execution and never falls through to native

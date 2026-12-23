@@ -74,22 +74,7 @@ def household_options(base, settings):
         raise HouseholdFallbackBlocked("control_authorisation_required")
 
     now = _aware(_observation_clock(), "household_observation_clock")
-    ha_interface = getattr(base, "ha_interface", None)
-    is_alive = getattr(ha_interface, "is_alive", None)
-    try:
-        transport_alive = callable(is_alive) and is_alive() is True
-    except Exception:
-        transport_alive = False
-    if not transport_alive:
-        raise HouseholdFallbackBlocked("household_control_transport_unavailable", waiting=True)
-    relay_entity = settings.get("relay_entity")
-    if not isinstance(relay_entity, str) or not relay_entity:
-        raise HouseholdFallbackBlocked("relay_entity_required", waiting=True)
-    relay = _read_live_control_state(base, relay_entity)
-    if relay is None or _future_observation(relay, now):
-        raise HouseholdFallbackBlocked("relay_observation_unavailable", waiting=True)
-    if relay["state"] != "off":
-        raise HouseholdFallbackBlocked("waiting_for_ev_relay_off", waiting=True)
+    _require_household_transport(base)
 
     support = settings.get("grid_charge_support")
     if not isinstance(support, dict) or set(support) != {"enabled_entity", "limit_entity"} or any(not isinstance(value, str) or not value for value in support.values()):
@@ -142,8 +127,9 @@ def household_options(base, settings):
         "initial_off_minutes": 10,
         "load_cap": None,
         "settings": deepcopy(settings),
-        "entity_config": {"relay_entity": relay_entity},
-        "entity_observations": {"relay_state": "off"},
+        # No EV authority is not evidence that the physical relay is OFF.
+        "entity_config": {},
+        "entity_observations": {},
         "entity_blockers": [],
         "planning_reference_at": base.now_utc.isoformat(),
         "observations_checked_at": now.isoformat(),
@@ -284,7 +270,7 @@ def _plan_report(base, reason, status="household_fallback", **extra):
             "ev_available": False,
             "ev_soc_not_required": True,
             "domestic_only": True,
-            "household_executor": "waiting_for_ev_off" if status == "household_waiting" else "native",
+            "household_executor": "waiting_for_transport" if status == "household_waiting" else "native",
             "forecast_plan_hours": getattr(base, "forecast_plan_hours", 48),
             **extra,
         }
@@ -967,7 +953,7 @@ def evaluate_household_fallback(base, settings, unavailable_reason):
             native_comparison=native_comparison,
             demand_comparison=demand_comparison,
             household_unavailable_reason=unavailable_reason,
-            activation_requirements=["household_fallback_opt_in", "execution_authorised_or_apply_commissioning", "shared_grid_support_on", "observed_ev_relay_off"],
+            activation_requirements=["household_fallback_opt_in", "execution_authorised_or_apply_commissioning", "shared_grid_support_on"],
             execution_blockers=[],
             apply_candidate_staged=True,
             solver_forecast_basis=options["forecast_basis"],
@@ -1064,13 +1050,8 @@ def execution_evidence(base, settings, pending):
     return options, now, (now - base.midnight_utc).total_seconds() / 60
 
 
-def _handback_relay_off(base, settings):
-    """Require a live, well-formed relay-OFF observation without reading grid support."""
-    from car_charging_plan import _aware, _observation_clock
-
-    if not isinstance(settings, dict) or not isinstance(settings.get("relay_entity"), str) or not settings["relay_entity"]:
-        raise HouseholdFallbackBlocked("relay_observation_unavailable", waiting=True)
-    now = _aware(_observation_clock(), "household_observation_clock")
+def _require_household_transport(base):
+    """Require live inverter transport independently of the EV integration."""
     ha_interface = getattr(base, "ha_interface", None)
     is_alive = getattr(ha_interface, "is_alive", None)
     try:
@@ -1080,12 +1061,6 @@ def _handback_relay_off(base, settings):
         raise
     except Exception:
         raise HouseholdFallbackBlocked("household_control_transport_unavailable", waiting=True) from None
-    relay = _read_live_control_state(base, settings["relay_entity"])
-    if relay is None or _future_observation(relay, now):
-        raise HouseholdFallbackBlocked("relay_observation_unavailable", waiting=True)
-    if relay["state"] != "off":
-        raise HouseholdFallbackBlocked("waiting_for_ev_relay_off", waiting=True)
-    return now
 
 
 def _validate_handback_template(base):
@@ -1119,8 +1094,8 @@ def _validate_handback_template(base):
 
 
 def safe_demand_handback(base, settings):
-    """Cancel a domestic target after live relay-OFF/template checks, independent of support state."""
-    _handback_relay_off(base, settings)
+    """Cancel a domestic target after live transport/template checks, independent of support state."""
+    _require_household_transport(base)
     inverter = _validate_handback_template(base)
     from inverter_service_control import dispatch_template
 
@@ -1131,7 +1106,7 @@ def safe_demand_handback(base, settings):
     if observed is not True:
         raise HouseholdFallbackBlocked("safe_demand_not_observed", attempted=True)
     try:
-        _handback_relay_off(base, settings)
+        _require_household_transport(base)
         _validate_handback_template(base)
     except HouseholdFallbackBlocked as exc:
         raise HouseholdFallbackBlocked(exc.reason, waiting=exc.waiting, attempted=True) from None
@@ -1142,7 +1117,7 @@ def validate_native_handoff(base, settings, report):
     """Require current paired-safe evidence for the exact ordinary plan before native handoff."""
     from car_charging_plan import _collect_blockers, _forecast_inputs, _observation_clock, _parse_entity_timestamp
 
-    _handback_relay_off(base, settings)
+    _require_household_transport(base)
     comparison = report.get("native_comparison") if isinstance(report, dict) else None
     if not isinstance(comparison, dict) or comparison.get("baseline_kind") != "ordinary_native_household_plan":
         raise HouseholdFallbackBlocked("native_baseline_unavailable")
