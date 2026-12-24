@@ -1,0 +1,24 @@
+apps/predbat/tests/test_plan_staleness_js.py
+  s_edd779f97c5d28::t_f8bc5129045591 63-64
+apps/predbat/tests/test_saving_baseline.py
+  s_edd779f97c5d28::t_f8bc5129045591 298,307-309
+apps/predbat/tests/test_plan_export_column.py
+  s_edd779f97c5d28::t_f8bc5129045591 9-10,17
+  s_edd779f97c5d28::t_c9028dccc53497 22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3686b0184f0aa39cb40cd2f7f57ba70927f026bf",
+  "prompts": {},
+  "sessions": {
+    "s_edd779f97c5d28": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_de5a26a89ffehXgCge9BxdHCu6",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
