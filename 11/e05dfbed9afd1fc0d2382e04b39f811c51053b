@@ -1,0 +1,743 @@
+docs/predheat.md
+  s_edd779f97c5d28::t_b68b68cf0e749f 317-319
+  s_edd779f97c5d28::t_66f19407a49127 305,314-316
+  s_edd779f97c5d28::t_5641693825ba4b 320-321
+frontend/src/pages/ThemePage.css
+  s_edd779f97c5d28::t_b68b68cf0e749f 82-96
+frontend/src/components/SimplePowerFlow.tsx
+  s_edd779f97c5d28::t_b68b68cf0e749f 2,35-36,38,40-49,51,54,64,68,79
+apps/predbat/marginal.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 39-57,250
+frontend/tests/popup.test.mjs
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-234
+docs/car-charging-solar.md
+  s_edd779f97c5d28::t_b68b68cf0e749f 170-235
+frontend/src/pages/PlanPage.css
+  s_edd779f97c5d28::t_b68b68cf0e749f 73-86,137-169,236-241,260,471-478
+  s_edd779f97c5d28::t_8d55b360f7210d 479-480
+frontend/src/utils/browsePreview.ts
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-14
+frontend/tests/theme-bootstrap.test.mjs
+  s_edd779f97c5d28::t_b68b68cf0e749f 51-55
+  s_edd779f97c5d28::t_66f19407a49127 50
+  s_edd779f97c5d28::t_b50bb5a1098ccf 56
+apps/predbat/tests/test_load_predictor_quick.py
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-383
+frontend/src/components/AppNavigation.css
+  s_edd779f97c5d28::t_b68b68cf0e749f 279-287,529,531-534,542,560-569
+  s_edd779f97c5d28::t_341d16a12e8f5a 570
+apps/predbat/userinterface.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 46,126-127,134,2170-2172
+  s_edd779f97c5d28::t_480a41fbe0d280 2173
+frontend/src/components/planActionIcon.tsx
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-34
+.github/workflows/bot-review-label.yml
+  s_edd779f97c5d28::t_b68b68cf0e749f 2-4,6-18,27,33-37,43,45-89,97-98
+apps/predbat/predbat_ui_KrakenKeyPage.js
+  s_edd779f97c5d28::t_80f672a8224fc5 1
+apps/predbat/const.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 150-155,351-371
+apps/predbat/tests/test_infra.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 708,868,930
+frontend/src/utils/plan.ts
+  s_edd779f97c5d28::t_b68b68cf0e749f 14-19,22-58,110-126
+  s_edd779f97c5d28::t_c06c58f9ca85d2 127
+apps/predbat/tests/test_givtcp_component.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 18,3337,3339,3341-3345,3348-3351,3354-3365,3368-3405,3606-3611,3613,3619-3632,3761,4220-4222,4232
+frontend/tests/overview.test.mjs
+  s_edd779f97c5d28::t_66f19407a49127 28,197
+  s_edd779f97c5d28::t_b68b68cf0e749f 198-290
+frontend/tests/page-refresh.test.mjs
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-102
+apps/predbat/tests/test_plan_json_rate_adjust.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 100-103
+apps/predbat/tests/test_ge_cloud.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 18,99-100,344-346,361,1325,1354-1355,1704-1810,1954-2013,10289-10290,11785-11804
+  s_edd779f97c5d28::t_ef271bb33fd1fb 11805
+apps/predbat/fetch.py
+  s_edd779f97c5d28::t_817b4f6679a612 2890
+  s_edd779f97c5d28::t_b68b68cf0e749f 43-46,565-566,649-679,704-705,723,747-748,760-764,766-767,850-856,1003-1005,1211,1213-1215,1300,1338,1351-1353,1738-1914,1937-1938,2063-2066,2077,2096-2100,2106-2107,2141,2147-2148,2193-2196,2214-2225,2252,2327-2335,2884-2889,2891-2892,2959,2968,2971,2975,2993,3022-3035,3039,5976-5999,6128,6294-6296,6353,6355-6497
+apps/predbat/tests/test_docs_tesla_token_parts.py
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-194
+apps/predbat/tests/test_plan_card_soc_symbols.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 15,29,99-107
+apps/predbat/tests/replay_forward.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 110-114
+apps/predbat/tests/test_run_parallel.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 30,32,44,98-146,303-306,315-320
+  s_edd779f97c5d28::t_838f1e47b9ba23 321
+apps/predbat/chat.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 49,60,2127-2128,2343-2344,2349-2351,2357,2359-2360,2414,2417-2418
+frontend/src/components/PlanTable.tsx
+  s_edd779f97c5d28::t_b68b68cf0e749f 1-2,5,16,32,36,38-39,45-46,49,58,208-215,217-221,234,248,266-272,282-283,346,430-433,435-436,447,449,452-460,463-480,504,556,568,633,698,736,748,811,932,1073-1074,1080-1082,1088,1172,1179,1186,1192,1199,1201-1202,1219,1310,1335-1336,1346-1347,1349-1350,1352-1390,1392-1393,1432,1486-1488,1491-1492,1665,1708,1718,1725,1749,1819-1824,1831,1840,1912,1932,1967,2060,2087,2105,2110,2168
+apps/predbat/predbat_ui_PluginPage.js
+  s_edd779f97c5d28::t_80f672a8224fc5 1
+apps/predbat/tests/test_inverter.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 2005-2068,2519-2648,7227-7228,7276-7293,7529-7563
+apps/predbat/tests/test_manual_select.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 83-118,201
+apps/predbat/annual.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 1333-1338
+apps/predbat/tests/test_charge_soc_step.py
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-89
+apps/predbat/tests/test_web_functions.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 364,366,370-372,736-773
+  s_edd779f97c5d28::t_ef5925ff038650 774
+docs/developing.md
+  s_edd779f97c5d28::t_b68b68cf0e749f 181,212-213,496-506,806-807,855
+apps/predbat/fox.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 90-97,190-204,504-507,659-662,719-733,1520-1521,1527-1556
+  s_edd779f97c5d28::t_7d43cd5e7f683e 1557
+frontend/src/components/Popup.tsx
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-170
+apps/predbat/predbat_ui_OverviewPage.js
+  s_edd779f97c5d28::t_80f672a8224fc5 1
+apps/predbat/load_ml_component.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 26,112-113,348-350,361-362,367,389-408
+  s_edd779f97c5d28::t_1c4ef006339f0a 409
+docs/apps-yaml-inverter.md
+  s_edd779f97c5d28::t_b68b68cf0e749f 767-809,822-823,923,1228-1229,1238-1239,1253-1258,1286-1294
+docs/superpowers/specs/2026-12-08-discovery-batch-b-design.md
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-155
+frontend/src/components/MetricsPanel.tsx
+  s_edd779f97c5d28::t_b68b68cf0e749f 6,119-122
+frontend/src/App.css
+  s_edd779f97c5d28::t_b68b68cf0e749f 106-113
+  s_edd779f97c5d28::t_070f6bbee41595 114
+frontend/src/index.css
+  s_edd779f97c5d28::t_b68b68cf0e749f 79-83
+apps/predbat/tests/test_web_house.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 19,22,63-64,85,141-144
+frontend/src/pages/AnnualPage.css
+  s_edd779f97c5d28::t_b68b68cf0e749f 52
+frontend/src/pages/AppsPage.css
+  s_edd779f97c5d28::t_b68b68cf0e749f 52
+frontend/src/pages/AppsPage.tsx
+  s_edd779f97c5d28::t_b68b68cf0e749f 3,5,430,432,437-439,620-621,632-633
+apps/predbat/tests/test_packed_rates.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 267,273
+docs/compare.md
+  s_edd779f97c5d28::t_b68b68cf0e749f 50-55
+docs/predbat-plan-card.md
+  s_edd779f97c5d28::t_b68b68cf0e749f 72,155
+frontend/tests/plan-debug.test.mjs
+  s_edd779f97c5d28::t_b68b68cf0e749f 16-17,34-43,74-93,102,164,206,242-243,387-388,442-447,452-480,510-511,514,522-523,559,564-701
+apps/predbat/tests/test_inverter_config_sensor.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 84,126,157,160-163
+docs/discovery-catalogue.md
+  s_edd779f97c5d28::t_b68b68cf0e749f 38-40,137,189-190,197-198,258,262-263,269-277,280-281,283,513-534
+  s_edd779f97c5d28::t_6189234d70f80c 535
+frontend/src/components/BatteryDegradationChart.tsx
+  s_edd779f97c5d28::t_b68b68cf0e749f 1-3,11,47,102-103,109-115,122-128,136,184
+apps/predbat/solax.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 651-652
+frontend/tests/battery-chart.test.mjs
+  s_edd779f97c5d28::t_b68b68cf0e749f 12,53-54,65-66,72-76,150-151,160-163,166-170,174-183
+frontend/tests/browse-preview.test.mjs
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-108
+templates/sofar_modbus.yaml
+  s_edd779f97c5d28::t_b68b68cf0e749f 13,19-20,292-293,306-311,314,333
+apps/predbat/tests/run_parallel.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 181-225
+templates/sunsynk.yaml
+  s_edd779f97c5d28::t_b68b68cf0e749f 35-42,52,54,56,58,60-62,64-67,69-74,76-78,80-82,84-92,94,96,98-104,108,110,112,114,116-118,120,122,124-134
+apps/predbat/teslemetry.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 36,103-110,216-217,902,904,1336,1338,1340,1434,1473-1496,1498-1499,1501-1503,1505-1523,1525,1529-1660
+docs/rest_api.md
+  s_edd779f97c5d28::t_b68b68cf0e749f 5-6
+apps/predbat/tests/test_load_exclude_energy.py
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-460
+templates/example_named_loads.yaml
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-78
+apps/predbat/tests/test_set_rate_thresholds.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 1247,1255
+frontend/src/components/SimplePowerFlow.css
+  s_edd779f97c5d28::t_b68b68cf0e749f 28-37,44,92-94
+frontend/tests/overview-updated.test.mjs
+  s_edd779f97c5d28::t_b68b68cf0e749f 72-73,107-116,150-160,191,198-199
+frontend/src/hooks/useThemeRevision.ts
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-12
+frontend/tests/metrics.test.mjs
+  s_edd779f97c5d28::t_b68b68cf0e749f 57,65-76
+  s_edd779f97c5d28::t_268aa21d4d12f3 77
+frontend/src/pages/DocsPage.css
+  s_edd779f97c5d28::t_b68b68cf0e749f 79
+frontend/tests/log.test.mjs
+  s_edd779f97c5d28::t_b68b68cf0e749f 6-11
+apps/predbat/tests/test_minute_data.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 1305-1343
+apps/predbat/tests/test_find_battery_size.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 28,32-34,90,2287-2414,2474-2484
+  s_edd779f97c5d28::t_6f68c2e2edef01 2485
+frontend/src/pages/ChartsPage.tsx
+  s_edd779f97c5d28::t_b68b68cf0e749f 159,163,165-167
+frontend/tests/plan-icon-key.test.mjs
+  s_edd779f97c5d28::t_b68b68cf0e749f 22,31-32,35-37
+apps/predbat/tests/test_db_manager.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 362-384
+apps/predbat/enphase.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 358,1545-1552,1864-1867
+apps/predbat/predbat_ui_BrowsePage.js
+  s_edd779f97c5d28::t_80f672a8224fc5 1
+  s_edd779f97c5d28::t_b68b68cf0e749f 9
+apps/predbat/sunsynk.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 32,124-131,135-140,1966-2058,2062-2067,2069-2071,2073,2078,2080-2082,2084,2086,2088,2090,2092,2094,2096,2098-2099,2101,2103,2105-2242,2289-2292,2322-2326,2369-2370,2406,2420,2604-2606,2608,2632-2638
+frontend/src/components/MarginalCostsChart.tsx
+  s_edd779f97c5d28::t_b68b68cf0e749f 1-3,13,21,30,33,84,101,114,124,155
+apps/predbat/web_money.py
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-35
+frontend/tests/no-plan-navigation.test.mjs
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-134
+frontend/tests/restart-dialog.test.mjs
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-137
+apps/predbat/tests/test_marginal_costs.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 15,235-236,244-290
+  s_edd779f97c5d28::t_bbb93afc4f2489 291-293
+apps/predbat/prediction_kernel.cpp
+  s_edd779f97c5d28::t_b68b68cf0e749f 70-71,97-100,354,611-625,1075,1513-1517
+apps/predbat/tests/test_octopus_misc.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 34,2426-2499
+  s_edd779f97c5d28::t_281fc77d33fc6b 2500-2502
+tools/test_contribution_terms.py
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-373
+frontend/src/utils/uiNavigation.ts
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-61
+coverage/deploy
+  s_edd779f97c5d28::t_b68b68cf0e749f 15-39
+apps/predbat/tests/test_dynamic_load.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 125,284-321
+  s_edd779f97c5d28::t_32feb5110563a0 322
+apps/predbat/tests/test_multi_car_iog.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 21,28-31,33,35,45,282-285,808
+frontend/src/components/PlanVisual.css
+  s_edd779f97c5d28::t_b68b68cf0e749f 495-498,635-638,660-670
+  s_edd779f97c5d28::t_8341e7811068f4 671
+apps/predbat/tests/test_enphase_api.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 1285-1305,2904-2906,2929,2931,3253
+tools/test_triage_daemon.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 15,3168-3185,3199,3204-3257,3318-3686,4666-4668,5089-5389
+  s_edd779f97c5d28::t_6a364ce52bc5c0 5390-5391
+apps/predbat/tests/test_compare.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 39,287-396,405
+apps/predbat/prediction_kernel.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 39-40,44-47,110,882,1047
+docs/energy-rates.md
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 340
+  s_edd779f97c5d28::t_b68b68cf0e749f 20,36-52,63,82,109,136,174-177,183,185,187,189-190,192,194,200,203,221,223-225,227,229,231,233,236,240-241,245-246,248,252,256-257,259-267,269,271-273,275,277-279,285,287-289,291-339,341-367,371,375,381,445,509,547-591,594-606,609-611,617-625,673,686-691,795,801,834-835,837-838
+  s_edd779f97c5d28::t_a814156f4bc37e 186
+frontend/src/components/weatherIcons.ts
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-24
+frontend/src/utils/planTime.ts
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-45
+frontend/src/components/RestartDialog.tsx
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-49
+frontend/src/components/PlanIconKey.tsx
+  s_edd779f97c5d28::t_b68b68cf0e749f 5,52,54-57
+tools/contribution_terms.py
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-111
+frontend/src/utils/batteryChart.ts
+  s_edd779f97c5d28::t_b68b68cf0e749f 14-18
+frontend/tests/plan-timezone.test.mjs
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-66
+frontend/src/hooks/useThemePreference.ts
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-41
+apps/predbat/tests/test_fetch_spot_rates.py
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-850
+frontend/tests/plan-action-icon.test.mjs
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-27
+apps/predbat/config.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 1022-1026,1451-1452,1455,3001,3023,3208-3214,3268,3282-3285,3555-3556
+  s_edd779f97c5d28::t_8ca013f6ea16c3 1021
+frontend/tests/config-page.test.mjs
+  s_edd779f97c5d28::t_b68b68cf0e749f 34
+frontend/tests/debug-panel.test.mjs
+  s_edd779f97c5d28::t_b68b68cf0e749f 18,35-125
+frontend/tests/plan-timeline.test.mjs
+  s_edd779f97c5d28::t_b68b68cf0e749f 12-13,25-30,39-40,66-111,176-270
+frontend/src/utils/currency.ts
+  s_edd779f97c5d28::t_b68b68cf0e749f 22-57,59
+frontend/tests/currency.test.mjs
+  s_edd779f97c5d28::t_b68b68cf0e749f 38,41-98
+apps/predbat/tests/test_plan_totals_js.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 14-16,20,24,31-32,34-35
+frontend/src/utils/chartZoom.ts
+  s_edd779f97c5d28::t_b68b68cf0e749f 4-5,13-14,17
+apps/predbat/tests/test_control_monitor.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 90-139,841-842
+.cspell/custom-dictionary-workspace.txt
+  s_edd779f97c5d28::t_b68b68cf0e749f 131,149,568,948,1020
+apps/predbat/predbat_ui_ChartsPage.js
+  s_edd779f97c5d28::t_80f672a8224fc5 1
+frontend/src/hooks/useOverviewOptions.ts
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-16
+frontend/src/pages/LogPage.css
+  s_edd779f97c5d28::t_b68b68cf0e749f 187
+tools/debug-journal.md
+  s_edd779f97c5d28::t_b68b68cf0e749f 7,55-56,59-67,71-72,80-86,98-106,110-117,123,127-130,146-156,161-175,180-188,193-201,205-222,227-230,235-241,246-256,258,260,264-284,289-303,308-320,325-333,338,346-348,353-356,360,364-367,372-376,380-384,388-389,393-394,396-400,405-430,435-441,446-447,451-453,458-462,469-474,479-483,493-495,499-511,516,518,522,526-528,533,537-538,549-550,555,560-564,569-584,589-591,595,599-608,613-620,625-634,639-642,646-659,664,668-670,674,678-679,683-686,691-694,698-705,709-713,717,721-722,727-729,734-736,740-743,747-748,752,756,760,764-766,775-791,795-799,801-806,809-816,818,823-824,828-832,834-847,851-853,855-860,862,864-866,870-891,895-908,912-925,929,931-938,944-957,961-987,991-1020,1024-1034,1038-1048,1052-1058,1062-1074,1078-1081,1083-1084
+frontend/src/utils/costChart.ts
+  s_edd779f97c5d28::t_b68b68cf0e749f 2,20,24
+apps/predbat/config/apps.yaml
+  s_edd779f97c5d28::t_b68b68cf0e749f 60-61,64
+apps/predbat/plan.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 23-24,65,255-271,282-283,412-416,419-420,423,430-444,971-972,975,1273-1275,1280-1283,2127-2138,2140-2147,2150,2155,2163,2165,2167-2177,2857-2860,3077-3079,3081-3086,3088-3094,3100-3103,3105,3108-3123,3128-3129,3132-3169,3171-3174,3177-3186,3188-3193,3195-3197,3298-3299,3313-3337,3351,6014,6519-6526,6533,7335,7337-7340,7345-7346,7388-7426,7430-7431,7434-7537
+  s_edd779f97c5d28::t_c193320a8330d4 7538
+apps/predbat/tests/test_fetch_historical_paths.py
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-77
+frontend/src/App.tsx
+  s_edd779f97c5d28::t_b68b68cf0e749f 1-2,5,16-17,20,45-56,59-71,75-81,132-136,153-154,166,194,224-226,276,279,420,422-423,437,439,448-449,461-462,474-475,483-495,499,544-565,578,587,594-599,604,606-635,638-645,649-660,662-709
+frontend/src/pages/OverviewPage.css
+  s_edd779f97c5d28::t_b68b68cf0e749f 80-98,101-103,111,113-114,116,121,130,136,248,414-489,544-579,654-667,695-697,701,704-710,713-715,718-722,724-726,729-735,738-751,1298-1300,1303-1308,1311-1313,1338-1339,1348,1351-1360
+apps/predbat/bindings.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 57-59,233-243,277-306,335-338,341,343-345,347,351,355,357,359-361,389-390,393-396,491,521-524,536-537,548,553-554,564,573-574,704-706,769-773,1030-1032,1036
+  s_edd779f97c5d28::t_a814156f4bc37e 339
+  s_edd779f97c5d28::t_1949e8f58d484c 1037
+frontend/src/components/InDayChart.tsx
+  s_edd779f97c5d28::t_b68b68cf0e749f 1-2,20-21,28,40-41,64,67,80,127,130,192,224,245,251,265,282-283,285,302,309
+apps/predbat/tests/test_growatt.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 3074-3089,3312
+apps/predbat/chat_tools.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 26,36,680-719,800-806,813,830-831,835
+apps/predbat/tests/test_fill_load_from_power.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 7,23-24,649-926,934-943
+apps/predbat/tests/test_record_length.py
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-143
+frontend/src/utils/embeddedPage.ts
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-34
+frontend/tests/chart-shared.test.mjs
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-43
+frontend/src/utils/chartNowMarker.ts
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-30
+.github/pull_request_template.md
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-8
+apps/predbat/tests/test_load_ml_component.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 27,33,72,258-280
+  s_edd779f97c5d28::t_9d21bfc673482a 281
+frontend/src/pages/LogPage.tsx
+  s_edd779f97c5d28::t_b68b68cf0e749f 111-119
+frontend/src/components/houseSettings.ts
+  s_edd779f97c5d28::t_b68b68cf0e749f 15-20
+frontend/tests/data-freshness.test.mjs
+  s_edd779f97c5d28::t_b68b68cf0e749f 69-91,93,96,98-106
+docs/manual-api.md
+  s_edd779f97c5d28::t_b68b68cf0e749f 188-191,212-301
+templates/teslemetry_local.yaml
+  s_edd779f97c5d28::t_b68b68cf0e749f 180,190,205
+frontend/tests/plan-actions.test.mjs
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-29
+frontend/tests/plugin-pages.test.mjs
+  s_edd779f97c5d28::t_b68b68cf0e749f 71,73,121,131
+docs/apps-yaml-advanced.md
+  s_edd779f97c5d28::t_b68b68cf0e749f 460,504,509-510
+apps/predbat/givtcp.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 42,296-298,301-306,341-359,618-619,983-984,987-993,1082,1101-1102,1105,1218-1219,1250,1301-1303,1341-1342,1410-1412,1436-1439,1442-1451,1544-1545
+frontend/src/components/OverviewOptions.tsx
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-28
+tools/triage_supervisor.py
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-170
+frontend/src/pages/BrowsePage.tsx
+  s_edd779f97c5d28::t_b68b68cf0e749f 6-7,21-26,29-32,34-43,45-48,50-59,128
+apps/predbat/tests/test_model.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 2346-2393
+frontend/src/types/status.ts
+  s_edd779f97c5d28::t_b68b68cf0e749f 25-26,28
+apps/predbat/kraken.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 35,1839-1843,1855-1856,1870-1876,1881-1889,2022-2026,2036
+apps/predbat/tests/test_sunsynk_api.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 79-80
+apps/predbat/tests/test_metrics_dashboard_cost_colours.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 12-18,27-29,35,47,52,73-74,82,87-133
+frontend/src/components/StatusCard.tsx
+  s_edd779f97c5d28::t_b68b68cf0e749f 20,25,85,89,157,208,211,213,219-221
+docs/faq.md
+  s_edd779f97c5d28::t_b68b68cf0e749f 57,59,63,122,124,126-128,130-131,133-134,136,138,140-141,143,145-147,149-154,305,312,343-344
+frontend/src/types/plan.ts
+  s_edd779f97c5d28::t_b68b68cf0e749f 40-41,54,71,75,82-83,94,116-117
+docs/customisation.md
+  s_edd779f97c5d28::t_b68b68cf0e749f 384-386,609,1071-1072,1074-1076,1082
+.github/ISSUE_TEMPLATE/bug_report.md
+  s_edd779f97c5d28::t_b68b68cf0e749f 52,57
+apps/predbat/control_monitor.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 19-21,46-55,91,97-101,109-110,241,248-249,270,273,278
+apps/predbat/tests/test_agent_tools.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 1842-1843,1848-1850
+  s_edd779f97c5d28::t_a38202b9cb92fe 1851
+frontend/src/components/DebugPanel.tsx
+  s_edd779f97c5d28::t_b68b68cf0e749f 19-20,25,31-33,35,38,44-47,49-51,59-60,64,95,100,204,206,208,231,241-243,245,247-249,252-270
+apps/predbat/predbat_ui_style.css
+  s_edd779f97c5d28::t_80f672a8224fc5 1
+frontend/src/pages/OverviewPage.tsx
+  s_edd779f97c5d28::t_b68b68cf0e749f 1,21,28,30,43,54-55,123,125,133,135-212,237-238,249-250,256,259,261-283,286,295-300,367-373,375-377,379-382,384,387-394,401-420,422,446-466,470,472,529-531,568-572,581-591,595,597-605,697-698,707-708,714,736-751,760,774,792,804,863,870,889,891-902,904
+  s_edd779f97c5d28::t_66f19407a49127 22,31
+frontend/tests/house-settings.test.mjs
+  s_edd779f97c5d28::t_b68b68cf0e749f 11,32-48
+apps/predbat/tests/test_chat_tools.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 1364,1447-1516
+apps/predbat/predbat.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 32,99,397-398,472,523-538,551,643,667-674,807,852,893-894,977-994,1023,1030,1587-1588,1614-1617,1662-1664,1702-1712,1770-1771,2454,2672
+apps/predbat/tests/test_fetch_ge_cloud_load_source.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 14-17,20-21,164-279
+  s_edd779f97c5d28::t_f2b564e51b42e4 280-281
+apps/predbat/sigenergy.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 87,141-142,264-267,276-280,304-313,514-517,598,1228,1270-1275,1277,2701,2868,2870,2874-2875,2921-2931,2961-2964,2995,2997,3007,3009-3014,3016-3017,3019-3031,3033-3034,3036-3037,3039-3141,3143-3144,3146-3206,3209-3212,3215-3219,3221,3225-3231,3233,3235,3237,3241,3243-3244,3248,3365-3366,3553-3577,3666-3667,3669,3702-3703,3715-3716,3718,3723-3725,3728,3735-3739,4280-4282,4291-4293
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 3145
+apps/predbat/tests/test_gateway.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 2313,4396-4424
+  s_edd779f97c5d28::t_5adbbbbb5d153b 4425
+apps/predbat/tests/test_discovery_automatic.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 700-702,2090-2161,3354
+apps/predbat/tests/test_clock_change_day.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 22-23,317-385,406-412,423-424
+frontend/src/pages/ChatPage.tsx
+  s_edd779f97c5d28::t_b68b68cf0e749f 1-4,13-18,21,24
+frontend/tests/embedded-pages.test.mjs
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-113
+frontend/tests/status-card.test.mjs
+  s_edd779f97c5d28::t_b68b68cf0e749f 25,36,46,48,52-63
+  s_edd779f97c5d28::t_a7bda07d569afd 64
+apps/predbat/tests/test_chat.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 2072-2140,3461,5531
+apps/predbat/tests/test_calculate_yesterday.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 34,394-398,403-408,470-503,2762
+apps/predbat/chat_store.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 556
+apps/predbat/web_chat.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 3254,3972
+apps/predbat/web_metrics_dashboard.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 12-14,201-205,207-210,214-215,219
+frontend/src/components/SolarChart.tsx
+  s_edd779f97c5d28::t_b68b68cf0e749f 1-2,21,103,165,243,253,264,273,286,299,309,334,353,359,441
+frontend/src/components/rateSource.ts
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-67
+frontend/src/components/BatteryChart.css
+  s_edd779f97c5d28::t_b68b68cf0e749f 197
+frontend/tests/battery-degradation-chart.test.mjs
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-51
+apps/predbat/tests/test_bindings.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 126-127,131-135,226,229,241,251,260,276,286,296-391,1015-1030,1237-1238,1240,2055,2058-2063,2112
+frontend/tests/live-battery.test.mjs
+  s_edd779f97c5d28::t_b68b68cf0e749f 24-27,81-90
+  s_edd779f97c5d28::t_c39b270e22d8dd 91
+templates/solis_local.yaml
+  s_edd779f97c5d28::t_b68b68cf0e749f 54-56,116-124
+  s_edd779f97c5d28::t_b40ac761c3300d 125
+apps/predbat/predbat_metrics.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 72,121,243,249
+apps/predbat/tests/test_validate_config.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 426-441
+apps/predbat/mock_base.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 30-31,79,88-91
+  s_edd779f97c5d28::t_e6d2fe22655e3e 92
+apps/predbat/tests/test_history_days.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 916-934,938,943,953-961
+frontend/src/utils/restart.ts
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-9
+docs/apps-yaml.md
+  s_edd779f97c5d28::t_b68b68cf0e749f 318-330,462-463,487,491,762,978,987-1017
+  s_edd779f97c5d28::t_9859be9eaac143 1018
+apps/predbat/tests/test_web_chart_currency.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 21,148-267
+docs/output-data.md
+  s_edd779f97c5d28::t_b68b68cf0e749f 459,464-467,469-470,524,694-697,725,736,738,792
+frontend/src/components/HouseEditor.css
+  s_edd779f97c5d28::t_b68b68cf0e749f 1-10,18
+docs/components-inverters.md
+  s_edd779f97c5d28::t_b68b68cf0e749f 58,114-121,541,560,587-588,591,638,770-772,775,903-906
+apps/predbat/octopus.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 38-39,64-65,70-71,96-138,2048,2050-2057,2062-2063,2065-2067,4133,4137-4139,4177-4182,5416,5497-5500,5507-5508,5552-5554,5656,5834,6127,6134-6136,6140,6164-6169,6189,6196-6203,6319-6320,6485-7076
+  s_edd779f97c5d28::t_a42d51054a3d90 7077
+frontend/src/components/Popup.css
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-24
+frontend/tests/inday-chart.test.mjs
+  s_edd779f97c5d28::t_b68b68cf0e749f 26,36-45
+  s_edd779f97c5d28::t_70a95c18ede456 46
+apps/predbat/tests/test_execute.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 14,2036-2043,2068-2080,2092-2093,2119-2120,2122-2130,2182-2247,6592
+License.md
+  s_edd779f97c5d28::t_b68b68cf0e749f 1,3,5-13,17-18,21-25,27,29-39,43-44,47-71,73
+docs/load-ml.md
+  s_edd779f97c5d28::t_b68b68cf0e749f 311-312
+docs/superpowers/plans/2026-12-08-discovery-batch-b.md
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-332
+docs/components-ai.md
+  s_edd779f97c5d28::t_b68b68cf0e749f 374-379
+frontend/tests/power-flow-routes.test.mjs
+  s_edd779f97c5d28::t_b68b68cf0e749f 121-136
+apps/predbat/predbat_ui.html
+  s_edd779f97c5d28::t_b68b68cf0e749f 16
+  s_edd779f97c5d28::t_80f672a8224fc5 5,29-32
+apps/predbat/predbat_ui.js
+  s_edd779f97c5d28::t_b68b68cf0e749f 4,7,9
+  s_edd779f97c5d28::t_80f672a8224fc5 1-2,10
+frontend/src/pages/ConfigPage.css
+  s_edd779f97c5d28::t_b68b68cf0e749f 61-63,65-66
+frontend/src/types/metrics.ts
+  s_edd779f97c5d28::t_b68b68cf0e749f 40
+apps/predbat/web_helper.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 23-104,241,6589-6593,6851-6894,7110-7115,7117-7242,7244,7255-7256,7273,7383-7384,7386-7388,7770,7845,7903,7908-7914,7916,7919,7922,7925,7928,7931,8074,8076,8111-8112,8115,8144,8146,8440,8513,8515-8517,8546,8710,9199
+apps/predbat/gecloud.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 104-106,109-112,157-159,856-868,1153-1155,2270-2276,3763-3773,4275-4305,5190-5194,5202-5206,5213-5214,5254-5260
+apps/predbat/tests/test_load_ml.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 2815-2903,2968-2970
+frontend/tests/plan-data.test.mjs
+  s_edd779f97c5d28::t_b68b68cf0e749f 13,15,30-56
+.claude/skills/pr-review/SKILL.md
+  s_edd779f97c5d28::t_b68b68cf0e749f 78-118,132,145,167,177
+apps/predbat/compare.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 232-235,240,251-259,267,284,288,296-304,312
+  s_edd779f97c5d28::t_66f19407a49127 20
+apps/predbat/tests/test_additional_load_forecast.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 832-902,944
+apps/predbat/tests/test_web_charts.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 19,106-219,406-454,550,569,584,887,930-936
+  s_edd779f97c5d28::t_a08829d2afd3be 937
+docs/apps-yaml-forecasts.md
+  s_edd779f97c5d28::t_b68b68cf0e749f 264,267-270,277
+frontend/tests/plan-history.test.mjs
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-134
+apps/predbat/solcast.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 65-66,69-73,163-165,195-199,204-205,2240,2247-2253
+apps/predbat/tests/test_site_import_limit.py
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-544
+docs/inverter-sunsynk.md
+  s_edd779f97c5d28::t_b68b68cf0e749f 82-88,91-99,102,104-111,113,115-121,123,125,127,130-166,168-170,172,174-176,179-184,187-191,193-274
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 122,124
+frontend/src/utils/overview.ts
+  s_edd779f97c5d28::t_b68b68cf0e749f 150-151,155-216,306-401
+apps/predbat/tests/test_kraken.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 28-31,2669-2717,2828-2898
+  s_edd779f97c5d28::t_93f99e6c2aafbf 2899-2900
+frontend/src/components/LoadMlChart.tsx
+  s_edd779f97c5d28::t_b68b68cf0e749f 1-3,13,19-20,46,51,101,109,114,121,129,156
+docs/web-interface.md
+  s_edd779f97c5d28::t_b68b68cf0e749f 5-6,38-43,57,60-61,88-90,118,131-132,146-149,335-341,410-411,452-467,470-471,482-486,513,518-519,573-583,589,593,599-622
+apps/predbat/tests/test_solcast.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 3267-3430,7520-7523
+frontend/tests/theme-page.test.mjs
+  s_edd779f97c5d28::t_b68b68cf0e749f 23-24,43-44,114-115,142-143,169-170
+apps/predbat/tests/test_userinterface.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 596-624
+frontend/src/pages/ConfigPage.tsx
+  s_edd779f97c5d28::t_b68b68cf0e749f 1,199
+frontend/src/types/charts.ts
+  s_edd779f97c5d28::t_b68b68cf0e749f 56,123
+apps/predbat/tests/test_predbat_metrics_noop.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 49
+apps/predbat/tests/test_hanchu_control.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 31,1548-1747,1788-1793
+apps/predbat/tests/test_web.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 27,36,42,1263-1265,1278-1297,1302-1308,1362-1398,1433-1434,1439-1442,1470-1471,1476-1482,1500-1502,1691,1693,1695,1718-1738,2007,2009-2015,2025-2030,2078-2080
+apps/predbat/db_manager.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 18,205-208
+frontend/src/components/AppNavigation.tsx
+  s_edd779f97c5d28::t_b68b68cf0e749f 30,52-53,59,76-77,147,199-200,269,288,326,453,490-512,543-544,548-549,552
+  s_edd779f97c5d28::t_5cb6dfabec227e 553
+frontend/src/utils/metrics.ts
+  s_edd779f97c5d28::t_b68b68cf0e749f 35-49
+apps/predbat/additional_load.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 24,70-87,90,93,95-102,104,112-113,409,418-420,430-431,438-447,512-514,542,544-546,548,550,552,621,624
+apps/predbat/tests/test_plan_scenarios.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 27,55,193-194
+apps/predbat/tests/test_sunsynk_config.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 18,213,259,270,274,295,315,568,571,585,634,645,647-650,653,658-663,666-668,1193,1224,1355-1762,1804-1823
+docs/superpowers/plans/2026-12-05-discovery-rollout-roadmap.md
+  s_edd779f97c5d28::t_b68b68cf0e749f 40-46,136-138
+frontend/src/components/PredheatChart.tsx
+  s_edd779f97c5d28::t_b68b68cf0e749f 1-2,24,27,48,57,64,71
+frontend/src/pages/ChatPage.css
+  s_edd779f97c5d28::t_b68b68cf0e749f 52
+frontend/tests/navigation-status.test.mjs
+  s_edd779f97c5d28::t_b68b68cf0e749f 15-16,28-29
+apps/predbat/tests/test_fetch_sensor_data.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 104,111-113,144,169-172,174,348-672,759-764,767,769,772-774
+  s_edd779f97c5d28::t_9f5c5b16c63b84 775
+apps/predbat/tests/test_plan_why_reason.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 390,392-396,540-609,993-1125
+  s_edd779f97c5d28::t_f6329bb0c57c79 1126
+frontend/src/components/PlanTable.css
+  s_edd779f97c5d28::t_b68b68cf0e749f 29-34,37-41,49,84,233,242,334-338,351-353,355-372,431-440,442-445,847-849
+frontend/src/components/HouseEditor.tsx
+  s_edd779f97c5d28::t_b68b68cf0e749f 3,7,10,14,17-18,22,25-26,31,87-89,91-93,95,97-98,101-107,109-114,116-117,120-122,126,128
+frontend/src/hooks/useHostThemeChange.ts
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-12
+docs/devices.md
+  s_edd779f97c5d28::t_b68b68cf0e749f 219,222
+  s_edd779f97c5d28::t_a77be9fb977505 223
+frontend/src/components/PlanSummary.tsx
+  s_edd779f97c5d28::t_b68b68cf0e749f 3-4,6,18,225,288,324
+frontend/tests/power-chart.test.mjs
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-60
+frontend/src/types/powerFlow.ts
+  s_edd779f97c5d28::t_b68b68cf0e749f 16-17,19,35-38
+docs/inverter-custom.md
+  s_edd779f97c5d28::t_b68b68cf0e749f 116,334,420-422
+frontend/tests/ui-navigation.test.mjs
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-96
+apps/predbat/web.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 75,116,140-144,216,273-279,841-842,882-888,1141,1145,1219,1245,1935-1956,3114-3115,3145-3146,3170-3171,3177,3205,3224,3269,3279-3284,3287-3294,3361-3363,3423-3425,3427,3485-3522,4357,4503,4522,4524-4532,4648,4934-4940,4942-4949,4951,5324-5325,6418,6919-6926,7039-7040,7043-7051,7053-7070,7072,7074,8193-8201,8234,8248-8253,8257-8259,8269,8271-8272,8290,8292,8294,8296,8358,8362,8380,8384,8396,8446-8448
+apps/predbat/tests/test_octopus_dispatch_hold.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 53-61,132-140,215-449,972-974
+frontend/src/pages/AnnualPage.tsx
+  s_edd779f97c5d28::t_b68b68cf0e749f 1-4,14-15,18
+apps/predbat/tests/test_solis_rc_template.py
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-254
+apps/predbat/coordinator.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 540,547-552,559-560
+tools/test_triage_supervisor.py
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-254
+.pre-commit-config.yaml
+  s_edd779f97c5d28::t_b68b68cf0e749f 44-49,88-94,132-134
+frontend/src/components/DisplayOptions.tsx
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-53
+frontend/src/components/RatesChart.tsx
+  s_edd779f97c5d28::t_b68b68cf0e749f 1,172,271,290,296
+.github/workflows/contribution-terms.yml
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-80
+apps/predbat/tests/test_annual_quick.py
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-339
+frontend/src/components/BatteryChart.tsx
+  s_edd779f97c5d28::t_b68b68cf0e749f 1-2,20,154,250,321,330,367,406,429,435,501,503,510
+apps/predbat/tests/test_kernel_parity.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 103,258-261,736-750
+frontend/src/pages/PlanPage.tsx
+  s_edd779f97c5d28::t_b68b68cf0e749f 1,20-21,39-49,57-58,64-94,96,121-124,131-153
+apps/predbat/tests/test_saving_baseline.py
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-1559
+frontend/src/components/MetricsCharts.tsx
+  s_edd779f97c5d28::t_b68b68cf0e749f 1-2,31
+templates/givenergy_givtcp.yaml
+  s_edd779f97c5d28::t_b68b68cf0e749f 56-57,60,87-88
+frontend/src/components/SavingsChart.tsx
+  s_edd779f97c5d28::t_b68b68cf0e749f 1-3,86,95,134,160,162,170,178,187,190,200,219-222
+apps/predbat/tests/test_solax.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 401-402,585,2529-2633
+  s_edd779f97c5d28::t_45a4a08765777e 2634-2637
+docs/components-energy.md
+  s_edd779f97c5d28::t_b68b68cf0e749f 25,63-64
+docs/inverter-setup.md
+  s_edd779f97c5d28::t_66f19407a49127 945-954
+docs/car-charging.md
+  s_edd779f97c5d28::t_b68b68cf0e749f 95,99-100,103-105,385-398,706
+apps/predbat/output.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 89,303,311,1100-1109,1134,1431-1442,1555,1559,1561,1582,1633-1655,1659-1660,1672-1673,1845,1853,1887,1954-1959,2010,2274-2278,2308,3566-3571,4045,4070,4126-4129,4141,4204,4357,4726-4728,4737-4741,4745-4748,4904,4911,4967-4968,4975
+apps/predbat/execute.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 45,672-674,677,681-709,737-738,2301
+frontend/src/components/StatusCard.css
+  s_edd779f97c5d28::t_b68b68cf0e749f 196-199,202-205
+apps/predbat/tests/teslemetry_sim_harness.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 25,68-73,76-82,84-86,89-100,231-233,258
+frontend/src/pages/ThemePage.tsx
+  s_edd779f97c5d28::t_b68b68cf0e749f 6-7,21-23,48,62-64,86-87,132-133
+frontend/src/components/PlanVisual.tsx
+  s_edd779f97c5d28::t_b68b68cf0e749f 1-4,7-9,12,21-23,43-47,175,345-360,437-442,560-561,563,575-577,600-605,613,630,636,647-648,650-669,671,681,685,687,698,708-710,726,745-746,787-797,806,949,1009-1038,1138,1380,1414-1415
+frontend/tests/plan-tooltip.test.mjs
+  s_edd779f97c5d28::t_b68b68cf0e749f 33,37,42
+apps/predbat/inverter.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 46,1007-1012,1105-1107,1109-1113,1269-1270,2173-2181,2191-2192,2196-2209,2359,2391,2394-2403,3722-3723
+apps/predbat/predbat_ui_pages.js
+  s_edd779f97c5d28::t_b68b68cf0e749f 4,1077-1080,1082-1083,1478-1482
+  s_edd779f97c5d28::t_80f672a8224fc5 1
+docs/superpowers/plans/2026-12-12-coverage-rows-5-6.md
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-111
+.github/workflows/code-quality.yml
+  s_edd779f97c5d28::t_b68b68cf0e749f 41-44
+apps/predbat/gateway.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 2628-2635,2943-2944
+apps/predbat/ha.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 320-323,326-338,355-357,360,371-374,389-394,620-622,1272-1292
+  s_edd779f97c5d28::t_c9414d8214fc56 1293
+frontend/index.html
+  s_edd779f97c5d28::t_b68b68cf0e749f 16
+frontend/src/utils/planData.ts
+  s_edd779f97c5d28::t_b68b68cf0e749f 10-20
+apps/predbat/tests/test_fetch_no_load_source.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 17-20,23-24,26,38,49,65,72,91-94,103,109-225
+  s_edd779f97c5d28::t_c0deac6c33aa52 226-227
+apps/predbat/tests/test_load_ml_component_quick.py
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-385
+apps/predbat/web_house.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 159,161-167,170,173,185-186,195,222-226,228
+apps/predbat/predbat_ui_AppsEditorPage.js
+  s_edd779f97c5d28::t_80f672a8224fc5 1
+  s_edd779f97c5d28::t_b68b68cf0e749f 164
+apps/predbat/utils.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 52,73-79,341,344-345,513-514,1329-1359,2402-2425,4091-4169
+frontend/src/components/CarbonChart.tsx
+  s_edd779f97c5d28::t_b68b68cf0e749f 1-3,13,19-21,44,47,78,84,95,104,113,138
+frontend/src/utils/inDayChart.ts
+  s_edd779f97c5d28::t_b68b68cf0e749f 24-32
+  s_edd779f97c5d28::t_d745fce50cc5f0 33
+apps/predbat/givtcp_rest.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 36,533-537,541,544-546
+apps/predbat/saving_baseline.py
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-483
+apps/predbat/tests/test_minute_array.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 117-130
+apps/predbat/tests/test_fox_api.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 103-105,7614-7799,9122-9128
+apps/predbat/tests/test_sigenergy.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 26,278,627,638,817,851,1082,1101,1145,1150-1239,1252,1270,1276,1295,1308,1343,1345,1357,1363,2786,2802,2806,2809,2811-2813,2818,2821,2823-2824,3882-3883,3915,4065-4066,4068-4070,4075-4077,4091,6359,6367-6368,6396,6398,6404,6429-6739,8174,8177-8180,8306,8315-8316,8318-8320,8329,8424-8426,8432,8434-8436,8512-8513,8596,8678-8693
+apps/predbat/tests/test_web_security.py
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-97
+docs/components-chargers.md
+  s_edd779f97c5d28::t_b68b68cf0e749f 409-410
+frontend/src/components/CostChart.tsx
+  s_edd779f97c5d28::t_b68b68cf0e749f 1,25,179,228,237,254,283,292,302,308,311,363-366
+frontend/src/pages/BrowsePage.css
+  s_edd779f97c5d28::t_b68b68cf0e749f 92-100,103
+apps/predbat/component_base.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 356-358,363-366,378-427,497,506-508,572-576,899-905
+  s_edd779f97c5d28::t_fe49507ed0cc67 906
+apps/predbat/tests/test_teslemetry.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 15,126-127,454-456,545-546,557-558,570-571,584-585,2856,2886,2918,2928,3375-3376,3420-3421,3437-3438,3457,3459,3461-3462,3471,3473,3632,3635-3636,4205,4209,4212,4216,4221,4247-4586,4827-4842
+frontend/tests/predheat-chart.test.mjs
+  s_edd779f97c5d28::t_b68b68cf0e749f 22
+templates/huawei.yaml
+  s_edd779f97c5d28::t_b68b68cf0e749f 34,37-38,269-299,301-302,304-325
+tools/triage_daemon.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 36-50,55,62,112-120,157,164,179-206,986-1125,1476-1479,1489-1491,2342-2345,2425-2584,2779-2785,2792-2797,2823-2835,3135-3141,3184,3202-3203,3212-3217,3223-3228
+apps/predbat/tests/test_sunsynk_parallel.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 20-21,568,573,588-612,619,662,671-672,695,701-702,711-712,718,727-728,951
+apps/predbat/tests/test_utils_nested_yaml.py
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1-182
+docs/superpowers/specs/2026-12-05-module-coverage-floor-design.md
+  s_edd779f97c5d28::t_b68b68cf0e749f 174-182
+apps/predbat/tests/test_web_if.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 11-12,21-146,163-174,429-433,531-557
+  s_edd779f97c5d28::t_7dc88b719ac71d 558
+apps/predbat/tests/test_optimise_swap_export.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 23-27,165,287-402,486-501,538-606
+docs/inverter-tesla.md
+  s_edd779f97c5d28::t_b68b68cf0e749f 69-71,100-114,140-154,193,198,203,208,213-228,236,255,260,265,270,275-290,295,300,305,310,315-330,384-387,398-401,412-415,426-429,544-547
+apps/predbat/tests/saving_baseline_fixture.json
+  s_edd779f97c5d28::t_1f8a1e562cf5b3 1
+apps/predbat/tests/test_hahistory.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 1217-1302,1552
+apps/predbat/tests/test_web_power_flow.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 18-19,340-400,411-413,418,455-456,470-473,485,487,489-491,496,499-500,511-542,545-566,573,705,1047
+frontend/src/components/PowerChart.tsx
+  s_edd779f97c5d28::t_b68b68cf0e749f 1-2,174,219,247,266,272
+frontend/src/pages/ComparePage.tsx
+  s_edd779f97c5d28::t_b68b68cf0e749f 56,92,97,99,114,124,200-203
+apps/predbat/prediction.py
+  s_edd779f97c5d28::t_b68b68cf0e749f 62-80,271,755-756,873,1078,1381-1384
+coverage/apps.yaml
+  s_edd779f97c5d28::t_0f30c2c781d456 358
+apps/predbat/unit_test.py
+  s_edd779f97c5d28::t_dbc5f4d8004bcd 45,134,167-168,238,257-258,262,306,313,327,343,357,421,428,456-458,510-512,582,911,948,955,974,987,1002-1006,1011-1013,1061,1082-1083,1087,1095,1135,1254,1394-1395,1413,1458-1460,1599-1601,1617-1623,1626-1631
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "11e05dfbed9afd1fc0d2382e04b39f811c51053b",
+  "prompts": {},
+  "sessions": {
+    "s_edd779f97c5d28": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_de5a26a89ffehXgCge9BxdHCu6",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
