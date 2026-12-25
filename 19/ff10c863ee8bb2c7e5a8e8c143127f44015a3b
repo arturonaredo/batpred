@@ -1,0 +1,23 @@
+apps/predbat/saving_baseline.py
+  s_4e894c6be0270a::t_f106935079fbce 34,445-448,451,454
+apps/predbat/tests/test_saving_baseline.py
+  s_4e894c6be0270a::t_dc97e82a6d94ad 271-296,1313-1320,1338,1569-1580
+apps/predbat/octopus.py
+  s_4e894c6be0270a::t_f106935079fbce 6766
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "19ff10c863ee8bb2c7e5a8e8c143127f44015a3b",
+  "prompts": {},
+  "sessions": {
+    "s_4e894c6be0270a": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d6562debcffemOLzW1iGk2eYCg",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
