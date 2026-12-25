@@ -311,6 +311,13 @@ If the counter measures only space heating:
     predheat.heat_energy$external: sensor.space_heating_energy_total
 ```
 
+Alternatively, if you want to exclude the whole heat-pump meter from historical house load instead of pairing just the forecast component, use **load_exclude_energy** to [exclude heat pump load](apps-yaml.md#excluding-other-loads):
+
+```yaml
+  load_exclude_energy:
+    heat_pump: sensor.ashp_energy_today
+```
+
 If the counter also includes hot water or other use, add the history of the actual space-heating active state:
 
 ```yaml

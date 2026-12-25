@@ -13,9 +13,10 @@ from gecloud import GECloudDirect, GECloudData, regname_to_ha
 from gecloud import GE_API_ACCOUNT, GE_API_DEVICES, GE_API_EVC_SEND_COMMAND, GE_API_INVERTER_READ_SETTING, GE_API_INVERTER_WRITE_SETTING, GE_API_SITE
 from gecloud import EVC_COMMAND_START, EVC_COMMAND_STOP, EVCCommandFailed, GECloudTerminalError, SITE_MAX_AGE_MINUTES, parse_site_export_limit
 from gecloud import CONTROL_SETTINGS_REFRESH_SECONDS, DEVICE_REFRESH_RETRY_SECONDS, DEVICE_REFRESH_SECONDS, GE_API_EVC_DEVICES, find_ems_slot_overrides, normalise_register_time
-from gecloud import ems_load_balance, ems_today_counters, GE_API_INVERTER_METER
+from gecloud import ems_today_counters, GE_API_INVERTER_METER
+from givenergy_ems import ems_load_balance
 from gecloud import DEVICE_HOLD_INITIAL_SECONDS, DEVICE_HOLD_MAX_SECONDS, DEVICE_TIMEOUT_ATTEMPTS
-from gecloud import GE_API_INVERTER_STATUS, GECloudRateLimited, RATE_LIMIT_INITIAL_SECONDS, RATE_LIMIT_MAX_SECONDS, RATE_LIMIT_RESET_SPREAD_SECONDS, RETRIES, STATUS_POLL_SECONDS
+from gecloud import GE_API_INVERTER_STATUS, GECloudRateLimited, RATE_LIMIT_COOLDOWN_SECONDS, RATE_LIMIT_INITIAL_SECONDS, RATE_LIMIT_MAX_SECONDS, RATE_LIMIT_RESET_SPREAD_SECONDS, RETRIES, STATUS_POLL_SECONDS
 from gecloud import STATUS_TIME_CARRY_MARGIN_SECONDS, allowance_hold_until, last_clock_mark, next_allowance_reset, status_poll_seconds_from
 from gecloud import GE_CLOUD_CONFIGURATION_SETTINGS, GE_CLOUD_KEEP_USER_SETTINGS, GE_CLOUD_RESET_SETTINGS, apply_legacy_bindings, discovery_review_lines
 from utils import dp4, givenergy_model_is_hybrid
@@ -96,6 +97,8 @@ class MockGECloudDirect(GECloudDirect):
         self.device_refresh_retry_at = None
         self.failed_reads = 0
         self.rate_limit_allowance = False
+        self.rate_limit_cooldown_until = None
+        self.rate_limit_cooldown_seconds = 0
         self.rate_limit_refusals = 0
         self.status_time_seen = {}
         self.status_time_carried_published = {}
@@ -108,6 +111,13 @@ class MockGECloudDirect(GECloudDirect):
         self.rate_limit_seconds = 0
         self.rate_limit_since = None
         self.rate_limit_reported = False
+        self.rate_limit_status = None
+        self.rate_limit_restored = False
+        # Nothing saved for a restart yet, as initialize() leaves it
+        self.device_list_read_at = None
+        self.evc_list_read = False
+        self.saved_state = {}
+        self.credentials_seen = set()
         self.settings_read_stamps = {}
         self.info_stamp = {}
         self.settings_read_reason = ""
@@ -124,6 +134,7 @@ class MockGECloudDirect(GECloudDirect):
         self.gateway_device = None
         self.ems_slot_warned = set()
         self.ems_repair_backoff = {}
+        self.ems_spare_slot_hold = {}
         self.validation_parse_warned = set()
         self.model_rate_warned = set()
         self.inverter_error_since = {}
@@ -339,7 +350,9 @@ def test_ge_cloud(my_predbat=None):
         ("inverter_error_dropped_with_device", _test_inverter_error_dropped_with_device, "A device leaving the account drops its Error start, so a re-add starts the clock again"),
         ("api_rate_limit", _test_async_get_inverter_data_rate_limit, "API rate limit handling"),
         ("api_rate_limit_one_request", _test_rate_limit_retry_makes_one_request, "A 429 is not retried"),
-        ("api_rate_limit_backoff", _test_rate_limit_backoff_and_status, "429 hold doubles, honours Retry-After, reported once"),
+        ("api_rate_limit_backoff", _test_rate_limit_backoff_and_status, "429 hold doubles, a shorter Retry-After does not cut it, reported once"),
+        ("api_rate_limit_retry_after_floor", _test_rate_limit_retry_after_floor, "Retry-After is a floor for the 429 hold, not a replacement"),
+        ("api_rate_limit_cooldown", _test_rate_limit_cooldown_continues_backoff, "A 429 soon after a hold ends doubles it rather than starting again"),
         ("api_rate_limit_allowance", _test_rate_limit_allowance_used, "Allowance-used 429 holds until midnight UK time"),
         ("api_rate_limit_after_reset", _test_rate_limit_allowance_just_after_reset, "Allowance 429 just after midnight backs off instead"),
         ("api_rate_limit_write_logged", _test_rate_limit_write_logged, "Held-off write is logged, no request"),
@@ -354,6 +367,7 @@ def test_ge_cloud(my_predbat=None):
         ("device_refresh_failed_read_retried", _test_device_refresh_failed_read_retried, "Failed device refresh retried an hour later"),
         ("note_load_reading", _test_note_load_reading, "New status readings date the house load for the IOG load test"),
         ("meter_has_load_reading", _test_meter_has_load_reading, "A meter response is a new load reading only with what load_today reads"),
+        ("ems_meter_read_skipped", _test_ems_meter_read_skipped, "Behind an EMS an unused device meter is not read with an API key"),
         ("poll_after_hold", _test_poll_after_hold, "Refused poll not counted; first run after a hold polls"),
         ("status_poll_minutes", _test_status_poll_minutes, "ge_cloud_status_poll_minutes parsing"),
         ("api_timeout", _test_async_get_inverter_data_timeout, "API timeout handling"),
@@ -391,6 +405,7 @@ def test_ge_cloud(my_predbat=None):
         ("run_method", _test_run_method, "Run method execution"),
         ("ems_slot_overrides", _test_ems_slot_overrides, "EMS slot 1 override detection"),
         ("ems_settings_reread", _test_run_ems_rereads_inverter_settings, "EMS battery inverter settings re-read and slot warning"),
+        ("ems_spare_slots", _test_ems_spare_slots, "EMS slots 2-4 turned off, as Predbat only uses slot 1"),
         ("ems_slot_repair", _test_ems_slot_repair, "EMS battery inverter slot 1 put back to the whole day"),
         ("ems_leaf_left_alone", _test_ems_leaf_left_alone, "Under an EMS the defaults pass and full power eco never write a battery inverter"),
         ("rediscover_added_inverter", _test_run_rediscovers_added_inverter, "Inverter added after startup is picked up without a restart"),
@@ -1317,7 +1332,7 @@ def _test_rate_limit_retry_makes_one_request(my_predbat):
 
 
 def _test_rate_limit_backoff_and_status(my_predbat):
-    """A refused probe doubles the hold up to RATE_LIMIT_MAX_SECONDS, Retry-After overrides it, and
+    """A refused probe doubles the hold up to RATE_LIMIT_MAX_SECONDS, a shorter Retry-After does not cut it, and
     refusals lasting RATE_LIMIT_REPORT_SECONDS are put in Predbat's status once (#6471)."""
 
     async def test():
@@ -1346,8 +1361,8 @@ def _test_rate_limit_backoff_and_status(my_predbat):
         if got[:-1] != expected:
             print("ERROR: Expected holds {}, got {}".format(expected, got[:-1]))
             return 1
-        if got[-1] != 300:
-            print("ERROR: Expected Retry-After to set a 300s hold, got {}".format(got[-1]))
+        if got[-1] != RATE_LIMIT_MAX_SECONDS:
+            print("ERROR: Expected a 300s Retry-After not to cut the {}s backoff, got {}".format(RATE_LIMIT_MAX_SECONDS, got[-1]))
             return 1
         if len(statuses) != 1 or "daily API allowance" not in statuses[0]:
             print("ERROR: Expected one status report, got {}".format(statuses))
@@ -1696,6 +1711,113 @@ def _test_note_load_reading(my_predbat):
     return run_async(test())
 
 
+def _test_ems_meter_read_skipped(my_predbat):
+    """Behind an EMS, with a personal API key, a battery or PV inverter's meter is read only while something uses its
+    meter sensors (#6702): the EMS supplies the house load, import, export and solar, so each poll saves a call per
+    device. Read as before with a partner (OAuth) connection, without an EMS, when apps.yaml names one of the
+    device's meter sensors, and for a PV inverter under ge_cloud_automatic_split_pv. A device not read no longer
+    holds back the house load reading time."""
+
+    async def test():
+        ge_cloud = MockGECloudDirect()
+        ge_cloud.status_poll_seconds = 30 * 60
+        devices = {"gateway": None, "ems": "ems001", "battery": ["inv001", "inv002"], "battery_meters": {}, "pv": ["pv001"], "site_ids": {}}
+        ge_cloud.devices_dict = devices
+        ge_cloud.device_list, ge_cloud.ems_device, ge_cloud.gateway_device = ge_cloud.select_poll_devices(devices)
+        # As ge_cloud_automatic binds them under an EMS: nothing names a battery or PV inverter's meter sensors
+        ge_cloud.config_args["load_today"] = ["sensor.predbat_gecloud_ems001_consumption_derived_today"]
+        ge_cloud.config_args["import_today"] = ["sensor.predbat_gecloud_ems001_grid_import_total"]
+        ge_cloud.config_args["soc_percent"] = ["sensor.predbat_gecloud_inv001_battery_percent", "sensor.predbat_gecloud_inv002_battery_percent"]
+        hour = datetime(2026, 12, 1, 10, 0, tzinfo=timezone.utc)
+        status_times = {}
+        meter_calls = []
+
+        async def get_status(device, previous):
+            return {"time": status_times[device]}
+
+        async def get_data(endpoint, serial="", *args, **kwargs):
+            if endpoint != GE_API_INVERTER_METER:
+                return None
+            meter_calls.append(serial)
+            today = {"solar": 1.0, "consumption": 12.5, "grid": {"import": 3.0, "export": 1.0}, "battery": {"charge": 2.0, "discharge": 1.5}}
+            return {"time": status_times[serial], "today": today, "total": {"consumption": 21566.6}}
+
+        async def nothing(*args, **kwargs):
+            return None
+
+        async def no_settings(device, previous=None, **kwargs):
+            return {}
+
+        ge_cloud.async_get_inverter_status = get_status
+        ge_cloud.async_get_inverter_data_retry = get_data
+        for name in ("publish_meter", "publish_info", "publish_site_export_limit", "async_get_device_info", "async_get_account", "update_site", "charger_control_tick"):
+            setattr(ge_cloud, name, nothing)
+        ge_cloud.async_get_inverter_settings = no_settings
+        ge_cloud.device_info_due = lambda device: False
+        ge_cloud.check_control_reread_triggers = lambda first: None
+
+        async def poll(minute):
+            """One status poll at hour + minute, every device reporting a reading taken 20 s before it (the EMS 10 s before)"""
+            meter_calls.clear()
+            now = hour + timedelta(minutes=minute)
+            for device in ge_cloud.device_list:
+                status_times[device] = (now - timedelta(seconds=10 if device == "ems001" else 20)).strftime("%Y-%m-%dT%H:%M:%SZ")
+            ge_cloud._now_utc_exact = now
+            ge_cloud.last_status_poll = None
+            await ge_cloud.run(seconds=minute * 60, first=False)
+            return sorted(meter_calls)
+
+        # A reading of inv001 from an earlier poll, when its meter was still read, would hold the load time back
+        ge_cloud.load_read_at["inv001"] = hour - timedelta(minutes=5)
+        calls = await poll(30)
+        if calls != ["ems001"]:
+            print("ERROR: behind an EMS with an API key only the EMS meter should be read, got {}".format(calls))
+            return 1
+        if "inv001" in ge_cloud.load_read_at or ge_cloud.meter_new.get("inv001") or ge_cloud.meter_new.get("pv001"):
+            print("ERROR: a device not read should leave no load reading behind, got {} {}".format(ge_cloud.load_read_at, ge_cloud.meter_new))
+            return 1
+        got = ge_cloud.base.load_reading_at.get("gecloud")
+        if got is None or got[0] != hour + timedelta(minutes=30, seconds=-10):
+            print("ERROR: the house load should be dated by the EMS reading alone, got {}".format(got))
+            return 1
+
+        # A hand-written apps.yaml naming one of inv002's meter sensors (here behind an attribute) keeps that one read
+        ge_cloud.config_args["battery_charge_today"] = {"entity": "sensor.predbat_gecloud_inv002_battery_charge_today$state"}
+        calls = await poll(60)
+        if calls != ["ems001", "inv002"]:
+            print("ERROR: a device whose meter sensor apps.yaml names should be read, got {}".format(calls))
+            return 1
+        ge_cloud.config_args.pop("battery_charge_today")
+
+        # ge_cloud_automatic_split_pv binds pv_today to each PV inverter's own solar total
+        ge_cloud.config_args["ge_cloud_automatic_split_pv"] = True
+        calls = await poll(90)
+        if calls != ["ems001", "pv001"]:
+            print("ERROR: under ge_cloud_automatic_split_pv the PV inverter's meter should be read, got {}".format(calls))
+            return 1
+        ge_cloud.config_args.pop("ge_cloud_automatic_split_pv")
+
+        # A partner (OAuth) connection is not held to the personal key's daily allowance
+        ge_cloud.auth_method = "oauth"
+        calls = await poll(120)
+        if calls != ["ems001", "inv001", "inv002", "pv001"]:
+            print("ERROR: with OAuth every device's meter should be read, got {}".format(calls))
+            return 1
+        ge_cloud.auth_method = "api_key"
+
+        # No EMS: every inverter's meter is read, as before
+        devices = dict(devices, ems=None)
+        ge_cloud.devices_dict = devices
+        ge_cloud.device_list, ge_cloud.ems_device, ge_cloud.gateway_device = ge_cloud.select_poll_devices(devices)
+        calls = await poll(150)
+        if calls != ["inv001", "inv002", "pv001"]:
+            print("ERROR: without an EMS every inverter's meter should be read, got {}".format(calls))
+            return 1
+        return 0
+
+    return run_async(test())
+
+
 def _test_meter_has_load_reading(my_predbat):
     """A meter response is a new house load reading only if it carries what load_today reads from that device: total
     consumption for an inverter, the daily balance counters for an EMS (#6471)."""
@@ -1833,6 +1955,66 @@ def _test_evc_stop_no_status_read(my_predbat):
         await ge_cloud.charger_control_send("evc-1", True, 0)
         if reads != ["evc-1"] or sent != [EVC_COMMAND_STOP, EVC_COMMAND_START]:
             print("ERROR: a start should re-read the out-of-date status first, got reads {} sent {}".format(reads, sent))
+            return 1
+        return 0
+
+    return run_async(test())
+
+
+def _test_rate_limit_retry_after_floor(my_predbat):
+    """Retry-After is the least GivEnergy asks for, not the hold: a short one (a per-minute window resetting in seconds)
+    keeps the backoff, so a refused probe still doubles it, and a long one lengthens the hold."""
+
+    async def test():
+        ge_cloud = MockGECloudDirect()
+        mock_session = _rate_limit_session([(429, {"Retry-After": "8"}), (429, {"Retry-After": "8"})])
+        with patch("aiohttp.ClientSession") as mock_session_class:
+            with patch("gecloud.asyncio.sleep", new_callable=AsyncMock):
+                mock_session_class.return_value = mock_session
+                got = []
+                for _ in range(2):
+                    try:
+                        await ge_cloud.async_get_inverter_data(GE_API_DEVICES)
+                    except GECloudRateLimited:
+                        pass
+                    got.append(ge_cloud.rate_limit_seconds)
+                    ge_cloud._now_utc_exact = ge_cloud.rate_limit_until
+        if got != [RATE_LIMIT_INITIAL_SECONDS, RATE_LIMIT_INITIAL_SECONDS * 2]:
+            print("ERROR: Expected a short Retry-After to keep the backoff {}, got {}".format([RATE_LIMIT_INITIAL_SECONDS, RATE_LIMIT_INITIAL_SECONDS * 2], got))
+            return 1
+
+        ge_cloud = MockGECloudDirect()
+        ge_cloud.start_rate_limit_hold("x", "300")
+        if ge_cloud.rate_limit_seconds != 300:
+            print("ERROR: Expected a 300s Retry-After to lengthen the hold to 300s, got {}".format(ge_cloud.rate_limit_seconds))
+            return 1
+        return 0
+
+    return run_async(test())
+
+
+def _test_rate_limit_cooldown_continues_backoff(my_predbat):
+    """One answered call between refusals does not reset the backoff: a 429 within RATE_LIMIT_COOLDOWN_SECONDS of the
+    last hold ending doubles that hold, so a site refused on and off backs off instead of retrying every minute. Once the
+    cooldown has passed with no refusal, the next 429 starts again at RATE_LIMIT_INITIAL_SECONDS."""
+
+    async def test():
+        ge_cloud = MockGECloudDirect()
+        ge_cloud.start_rate_limit_hold("a", None)
+        ge_cloud._now_utc_exact = ge_cloud.rate_limit_until
+        ge_cloud.end_rate_limit_hold()
+        ge_cloud._now_utc_exact += timedelta(minutes=2)
+        ge_cloud.start_rate_limit_hold("b", "8")
+        if ge_cloud.rate_limit_seconds != RATE_LIMIT_INITIAL_SECONDS * 2:
+            print("ERROR: Expected a 429 soon after the hold ended to double it to {}s, got {}s".format(RATE_LIMIT_INITIAL_SECONDS * 2, ge_cloud.rate_limit_seconds))
+            return 1
+
+        ge_cloud._now_utc_exact = ge_cloud.rate_limit_until
+        ge_cloud.end_rate_limit_hold()
+        ge_cloud._now_utc_exact += timedelta(seconds=RATE_LIMIT_COOLDOWN_SECONDS + 1)
+        ge_cloud.start_rate_limit_hold("c", None)
+        if ge_cloud.rate_limit_seconds != RATE_LIMIT_INITIAL_SECONDS:
+            print("ERROR: Expected a 429 after the cooldown to start again at {}s, got {}s".format(RATE_LIMIT_INITIAL_SECONDS, ge_cloud.rate_limit_seconds))
             return 1
         return 0
 
@@ -4759,6 +4941,140 @@ def _test_ems_slot_repair(my_predbat):
     return run_async(test())
 
 
+def _test_ems_spare_slots(my_predbat):
+    """The EMS's charge, discharge and export slots 2-4 are turned off, as the EMS would run them whatever Predbat's plan"""
+
+    def registers(windows, slot1=("00:00", "23:59")):
+        """The EMS's slot registers: windows is {(kind, slot): (start, end)}; a register's key is its HA name."""
+        regs = {}
+        for (kind, slot), window in {("Discharge", 1): slot1, ("Charge", 1): ("02:30", "05:30"), ("Export", 1): ("16:00", "19:00"), **windows}.items():
+            for end, value in zip(("Start", "End"), window):
+                regs["{}_{}_{}".format(kind, slot, end).lower()] = _ems_time_register("{} {} Time Slot {}".format(kind, end, slot), value)
+        return regs
+
+    async def test():
+        ge_cloud = MockGECloudDirect()
+        ge_cloud.ems_device = "ems001"
+        ge_cloud.devices_dict = {"battery": ["inv001"], "ems": "ems001", "gateway": None, "pv": []}
+
+        def mode(charge, export):
+            """Predbat in control of the charge and/or export window."""
+            ge_cloud.base.set_read_only, ge_cloud.base.set_charge_window, ge_cloud.base.set_export_window = False, charge, export
+
+        failed = 0
+        noon = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+        ge_cloud._now_utc_exact = noon
+        writes = []
+        refused = set()
+
+        async def mock_write(device, key, value):
+            writes.append((key, value))
+            return None if key in refused else {"value": value}
+
+        async def mock_publish(device, regs, select_key=None):
+            return None
+
+        ge_cloud.async_write_inverter_setting = mock_write
+        ge_cloud.publish_registers = mock_publish
+
+        async def repair(regs):
+            """One settings cycle's writes to the EMS."""
+            writes.clear()
+            await ge_cloud.repair_ems_baseline("ems001", regs)
+            return list(writes)
+
+        def expect(name, got, expected):
+            """Report a result that is not as expected; whether it failed."""
+            if got != expected:
+                print("ERROR: {}: expected {}, got {}".format(name, expected, got))
+            return got != expected
+
+        # Nothing until Predbat has read its settings
+        failed += expect("mode not known yet", await repair(registers({("Charge", 2): ("13:00", "15:00")})), [])
+        mode(True, True)
+        # Slots 2-4 of every kind go to 00:00-00:00 and stay there; slot 1 is Predbat's. The start and end are two
+        # writes, so the one that keeps noon outside the half-written window goes first, whichever side of it the slot is
+        regs = registers({("Charge", 2): ("13:00", "15:00"), ("Charge", 3): ("00:00", "00:00"), ("Discharge", 2): ("07:00", "09:00"), ("Export", 4): ("22:00", "00:00")})
+        expected = [("charge_2_end", "00:00"), ("charge_2_start", "00:00"), ("discharge_2_start", "00:00"), ("discharge_2_end", "00:00"), ("export_4_start", "00:00")]
+        failed += expect("slots 2-4 turned off", await repair(regs), expected)
+        failed += expect("the previous window is logged", len([m for m in ge_cloud.log_messages if "charge slot 2" in m and "13:00-15:00" in m]), 1)
+        failed += expect("slots already off", await repair(regs), [])
+
+        # Discharge slot 1 must span the day first, or turning the others off would leave the plant no slot to discharge in
+        refused = {"discharge_1_end"}
+        regs = registers({("Discharge", 2): ("16:00", "21:59"), ("Charge", 2): ("13:00", "00:00")}, slot1=("00:00", "12:59"))
+        failed += expect("discharge slot 1 refused", await repair(regs), [("discharge_1_end", "23:59"), ("charge_2_start", "00:00")])
+        refused = set()
+        ge_cloud.ems_repair_backoff = {}
+        failed += expect("discharge slot 1 put right", await repair(regs), [("discharge_1_end", "23:59"), ("discharge_2_end", "00:00"), ("discharge_2_start", "00:00")])
+        regs = {key: register for key, register in registers({("Discharge", 2): ("16:00", "21:59")}).items() if not key.startswith("discharge_1")}
+        failed += expect("discharge slot 1 not reported", await repair(regs), [])
+
+        # A second write that is refused would leave a longer window than the owner's, so the first is put back; the slot
+        # is then held off for an hour, doubling to a day
+        refused = {"charge_2_start"}
+        regs = registers({("Charge", 2): ("13:00", "15:00")})
+        failed += expect("half refused", await repair(regs), [("charge_2_end", "00:00"), ("charge_2_start", "00:00"), ("charge_2_end", "15:00")])
+        failed += expect("window as it was", (regs["charge_2_start"]["value"], regs["charge_2_end"]["value"]), ("13:00", "15:00"))
+        refused = {"charge_2_end", "charge_2_start"}
+        elapsed = timedelta(0)
+        for hours in (1, 2, 4, 8, 16, 24, 24):
+            ge_cloud._now_utc_exact = noon + elapsed + timedelta(hours=hours) - timedelta(minutes=1)
+            failed += expect("held off for {} hours".format(hours), await repair(regs), [])
+            elapsed += timedelta(hours=hours)
+            ge_cloud._now_utc_exact = noon + elapsed
+            failed += expect("tried again after {} hours".format(hours), len(await repair(regs)), 1)
+        # Turned off by hand, the hold is forgotten
+        failed += expect("off by hand", await repair(registers({("Charge", 2): ("00:00", "00:00")})), [])
+        failed += expect("no hold left", ge_cloud.ems_spare_slot_hold, {})
+        ge_cloud._now_utc_exact = noon
+        refused = set()
+
+        # Only the kinds Predbat controls: in Control charge mode the export slots are the owner's, and in Monitor or Control
+        # SoC only mode the EMS's own schedule is what runs. The discharge slots go with either, as the reserve does
+        windows = {("Charge", 2): ("13:00", "00:00"), ("Discharge", 2): ("16:00", "00:00"), ("Export", 2): ("17:00", "00:00")}
+        for charge, export, expected in ((True, False, ["charge", "discharge"]), (False, True, ["discharge", "export"]), (False, False, [])):
+            mode(charge, export)
+            failed += expect("charge {} export {}".format(charge, export), await repair(registers(windows)), [(kind + "_2_start", "00:00") for kind in expected])
+        mode(True, True)
+        failed += expect("a time not read", await repair(registers({("Charge", 2): ("13:00", None)})), [])
+
+        # A slot already over has its start written first, though the other half-written window would be shorter. With now
+        # inside the slot either one is running, so the shorter is left: 13:00-00:00, not 00:00-15:00, but 00:00-15:00, not 07:00-00:00
+        end_first, start_first = [("charge_2_end", "00:00"), ("charge_2_start", "00:00")], [("charge_2_start", "00:00"), ("charge_2_end", "00:00")]
+        for hour, window, expected in ((16, ("13:00", "15:00"), start_first), (14, ("13:00", "15:00"), end_first), (14, ("07:00", "15:00"), start_first)):
+            ge_cloud._now_utc_exact = noon.replace(hour=hour)
+            failed += expect("{}:00 with slot {}".format(hour, window), await repair(registers({("Charge", 2): window})), expected)
+        # The registers are in the account's timezone: 10:30 here is 09:30 there, before the slot and not inside it
+        ge_cloud._now_utc_exact = noon.replace(hour=10, minute=30)
+        ge_cloud.get_timezone_offset_minutes = lambda: -60
+        failed += expect("account an hour behind", await repair(registers({("Charge", 2): ("10:00", "12:00")})), end_first)
+        ge_cloud.get_timezone_offset_minutes = lambda: 0
+        ge_cloud._now_utc_exact = noon
+
+        # A refusal that has the device held off stops there, as nothing more can be sent, not even to put a time back. The
+        # slot is not held off as well: a half-written one is finished as soon as the device's own hold is over
+        async def hold(device, key, value):
+            writes.append((key, value))
+            if key != "charge_2_start":
+                return {"value": value}
+            ge_cloud.device_hold[device] = {"until": noon + timedelta(minutes=5), "seconds": 300, "code": -2}
+            return None
+
+        ge_cloud.async_write_inverter_setting = hold
+        ge_cloud.log_messages.clear()
+        regs = registers({("Charge", 2): ("13:00", "15:00"), ("Charge", 3): ("00:00", "19:00")})
+        failed += expect("held off part way", await repair(regs), [("charge_2_end", "00:00"), ("charge_2_start", "00:00")])
+        failed += expect("half-written slot reported", len([m for m in ge_cloud.log_messages if "Warn" in m and "13:00-00:00" in m]), 1)
+        failed += expect("device still held", await repair(regs), [])
+        ge_cloud.async_write_inverter_setting = mock_write
+        ge_cloud._now_utc_exact = noon + timedelta(minutes=5)
+        failed += expect("finished after the device's hold", await repair(regs), [("charge_2_start", "00:00"), ("charge_3_end", "00:00")])
+        return 1 if failed else 0
+
+    return run_async(test())
+
+
 def _test_ems_leaf_left_alone(my_predbat):
     """Under an EMS a battery inverter gets no reserve floor, no slot 2-10 or real-time control writes, and its eco is never turned on"""
 
@@ -7027,6 +7343,9 @@ def _test_ems_load_today(my_predbat):
 
     # Published from publish_meter for the EMS only: a day that came to 18.4kWh, against 47kWh of grid import that was mostly battery charging
     ge_cloud = fresh()
+    # Midday: publish_meter() reads the component's clock, and a first read in the hour after midnight holds the load
+    # at 0 (ems_load_step()), so the mock's wall-clock default would fail this between 00:00 and 01:00 UTC
+    ge_cloud._now_utc_exact = at(13, 12, 0)
     meter = {"today": _ems_today(47.0, 30.1, 9.2, 32.8, 40.5), "total": {"consumption": 21566.6}}
     run_async(ge_cloud.publish_meter("ems001", meter))
     assert load(ge_cloud) == 18.4, "expected 18.4 got {}".format(load(ge_cloud))
@@ -10114,8 +10433,8 @@ def _test_discovery_review_lines(my_predbat):
         assert "  {}: [False, False]".format(setting) in lines, lines
         assert "  {}: old None new [False, False] (expected: {})".format(setting, GE_CLOUD_INVERT_UNSET) in lines, lines
     assert "  Info: GECloud: discovery configuration matches the previous automatic configuration apart from 4 known difference(s)" in lines, lines
-    # The coordinator wrote the slots through MockBase.set_arg's index path
-    assert base.args["charge_rate"] == ["number.predbat_gecloud_battery001_battery_charge_power"], base.args.get("charge_rate")
+    # battery002 binds no charge_rate: the list still has an entry for each slot, so inverter 1 reads None, not past its end
+    assert base.args["charge_rate"] == ["number.predbat_gecloud_battery001_battery_charge_power", None], base.args.get("charge_rate")
 
     # A setting the inverter type dummies is expected, any other difference is not; and the empty cases say so
     lines = discovery_review_lines({}, None, {"inverter_type": ["GEE"], "soc_percent": ["sensor.new"]}, {"inverter_type": ["GEE"], "soc_percent": ["sensor.old"], "scheduled_charge_enable": ["switch.x"]}, [])
@@ -11608,6 +11927,27 @@ def _test_enable_default_options(my_predbat):
             return 1
         if write_calls[0]["value"] != 4:
             print("ERROR: Expected value=4 for discharge down to percent, got {}".format(write_calls[0]["value"]))
+            return 1
+
+        # Test 22a: an inverter whose Discharge Down To % accepts no less than 5 (a 3-phase, between:5,100) already at 5
+        # is left alone: writing 4 is accepted but the inverter keeps 5, so every pass would write it again
+        write_calls = []
+        registers = {223: {"name": "Discharge_Down_To_Percent", "value": 5, "validation_rules": ["between:5,100"]}}
+
+        result = await ge_cloud.enable_default_options("test123", registers)
+
+        if result or write_calls:
+            print("ERROR: Expected no write for discharge down to percent already at its 5% minimum, got {}".format(write_calls))
+            return 1
+
+        # Test 22b: the same inverter above its minimum is brought down to the minimum, not to 4
+        write_calls = []
+        registers = {223: {"name": "Discharge_Down_To_Percent", "value": 15, "validation_rules": ["between:5,100"]}}
+
+        result = await ge_cloud.enable_default_options("test123", registers)
+
+        if not result or len(write_calls) != 1 or write_calls[0]["value"] != 5:
+            print("ERROR: Expected discharge down to percent set to its 5% minimum, got {}".format(write_calls))
             return 1
 
         # Test 23: Charge power percentage reset to 100 when the direct power register is present

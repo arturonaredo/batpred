@@ -60,6 +60,8 @@ def test_plan_staleness_js(my_predbat):
         const fetch = async () => ({ok: true, json: async () => ({unchanged: true})});
         const renderBillingSummary = () => '';
         const renderPlanTable = () => '<table></table>';
+        const getSelectedTimeOverrides = () => ({});
+        const setSelectedTimeOverrides = () => {};
         const updateTableColors = () => {};
         const adjustResponsiveSizes = () => {};
         const minutesAgo = minutes => new Date(Date.now() - minutes * 60000).toISOString();

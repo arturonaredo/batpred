@@ -47,3 +47,10 @@ test('applies the Home Assistant preset before paint in either colour mode', () 
     assert.equal(result.root.dataset.preset, 'home-assistant')
   }
 })
+
+test('applies the larger text size before the app starts', () => {
+  const root = { dataset: {}, style: { setProperty() {} } }
+  const localStorage = { getItem: key => key === 'predbat-text-size' ? 'large' : null }
+  vm.runInNewContext(script, { document: { documentElement: root }, window: { location: { pathname: '/ui/' }, matchMedia: () => ({ matches: false }) }, localStorage })
+  assert.equal(root.dataset.textSize, 'large')
+})

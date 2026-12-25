@@ -128,6 +128,7 @@ CHECKCODE
 chg
 Chrg
 citem
+cloudflared
 cloudfront
 cmax
 cmin
@@ -145,6 +146,7 @@ colorscale
 combinados
 compareform
 componentwise
+computus
 configform
 configprops
 confirma
@@ -160,6 +162,7 @@ costes
 cprofile
 cpuset
 CREAT
+creatingwake
 creds
 crosscharge
 ctrdis
@@ -245,6 +248,7 @@ dwindow
 Dykstra
 Dykstra's
 eauth
+EBUSY
 echargingpile
 ECONNRESET
 ecosmart
@@ -293,6 +297,7 @@ eonnext
 epod
 epvtoday
 equipo
+EROFS
 errno
 esac
 ESSAPI
@@ -463,6 +468,7 @@ inday
 Indevolt
 indica
 indra
+indrav2h
 inicio
 initfail
 inteless
@@ -563,6 +569,7 @@ maxrss
 maxsoc
 mbat
 mbuhansen
+mdat
 mdi
 mdlrc
 measurand
@@ -942,6 +949,7 @@ TCWORLD
 tdata
 tdiff
 temperation
+templow
 Teslemetry
 testname
 thirdparty
@@ -1013,6 +1021,7 @@ unparseable
 unpassed
 unpickled
 unpickles
+unpriced
 unpushed
 unreachability
 unredacted
