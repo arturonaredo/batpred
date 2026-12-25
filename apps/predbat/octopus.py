@@ -6763,7 +6763,7 @@ class Octopus:
             if end_time <= self.midnight_utc or start_time >= horizon_end or rate <= 0:
                 continue
             slots = max(1, int((end_time - start_time).total_seconds() // 1800))
-            baseline, _ = self.saving_baseline.baseline_for(start_time.astimezone(self.local_tz).replace(tzinfo=None), slots)
+            baseline, _ = self.saving_baseline.baseline_for(start_time.astimezone(self.local_tz), slots)
             if not baseline:
                 continue
             turn_up = slot.get("event_type") == "TURN_UP"

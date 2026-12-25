@@ -268,6 +268,32 @@ def _test_real_data():
     return failed
 
 
+def _test_dst_session_baseline_uses_utc_intervals():
+    """Map each UTC half hour back to UK clock time, including the repeated autumn hour."""
+    failed = False
+    cases = (
+        ("spring transition", datetime(2026, 3, 29, 0, 30, tzinfo=timezone.utc), [1, 4, 5, 6]),
+        ("autumn transition", datetime(2026, 10, 25, 0, 30, tzinfo=timezone.utc), [3, 2, 3, 4]),
+        ("ordinary day", datetime(2026, 3, 28, 0, 30, tzinfo=timezone.utc), [1, 2, 3, 4]),
+    )
+    for label, start_utc, expected_indexes in cases:
+        start_local = start_utc.astimezone(LONDON)
+        store = SavingBaseline()
+        day = start_local.date() - timedelta(days=1)
+        days_added = 0
+        while days_added < 4:
+            if is_non_working_day(day) == is_non_working_day(start_local.date()):
+                store.net[day.isoformat()] = [float(index) for index in range(SLOTS_PER_DAY)]
+                days_added += 1
+            day -= timedelta(days=1)
+
+        baseline, info = store.baseline_for(start_local, len(expected_indexes))
+        expected = [float(index) for index in expected_indexes]
+        failed |= _check(baseline == expected, "{} baseline {} should use local indexes {}".format(label, baseline, expected))
+        failed |= _check(info["days_used"] == 4, "{} should use four eligible days: {}".format(label, info))
+    return failed
+
+
 def _test_predbat_update(my_predbat):
     """
     update_saving_session_baseline() records history, excludes announced session days, persists the
@@ -1284,7 +1310,14 @@ def _test_saving_display_rates(my_predbat):
         my_predbat.now_utc = start + timedelta(minutes=30)
         my_predbat.import_today, my_predbat.export_today = {}, {}
         store = SavingBaseline()
-        store.baseline_for = lambda start_local, slots: ([-2.0, -2.0], {"days_used": 10})
+        baseline_starts = []
+
+        def baseline_for_test(start_local, slots):
+            """Record the local session timestamp and return the fixed baseline for this test."""
+            baseline_starts.append(start_local)
+            return [-2.0, -2.0], {"days_used": 10}
+
+        store.baseline_for = baseline_for_test
         local_start = start.astimezone(my_predbat.local_tz)
         day = store.net.setdefault(local_start.date().isoformat(), [None] * 48)
         day[local_start.hour * 2 + local_start.minute // 30] = -2.5  # recorded: beat the baseline by 0.5 kWh
@@ -1302,6 +1335,7 @@ def _test_saving_display_rates(my_predbat):
         export_series = _plan_series(my_predbat.now_utc, lambda at: (4.0 / 6) if start + timedelta(minutes=30) <= at < end else 0.0, 60)
         import_series = _plan_series(my_predbat.now_utc, lambda at: 0.0, 60)
         rate_import, rate_export = my_predbat.saving_display_rates(import_series, export_series)
+        failed |= _check(bool(baseline_starts) and all(start_local.tzinfo is not None for start_local in baseline_starts), "saving display rates should preserve an aware local session start")
         # Recorded half hour: reward 16 x 0.5 = 8p over 2.5 kWh = 3.2p/kWh; planned: 16 x 2 = 32p over 4 kWh = 8p/kWh
         expected = {first: 3.2, first + 29: 3.2, first + 30: 8.0, first + 59: 8.0}
         for minute, adjusted in expected.items():
@@ -1532,7 +1566,18 @@ def run_saving_baseline_tests(my_predbat):
     """Run the saving session baseline tests; returns True on failure."""
     print("**** Running Octopus saving session baseline tests ****")
     failed = False
-    for test in (_test_bank_holidays, _test_working_day_rule, _test_non_working_day_rule, _test_axle_short_notice, _test_record_from_cumulative, _test_save_load_prune, _test_reward, _test_plan_series, _test_real_data):
+    for test in (
+        _test_bank_holidays,
+        _test_working_day_rule,
+        _test_non_working_day_rule,
+        _test_axle_short_notice,
+        _test_record_from_cumulative,
+        _test_save_load_prune,
+        _test_reward,
+        _test_plan_series,
+        _test_real_data,
+        _test_dst_session_baseline_uses_utc_intervals,
+    ):
         if test():
             print("ERROR: {} failed".format(test.__name__))
             failed = True

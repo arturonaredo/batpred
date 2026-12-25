@@ -31,7 +31,7 @@ Validated against two households' meter data and awarded Octopoints on issue #20
 """
 
 import bisect
-from datetime import date, timedelta
+from datetime import date, timedelta, timezone
 
 from const import TIME_FORMAT
 from utils import str2time, strptime_aware
@@ -442,13 +442,16 @@ class SavingBaseline:
         Calculate the per-half-hour net import baseline for a session.
 
         start_local is the session start as a timezone-aware local time and slots the number of
-        half hours. Returns (baseline, info): baseline is a list of kWh per half hour, or None when
-        there are not enough eligible days; info describes the calculation for logging and sensors.
+        half hours. Each UTC interval is mapped back to local clock time, so the repeated autumn
+        hour uses the same local baseline index twice. Returns (baseline, info): baseline is a list
+        of kWh per half hour, or None when there are not enough eligible days; info describes the
+        calculation for logging and sensors.
         """
         session_day = start_local.date()
+        start_utc = start_local.astimezone(timezone.utc)
         indexes = []
         for slot in range(slots):
-            slot_start = start_local + timedelta(minutes=30 * slot)
+            slot_start = (start_utc + timedelta(minutes=30 * slot)).astimezone(start_local.tzinfo)
             if slot_start.date() != session_day:
                 break
             indexes.append(slot_index(slot_start))
