@@ -1,0 +1,34 @@
+docs/apps-yaml.md
+  s_3de7352a41a6a9::t_4e9a18e94d0c43 994
+apps/predbat/web.py
+  s_3de7352a41a6a9::t_79f1abeacc847c 3649
+  s_3de7352a41a6a9::t_4e9a18e94d0c43 3709-3712
+  s_3de7352a41a6a9::t_12da313d2258c5 3713-3714
+  s_3de7352a41a6a9::t_1ec478dafa7462 3554
+  s_3de7352a41a6a9::t_86615ec78a4909 3545,3706-3708,3715,3737
+apps/predbat/web_helper.py
+  s_3de7352a41a6a9::t_86615ec78a4909 7474-7480,7593,7700-7701,7832,7841-7847,8422,8446-8449,8452,8605,8607-8610,8620,8623,8690-8695,8701-8703
+  s_3de7352a41a6a9::t_fd050cce54f6c1 8420
+apps/predbat/tests/test_saving_baseline.py
+  s_3de7352a41a6a9::t_64872b1a74ef43 271-296,1317-1324,1342,1573-1584
+apps/predbat/saving_baseline.py
+  s_3de7352a41a6a9::t_0eb6ba6d74e613 34,445-448,451,454
+apps/predbat/octopus.py
+  s_3de7352a41a6a9::t_0eb6ba6d74e613 6766
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0ca8adb203c2265db1cadff0f1a3a4c86d531a6c",
+  "prompts": {},
+  "sessions": {
+    "s_3de7352a41a6a9": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d52df72afffe97AtuCPezsn1Ac",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
