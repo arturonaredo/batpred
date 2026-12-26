@@ -1786,6 +1786,7 @@ class Execute:
         Reset inverter to safe mode
         """
         solis = self.solis_read_only_component() if self.set_read_only and self.inverter_needs_reset_force == "set_read_only" else None
+        deye_pending = False
         if not self.set_read_only or (self.inverter_needs_reset_force in ["set_read_only"]):
             self.last_service_hash = {}
             # Don't reset in read only mode unless forced
@@ -1813,8 +1814,26 @@ class Execute:
                     inverter.adjust_export_immediate(int(EXPORT_LIMIT_IDLE))
                     self.isExporting = False
 
+                if self.set_read_only and inverter.inverter_type == "DeyeSolarman":
+                    # A handled template is not a successful stop. Check all six rows after the final hook.
+                    from math import ceil
+
+                    from inverter_service_control import DISABLED_OPTION, _expected_entities
+
+                    try:
+                        sources, targets = _expected_entities(self.args["deye_entity_prefix"])
+                        floor = float(ceil(inverter.reserve_percent))
+                        if not all(inverter.service_sequence_matches(entity, DISABLED_OPTION) for entity in sources) or not all(inverter.service_sequence_matches(entity, floor) for entity in targets):
+                            deye_pending = True
+                    except Exception:
+                        # Do not expose transport details or clear the forced reset on missing evidence.
+                        deye_pending = True
+
         if solis and not solis.request_read_only_reset():
             self.record_status("Warn: Solis handover unconfirmed", solis.read_only_reset_error, had_errors=True)
+        if deye_pending:
+            self.record_status("Warn: Deye read-only handover unconfirmed; reset pending", had_errors=True)
+            return
         self.inverter_needs_reset = False
         self.inverter_needs_reset_force = ""
 

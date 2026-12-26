@@ -136,7 +136,7 @@ def retain_session_validity(base, settings, contradiction, soc_changed_at, now):
     confirmed = _parse_entity_timestamp(config["confirmed_at"], "confirmed_at")
     if confirmed > now:
         raise ValueError("Confirmed session is future-dated")
-    record = run_async(storage.load("car_charging", "confirmed_session_guard"))
+    record = run_async(storage.load_checked("car_charging", "confirmed_session_guard"))
     if record is not None:
         if not isinstance(record, dict) or set(record) != {"identity", "confirmed_at", "invalid", "soc_changed_at"} or type(record["invalid"]) is not bool:
             raise ValueError("Confirmed session validity record is invalid")

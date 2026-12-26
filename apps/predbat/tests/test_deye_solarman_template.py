@@ -128,6 +128,18 @@ def run_deye_solarman_template_tests(my_predbat):
         inv.adjust_charge_immediate(90)
         check(rows("Grid", 90), "next cycle must retry a failed sequence")
 
+        rejected.add(sources[-1])
+        my_predbat.set_read_only = True
+        my_predbat.inverter_needs_reset = True
+        my_predbat.inverter_needs_reset_force = "set_read_only"
+        my_predbat.reset_inverter()
+        check(not rows("Disabled", 25) and my_predbat.inverter_needs_reset and my_predbat.inverter_needs_reset_force == "set_read_only", "unconfirmed handover must stay pending")
+        rejected.clear()
+        my_predbat.reset_inverter()
+        check(rows("Disabled", 25) and not my_predbat.inverter_needs_reset and not my_predbat.inverter_needs_reset_force, "retry must confirm demand before clearing reset")
+        my_predbat.set_read_only = False
+        inv.adjust_charge_immediate(90)
+
         # Native reset writes 100 to its private target, never to the physical ToU targets.
         my_predbat.set_read_only = False
         my_predbat.set_charge_window = True

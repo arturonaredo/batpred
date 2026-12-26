@@ -20,6 +20,12 @@ class SessionStorage:
         """Start with no confirmed-session validation record."""
         self.data = None
 
+    async def load_checked(self, module, filename):
+        """Distinguish a missing guard from a damaged one."""
+        if getattr(self, "unreadable", False):
+            raise ValueError("Stored record exists but cannot be loaded")
+        return await self.load(module, filename)
+
     async def load(self, module, filename):
         """Read a detached persistent record without any filesystem or network."""
         assert (module, filename) == ("car_charging", "confirmed_session_guard")
@@ -165,6 +171,15 @@ def test_contradiction_persists_across_age_and_restart(base):
     settings["confirmed_session"]["confirmed_at"] = later.isoformat()
     settings["confirmed_session"]["soc_kwh"] = 3.25
     assert confirmed_session_observation(base, settings, later)["ev_soc"] == 3.25
+    store = base.components.get_component("storage")
+    store.data = None
+    store.unreadable = True
+    try:
+        confirmed_session_observation(base, settings, later)
+    except ValueError:
+        assert store.data is None
+    else:
+        raise AssertionError("Unreadable guard was treated as first use")
 
 
 def test_later_meter_growth_does_not_invalidate_old_vehicle_value(base):
