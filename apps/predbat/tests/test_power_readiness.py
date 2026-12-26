@@ -361,6 +361,14 @@ def test_next_published_cheap_start_requires_a_complete_minimum_window(base):
     assert period["daily_energy_margin_status"] == "next_cheap_not_in_horizon"
     assert period["next_cheap_start_minute"] is None
     assert period["daily_energy_margin_applied_kwh"] == 0
+    for minute in range(base.minutes_now + 840, base.minutes_now + 1200):
+        base.rate_import[minute] = base.rate_import_base[minute] = 20.0
+    period = prepare_candidate(base, options, seed, slots, ([], [], [])).power_readiness["periods"][0]
+    assert period["daily_energy_margin_status"] == "published_horizon", period
+    assert period["next_cheap_start_minute"] is None and period["daily_energy_end_minute"] == base.minutes_now + 1200
+    assert period["daily_energy_requirement_kwh"] > base.reserve
+    base.rate_import[base.minutes_now + 1199] = 8.1
+    assert prepare_candidate(base, options, seed, slots, ([], [], [])).power_readiness["periods"][0]["daily_energy_margin_status"] != "published_horizon"
 
 
 def test_cheap_band_excludes_the_ten_cent_boundary(base):
@@ -1687,6 +1695,23 @@ def test_current_cheap_charge_does_not_worsen_later_household_peak(base):
         assert not writes
         base.car_charging_pending["report"]["future_import_warning"]["charge_until"] += 5
         assert execute_car_charging_plan(base)[0] != "Charging" and not writes
+        # A fully priced expensive tail needs no invented next cheap start.
+        for offset in range(1440, 2880):
+            base.rate_import[start + offset] = base.rate_import_base[start + offset] = 19.1
+        horizon_plan = evaluate_car_charging(base, publish=False)
+        assert horizon_plan["status"] != "candidate" and not horizon_plan.get("future_import_warning")
+        base.load_minutes_step10[1155] = 3.5 / 12
+        horizon_plan = evaluate_car_charging(base, publish=False)
+        assert horizon_plan["status"] == "candidate", horizon_plan.get("execution_reason")
+        assert all(check["passed"] for check in horizon_plan["native_checks"].values())
+        assert horizon_plan["power_readiness"]["periods"][0]["target_soc_percent"] == 100
+        assert not horizon_plan["proposed_ev_windows"]
+        base.rate_import_base_replicated[start + 2879] = "copy"
+        assert execute_car_charging_plan(base)[0] != "Charging" and not writes
+        base.rate_import_base_replicated.clear()
+        base.load_minutes_step10[1155] = 6.7404 / 12
+        for offset in range(1440, 1920):
+            base.rate_import[start + offset] = base.rate_import_base[start + offset] = 8.1
         # A second evening may also overload on Demand. Prove night one alone.
         for offset in range(1920, 2880):
             base.rate_import[start + offset] = base.rate_import_base[start + offset] = 19.1

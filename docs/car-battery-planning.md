@@ -366,6 +366,9 @@ If publication ends after a continuous stretch of higher prices and the
 remaining horizon has no published prices, `published_prefix` uses consumption
 up to `daily_energy_end_minute` (exclusive). `next_cheap_start_minute` stays
 unset. This does not authorise any exception requiring a verified next band.
+For a cheap band already in progress, `published_horizon` uses the full
+remaining forecast when every later minute has published and active prices
+at or above the cheap threshold. It also leaves the next start unset.
 The requested daily target may exceed
 `maximum_soc_percent` (which caps peak readiness only), but cannot exceed
 physical battery capacity. Native higher charge targets are preserved. Reports
@@ -460,6 +463,8 @@ permitted failure is a later import excess in Demand between the end of
 this band and the next cheap start. In each scenario, each such interval
 must already exceed the limit without grid charging, with neither its raw
 peak nor its average increased. Missing evidence blocks the command.
+`published_horizon` never qualifies for this exception: both scenarios
+must pass over the entire forecast.
 
 The failing checks remain visible alongside `future_import_warning`; this
 is **not** a safe rating for the rest of the day. The comparison runs again

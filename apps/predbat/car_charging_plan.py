@@ -825,7 +825,7 @@ def _replay(base, options, result, slots, windows, scenario, *, import_trace=Non
     readiness = getattr(result, "power_readiness", {})
     if readiness.get("daily_energy_margin_kwh", 0) > 0:
         for period in readiness.get("periods", []):
-            if period.get("daily_energy_margin_status") not in ("published", "published_prefix"):
+            if period.get("daily_energy_margin_status") not in ("published", "published_prefix", "published_horizon"):
                 continue
             readiness_target_checked = True
             end_offset = period["end"] - base.minutes_now

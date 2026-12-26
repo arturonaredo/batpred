@@ -107,7 +107,7 @@ def _published_rate(base, minute):
     return value
 
 
-def _published_cheap_start(base, slots, after, settings):
+def _published_cheap_start(base, slots, after, settings, *, active=False):
     """Return verified next start, status and exclusive daily forecast boundary."""
     expected = after
     run_start = None
@@ -136,6 +136,14 @@ def _published_cheap_start(base, slots, after, settings):
             run_start = None
             run_minutes = 0
         expected = end
+    # A long weekend can leave only expensive hours in the rest of the forecast.
+    # Do not infer a future cheap start, even at the forecast boundary.
+    if (
+        active
+        and after < expected == base.minutes_now + base.forecast_minutes
+        and all(type(price) in (int, float) and math.isfinite(price) and price >= settings["cheap_price_ceiling"] for minute in range(after, expected) for price in (_published_rate(base, minute), base.rate_import.get(minute)))
+    ):
+        return None, "published_horizon", expected
     return None, "next_cheap_not_in_horizon", None
 
 
@@ -224,7 +232,7 @@ def readiness_profile(base, options, result, slots):
                 margin_status = current_status
                 margin_shortfall = daily_margin
             else:
-                next_cheap_start, margin_status, energy_end = _published_cheap_start(base, slots, end, settings)
+                next_cheap_start, margin_status, energy_end = _published_cheap_start(base, slots, end, settings, active=start == base.minutes_now)
                 if energy_end is None:
                     margin_shortfall = daily_margin
                 else:
@@ -373,7 +381,7 @@ def _readiness_window_mask(slots, actions, requested, minimum, initial_mode, ini
 
 def _service_target_cap(period, settings):
     """Only the band with a verified daily requirement can exceed the peak buffer cap."""
-    if settings["daily_energy_margin_kwh"] > 0 and period["daily_energy_margin_status"] in ("published", "published_prefix"):
+    if settings["daily_energy_margin_kwh"] > 0 and period["daily_energy_margin_status"] in ("published", "published_prefix", "published_horizon"):
         return 100
     return int(settings["maximum_soc_percent"])
 
