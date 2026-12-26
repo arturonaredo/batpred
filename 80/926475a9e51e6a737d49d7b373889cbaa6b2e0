@@ -1,0 +1,27 @@
+apps/predbat/car_charging_policy.py
+  s_33b8f88a89d827::t_634981d736a12e 139
+apps/predbat/execute.py
+  s_33b8f88a89d827::t_7975a48898e717 1819,1821-1822,1824-1826
+  s_33b8f88a89d827::t_634981d736a12e 1789,1817-1818,1820,1823,1827-1831,1834-1836
+apps/predbat/tests/test_deye_solarman_template.py
+  s_33b8f88a89d827::t_fb10e64066be7b 131-141
+  s_33b8f88a89d827::t_7b696f309c4154 130
+apps/predbat/tests/test_car_planning_session.py
+  s_33b8f88a89d827::t_fb10e64066be7b 23-28,174-182
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "80926475a9e51e6a737d49d7b373889cbaa6b2e0",
+  "prompts": {},
+  "sessions": {
+    "s_33b8f88a89d827": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7a2135f5fferGrptn5OzRBmYy",
+        "model": "gpt-6.3-astra-fast"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
