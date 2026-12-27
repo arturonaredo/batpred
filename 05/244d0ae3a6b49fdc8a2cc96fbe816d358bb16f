@@ -1,0 +1,29 @@
+apps/predbat/tests/test_load_ml_component_quick.py
+  s_edd779f97c5d28::t_6e0bf0a8487305 469
+  s_edd779f97c5d28::t_ad37d4f5cfe821 476
+apps/predbat/tests/test_load_ml_component.py
+  s_edd779f97c5d28::t_7d6d92792c274b 568-570
+apps/predbat/tests/test_discovery_cars.py
+  s_edd779f97c5d28::t_6e0bf0a8487305 1689-1690,1692-1695,1697-1716,1809
+  s_edd779f97c5d28::t_95f97ffb7dacbd 1691,1696
+apps/predbat/fetch.py
+  s_edd779f97c5d28::t_8d6988e262b5b3 6153,6157-6163
+apps/predbat/load_ml_component.py
+  s_edd779f97c5d28::t_8d6988e262b5b3 351,353-355,359,1050-1054
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "05244d0ae3a6b49fdc8a2cc96fbe816d358bb16f",
+  "prompts": {},
+  "sessions": {
+    "s_edd779f97c5d28": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_de5a26a89ffehXgCge9BxdHCu6",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
