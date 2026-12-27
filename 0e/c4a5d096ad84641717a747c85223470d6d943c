@@ -1,0 +1,24 @@
+apps/predbat/tests/test_web_entity_history.py
+  s_edd779f97c5d28::t_69a8dd70100964 218-230
+apps/predbat/tests/test_car_planning_config.py
+  s_edd779f97c5d28::t_69a8dd70100964 82
+.cspell/custom-dictionary-workspace.txt
+  s_edd779f97c5d28::t_3f9806721fa1bb 1112
+  s_edd779f97c5d28::t_f8778a6b37f988 428
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0ec4a5d096ad84641717a747c85223470d6d943c",
+  "prompts": {},
+  "sessions": {
+    "s_edd779f97c5d28": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_de5a26a89ffehXgCge9BxdHCu6",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
