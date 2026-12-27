@@ -20,11 +20,21 @@ def readiness_settings(base):
     raw = getattr(base, "args", {}).get("battery_power_readiness")
     if raw is None:
         return {"enabled": False}
-    defaults = {"enabled": False, "auto_ev_now": False, "target_soc_percent": 35, "maximum_soc_percent": 60, "minimum_cheap_minutes": 360, "cheap_price_ceiling": 10.0, "daily_energy_margin_kwh": 0.0, "peak_precharge_price_ceiling": None}
+    defaults = {
+        "enabled": False,
+        "auto_ev_now": False,
+        "full_cheap_charge": False,
+        "target_soc_percent": 35,
+        "maximum_soc_percent": 60,
+        "minimum_cheap_minutes": 360,
+        "cheap_price_ceiling": 10.0,
+        "daily_energy_margin_kwh": 0.0,
+        "peak_precharge_price_ceiling": None,
+    }
     if not isinstance(raw, dict) or set(raw) - set(defaults):
         raise ValueError("Invalid power readiness settings")
     settings = {**defaults, **raw}
-    if type(settings["enabled"]) is not bool or type(settings["auto_ev_now"]) is not bool:
+    if any(type(settings[key]) is not bool for key in ("enabled", "auto_ev_now", "full_cheap_charge")):
         raise ValueError("Invalid power readiness enable flag")
     ceiling = settings["peak_precharge_price_ceiling"]
     if ceiling is not None and (type(ceiling) not in (int, float) or not -1000 <= ceiling <= 1000):
@@ -107,6 +117,11 @@ def _published_rate(base, minute):
     return value
 
 
+def _verified_cheap_minutes(base, start, end, settings):
+    """Require every minute to be cheap in both the published and active tariffs."""
+    return all(type(price) in (int, float) and math.isfinite(price) and price < settings["cheap_price_ceiling"] for minute in range(start, end) for price in (_published_rate(base, minute), base.rate_import.get(minute)))
+
+
 def _published_cheap_start(base, slots, after, settings, *, active=False):
     """Return verified next start, status and exclusive daily forecast boundary."""
     expected = after
@@ -136,6 +151,9 @@ def _published_cheap_start(base, slots, after, settings, *, active=False):
             run_start = None
             run_minutes = 0
         expected = end
+    # Only complete a band already started inside the simulation. No extra actions.
+    if run_start is not None and expected == base.minutes_now + base.forecast_minutes and _verified_cheap_minutes(base, run_start, run_start + int(settings["minimum_cheap_minutes"]), settings):
+        return run_start, "published", run_start
     # A long weekend can leave only expensive hours in the rest of the forecast.
     # Do not infer a future cheap start, even at the forecast boundary.
     if (
@@ -284,6 +302,10 @@ def readiness_profile(base, options, result, slots):
             target = min(100, max(peak_target, math.ceil(required_kwh * 100 / base.soc_max - 1e-9)))
         else:
             target = peak_target
+        verified_start = min(start, end - int(settings["minimum_cheap_minutes"]))
+        full_charge = settings["full_cheap_charge"] and _verified_cheap_minutes(base, verified_start, end, settings)
+        if full_charge:
+            target = 100
         if target <= math.ceil(base.reserve * 100 / base.soc_max):
             raise ValueError("Readiness target cannot be represented above safety reserve")
         target_soc_kwh = base.soc_max * target / 100
@@ -294,6 +316,7 @@ def readiness_profile(base, options, result, slots):
                 "start": start,
                 "end": end,
                 "target_soc_percent": math.ceil(target),
+                "full_cheap_charge": full_charge,
                 "forecast_peak_energy_kwh": maximum_debt,
                 "peak_required_soc_kwh": peak_required_kwh,
                 "peak_target_soc_percent": peak_target,
@@ -381,7 +404,7 @@ def _readiness_window_mask(slots, actions, requested, minimum, initial_mode, ini
 
 def _service_target_cap(period, settings):
     """Only the band with a verified daily requirement can exceed the peak buffer cap."""
-    if settings["daily_energy_margin_kwh"] > 0 and period["daily_energy_margin_status"] in ("published", "published_prefix", "published_horizon"):
+    if period.get("full_cheap_charge") or (settings["daily_energy_margin_kwh"] > 0 and period["daily_energy_margin_status"] in ("published", "published_prefix", "published_horizon")):
         return 100
     return int(settings["maximum_soc_percent"])
 
@@ -721,8 +744,13 @@ def readiness_input_fingerprint(base):
         "rates": [base.rate_import.get(minute) for minute in range(base.minutes_now - int(settings.get("minimum_cheap_minutes", 360)), base.minutes_now + base.forecast_minutes)],
         "forecasts": {name: [getattr(base, name).get(offset) for offset in offsets] for name in ("load_minutes_step", "load_minutes_step10", "pv_forecast_minute_step", "pv_forecast_minute10_step")},
     }
-    if settings.get("peak_precharge_price_ceiling") is not None or settings.get("daily_energy_margin_kwh"):
-        payload["published_rates"] = [_published_rate(base, minute) for minute in range(base.minutes_now, base.minutes_now + base.forecast_minutes)]
+    if settings.get("peak_precharge_price_ceiling") is not None or settings.get("daily_energy_margin_kwh") or settings.get("full_cheap_charge"):
+        minimum = int(settings["minimum_cheap_minutes"])
+        start = base.minutes_now - (minimum if settings["full_cheap_charge"] else 0)
+        end = base.minutes_now + base.forecast_minutes
+        payload["published_rates"] = [_published_rate(base, minute) for minute in range(start, end)]
+        if settings["daily_energy_margin_kwh"]:
+            payload["tariff_tail"] = [(_published_rate(base, minute), base.rate_import.get(minute)) for minute in range(end, end + minimum - 5)]
     if settings.get("daily_energy_margin_kwh"):
         payload["native_targets"] = _current_native_targets(base)
     return hashlib.sha256(json.dumps(payload, sort_keys=True, allow_nan=False).encode()).hexdigest()

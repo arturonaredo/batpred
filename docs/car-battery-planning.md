@@ -322,6 +322,7 @@ battery support (less any available solar); one hour needs 4 kWh plus losses.
 battery_power_readiness:
   enabled: true
   auto_ev_now: false
+  full_cheap_charge: false
   target_soc_percent: 35
   maximum_soc_percent: 60
   minimum_cheap_minutes: 360
@@ -346,6 +347,11 @@ schedule can increase the peak-support target, allowing conversion losses and a
 does not waive import, reserve, inverter power or EV pause/restart failures.
 Starting at the minimum does not mean the buffer is instantly available.
 
+Set `full_cheap_charge: true` to request 100% in each qualifying cheap band
+when both published and active prices verify the whole period. This overrides
+the peak target cap, not the import limit or battery reserve. It does not force
+an EV start or prevent the battery supporting demand above the grid limit.
+
 `daily_energy_margin_kwh` optionally adds 0–10 kWh of useful AC-side energy
 (default `0`, so existing behaviour is unchanged). For example, `2.0` requests
 two useful kWh above the larger of the configured base target, peak-policy
@@ -362,6 +368,9 @@ The next start must have continuous published base-tariff coverage for the full
 configured minimum cheap duration; midnight, copied, forecast, adjusted and
 gap-filled rates do not qualify. Compact and ordinary tariffs use the same
 check: neither the base nor the active tariff may mark a minute as copied.
+If the next band starts inside the forecast, published and active cheap prices
+beyond its end can complete the minimum duration. This tariff check does not
+extend the simulated schedule or authorise actions outside the forecast.
 If publication ends after a continuous stretch of higher prices and the
 remaining horizon has no published prices, `published_prefix` uses consumption
 up to `daily_energy_end_minute` (exclusive). `next_cheap_start_minute` stays

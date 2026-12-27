@@ -370,6 +370,45 @@ def test_next_published_cheap_start_requires_a_complete_minimum_window(base):
     base.rate_import[base.minutes_now + 1199] = 8.1
     assert prepare_candidate(base, options, seed, slots, ([], [], [])).power_readiness["periods"][0]["daily_energy_margin_status"] != "published_horizon"
 
+    from power_readiness import readiness_input_fingerprint
+    from car_charging_plan import _replay_candidate
+
+    base.args["battery_power_readiness"]["cheap_price_ceiling"] = 10.0
+    boundary = base.minutes_now + 1200
+    for minute in range(boundary - 125, boundary + 235):
+        base.rate_import[minute] = base.rate_import_base[minute] = 8.1
+    period = prepare_candidate(base, options, seed, slots, ([], [], [])).power_readiness["periods"][0]
+    assert period["next_cheap_start_minute"] == period["daily_energy_end_minute"] == boundary - 125, period
+    fingerprint = readiness_input_fingerprint(base)
+    for replicated in (base.rate_import_base_replicated, base.rate_import_replicated):
+        replicated[boundary + 234] = "copy"
+        assert readiness_input_fingerprint(base) != fingerprint
+        assert prepare_candidate(base, options, seed, slots, ([], [], [])).power_readiness["periods"][0]["next_cheap_start_minute"] is None
+        replicated.clear()
+    for rates in (base.rate_import, base.rate_import_base):
+        for price in (None, 10.0):
+            rates[boundary + 234] = price
+            assert readiness_input_fingerprint(base) != fingerprint
+            assert prepare_candidate(base, options, seed, slots, ([], [], [])).power_readiness["periods"][0]["next_cheap_start_minute"] is None
+        rates[boundary + 234] = 8.1
+
+    options, slots, seed = _daily_margin_inputs(base, 0.0)
+    base.args["battery_power_readiness"]["full_cheap_charge"] = True
+    from car_charging_plan import build_native_slots
+
+    base.load_minutes_step[360] = base.load_minutes_step10[360] = 8.0 * 5 / 60
+    slots = build_native_slots(base, options)
+    prepared = prepare_candidate(base, options, seed, slots, ([], [], []))
+    assert all(period["target_soc_percent"] == 100 for period in prepared.power_readiness["periods"])
+    assert all(action.battery_mode == "demand" for action in prepared.actions[96:168])
+    _, checks = _replay_candidate(base, options, prepared, slots)
+    assert set(checks) == {"nominal", "pv10"}
+    assert all(check["passed"] and check["peak_import_w"] <= 6000.01 for check in checks.values()), checks
+    fingerprint = readiness_input_fingerprint(base)
+    base.rate_import_replicated[base.minutes_now] = "copy"
+    assert readiness_input_fingerprint(base) != fingerprint
+    assert prepare_candidate(base, options, seed, slots, ([], [], [])).power_readiness["periods"][0]["target_soc_percent"] < 100
+
 
 def test_cheap_band_excludes_the_ten_cent_boundary(base):
     """A strict ten-cent ceiling excludes equality, dearer tails and dear prior history."""
