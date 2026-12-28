@@ -215,7 +215,17 @@ def run_script_json_tests(my_predbat, check):
     web.get_state_wrapper = lambda entity_id=None, attribute=None, default=None, **kwargs: {"note": MARKUP} if attribute in ("raw", "json") else default
     page = PageParser(asyncio.run(web.html_plan_legacy(SimpleNamespace(query=MultiDict()))).text)
     for name in ("planData", "yesterdayData", "baselineData"):
-        check(name, page.json_after(f"window.{name} = "), {"note": MARKUP})
+        expected = {"note": MARKUP}
+        if name == "planData":
+            expected.update(
+                car_charging_from_battery=bool(my_predbat.car_charging_from_battery),
+                car_energy_reported_load=bool(my_predbat.car_energy_reported_load),
+                ev_withdrawal_reason=None,
+                vehicle_finishing=None,
+                ev_estimated_finish=None,
+                household_conflict=False,
+            )
+        check(name, page.json_after(f"window.{name} = "), expected)
     with patch("web.PROMETHEUS_AVAILABLE", True), patch("web.metrics", lambda: SimpleNamespace(to_dict=lambda: {"note": MARKUP})):
         page = PageParser(asyncio.run(web.html_metrics_dashboard(None)).text)
     check("metrics", page.json_after("var MD_DATA = "), {"note": MARKUP})
