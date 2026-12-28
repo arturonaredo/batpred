@@ -833,13 +833,16 @@ def evaluate_household_fallback(base, settings, unavailable_reason):
         _forecast_inputs(base, options)
         from power_readiness import readiness_enabled, stage_household_readiness
 
+        service = None
         if readiness_enabled(base):
             service = stage_household_readiness(base, options, build_native_slots(base, options), unavailable_reason)
-            if service is not None:
+            if service is not None and service.get("execution_reason") != "power_readiness_native_replay_failed":
                 return service
-            if settings.get("household_economic_fallback") is not True:
+            if service is None and settings.get("household_economic_fallback") is not True:
                 return _plan_report(base, unavailable_reason, domestic_only=False, power_readiness={"active": False})
         if native_snapshot is None:
+            if service is not None:
+                return {**service, "native_comparison": {"status": "baseline_unavailable"}}
             return _plan_report(
                 base,
                 "native_baseline_unavailable",
@@ -855,6 +858,8 @@ def evaluate_household_fallback(base, settings, unavailable_reason):
             if native_costs is None:
                 raise ValueError("Native household baseline costs were unavailable")
         except (ValueError, TypeError, KeyError, AttributeError):
+            if service is not None:
+                return {**service, "native_comparison": {"status": "baseline_replay_failed"}}
             return _plan_report(
                 base,
                 "native_baseline_unavailable",
@@ -862,6 +867,8 @@ def evaluate_household_fallback(base, settings, unavailable_reason):
             )
 
         native_comparison = _native_comparison(base, options, native_snapshot, native_checks, native_costs)
+        if service is not None:
+            return {**service, "native_comparison": native_comparison}
         options["native_reference_costs"] = deepcopy(native_costs)
         search_diagnostics = {}
         candidate = _solve_and_replay(base, options, search_diagnostics)
@@ -992,8 +999,7 @@ def _current_charge_only(base, pending):
         and bool(pending.get("commands"))
         and _paired_complete(checks, base.forecast_minutes)
         and all(check.get("reasons") in ([], ["site_import_exceeded"]) for check in checks.values())
-        and pending["commands"][0]["target_soc"] == 100
-        and pending["commands"][0]["end"] <= warning["charge_until"]
+        and ((pending["commands"][0]["target_soc"] == 100 and pending["commands"][0]["end"] <= warning.get("charge_until", -1)) or (pending["commands"][0]["target_soc"] == 0 and pending["commands"][0]["end"] == warning.get("demand_until")))
     )
 
 
@@ -1155,7 +1161,7 @@ def validate_native_handoff(base, settings, report):
         and comparison.get("baseline_import_limit_w") == options["import_limit_w"]
     )
     replayed_now = False
-    if not same_replay_inputs or not _paired_complete(checks, base.forecast_minutes):
+    if report.get("execution_reason") == "power_readiness_native_replay_failed" or not same_replay_inputs or not _paired_complete(checks, base.forecast_minutes):
         try:
             _, _, checks = _replay_native_plan(base, options, snapshot)
         except (ValueError, TypeError, KeyError, AttributeError):
@@ -1315,6 +1321,8 @@ def execute_household_candidate(base):
         _publish_ev(base)
         _report(base, "applied", True, "inverter_observed_not_hardware_confirmed", attempted=True)
         if pending.get("current_charge_warning"):
+            if target == 0:
+                return ("Demand", "Domestic Demand only; a forecast peak precedes the first charge even without charging")
             return ("Charging", "Cheap domestic charge only; a later household peak exceeds the import limit even without charging")
         return ("Charging" if target > 0 else "Demand", "Domestic-only plan; HA observations only")
     except (HouseholdFallbackBlocked, ValueError, TypeError, KeyError, AttributeError) as exc:

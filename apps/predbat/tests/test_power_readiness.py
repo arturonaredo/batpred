@@ -1777,6 +1777,38 @@ def test_current_cheap_charge_does_not_worsen_later_household_peak(base):
         refresh_car_charging_lease(base)
         assert base.car_charging_report["status"] == "applied" and len(writes) == count
 
+    # Two pre-midnight PV10 peaks, with the battery already at reserve.
+    inverter, writes = _household_template_fixture(base, minutes=2880, economic_fallback=False)
+    reset_rates(base, 8.1, 0)
+    start = base.minutes_now
+    base.soc_kw = inverter.soc_kw = base.reserve = base.soc_max * 0.1
+    inverter.soc_percent = 10
+    base.args["battery_power_readiness"] = {"enabled": True, "full_cheap_charge": True, "daily_energy_margin_kwh": 3, "cheap_price_ceiling": 10}
+    base.rate_import_base_replicated = base.rate_import_replicated = {}
+    for offset in range(2880):
+        base.rate_import[start + offset] = base.rate_import_base[start + offset] = 8.1 if 450 <= offset % 1440 < 930 else 19.1
+        if offset % 5 == 0:
+            base.load_minutes_step[offset] = base.load_minutes_step10[offset] = 1 / 12
+            base.pv_forecast_minute_step[offset] = base.pv_forecast_minute10_step[offset] = 0
+    base.load_minutes_step10[265] = 0.5034
+    base.load_minutes_step10[275] = 0.5004
+    with patch("car_charging_plan._observation_clock", return_value=base.now_utc), patch("car_charging_execute._clock", return_value=base.now_utc):
+        plan = evaluate_car_charging(base, publish=False)
+        assert plan["status"] == "candidate", plan.get("execution_reason")
+        assert plan["future_import_warning"]["pv10"]["minutes_over"] == 10
+        assert not plan["native_checks"]["pv10"]["passed"] and not plan["proposed_ev_windows"]
+        assert execute_car_charging_plan(base)[0] == "Demand" and not writes
+        base.load_minutes_step10[450] = 0.5034
+        unsafe = evaluate_car_charging(base, publish=False)
+        assert unsafe["execution_reason"] == "power_readiness_native_replay_failed" and not unsafe.get("future_import_warning")
+        base.load_minutes_step10[450] = 1 / 12
+        base.load_minutes_step10[0] = 0.5034
+        blocked = evaluate_car_charging(base, publish=False)
+        assert blocked["execution_reason"] == "power_readiness_native_replay_failed"
+        assert blocked["native_comparison"]["baseline_passed"] is False
+        assert execute_car_charging_plan(base)[0] == "Household conflict"
+        assert base.car_charging_report["execution_reason"] == "native_baseline_safety_failed"
+
 
 def run_power_readiness_tests(base):
     """Run service-policy and complete native numerical regressions."""

@@ -1884,6 +1884,23 @@ def test_household_handoff_failure_retains_original_planner_reason(base):
     assert report["prior_plan_reason"] == "power_readiness_native_replay_failed"
     assert report["joint_candidate_rejection"] == {"execution_blockers": ["immediate_start_not_validated"]}
 
+    # A rejected service is not evidence that the ordinary plan is unsafe.
+    from car_charging_household import _plan_report, _replay_native_plan
+
+    _household_template_fixture(base, economic_fallback=False)
+    reset_rates(base, 0, 0)
+    base.soc_kw = 20
+    with (
+        patch("car_charging_plan._observation_clock", return_value=base.now_utc),
+        patch("power_readiness.readiness_enabled", return_value=True),
+        patch("power_readiness.stage_household_readiness", return_value=_plan_report(base, "power_readiness_native_replay_failed")),
+        patch("car_charging_household._replay_native_plan", wraps=_replay_native_plan) as replay,
+    ):
+        report = evaluate_car_charging(base, publish=False)
+        assert report["native_comparison"]["baseline_passed"] and replay.call_count == 1
+        assert _withdraw_for_household(base, "connection_not_confirmed") is None
+        assert replay.call_count == 2 and base.car_charging_report["household_native_handoff"] == "paired_safe"
+
 
 def test_household_prior_temporary_authority_is_cancelled_before_native_handoff(base):
     """Only a genuine earlier receipt gets checked target-zero cancellation before native execution."""

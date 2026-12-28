@@ -780,8 +780,43 @@ def _later_excess(candidate, demand, limit, start, end, next_start, horizon):
     return {"first_excess": excess[0] if excess else None, "minutes_over": 5 * len(excess), "charge_peak_w": charge_peak}
 
 
+def _before_charge_proof(base, options, result, slots, windows, first):
+    """Prove only the present Demand command, never permission to start a future charge."""
+    from car_charging_plan import _replay
+
+    now = base.minutes_now
+    boundary = first["start"]
+    if not first.get("full_cheap_charge") or first["target_soc_percent"] != 100 or not now + 5 < boundary < now + base.forecast_minutes:
+        return None
+    if windows[1][0]["start"] != boundary or any(window["start"] < boundary for window in windows[1]):
+        return None
+    if any(action.battery_mode != "demand" for action in result.actions[: (boundary - now) // 5]):
+        return None
+    limit = options["import_limit_w"]
+    discharge_w = base.battery_rate_max_discharge * 60000
+    if not math.isfinite(discharge_w) or discharge_w <= 0:
+        return None
+    demand = SimpleNamespace(actions=tuple(SimpleNamespace(slot_index=slot.index, battery_mode="demand", ev_action="off", discharge_limit_kw=None) for slot in slots))
+    warning = {"reason": "pre_charge_household_peak_also_present_without_charging", "demand_until": now + 5, "first_charge": boundary}
+    checks = {}
+    for name, scenario in (("nominal", 0), ("pv10", 1)):
+        trace, reference = {}, {}
+        check = _replay(base, options, result, slots, windows, scenario, import_trace=trace)
+        baseline = _replay(base, options, demand, slots, ([], [], []), scenario, import_trace=reference)
+        if any(row["checked_minutes"] != base.forecast_minutes or row["reasons"] not in ([], ["site_import_exceeded"]) for row in (check, baseline)):
+            return None
+        comparison = _later_excess(trace, reference, limit, now, now + 5, boundary, base.forecast_minutes)
+        if comparison is None or bool(comparison["minutes_over"]) == check["passed"] or any(peak > limit + discharge_w for _, peak in trace.values()):
+            return None
+        comparison["current_demand_peak_w"] = comparison.pop("charge_peak_w")
+        warning[name] = comparison
+        check.pop("_charge_peak_kwh", None)
+        checks[name] = check
+    return (checks, warning) if any(warning[name]["minutes_over"] for name in checks) else None
+
+
 def current_charge_proof(base, options, result, slots, windows):
-    """Prove only the current cheap domestic service against independent all-Demand replays."""
+    """Prove the current domestic command against independent all-Demand replays."""
     from car_charging_plan import _replay
 
     settings = readiness_settings(base)
@@ -793,6 +828,8 @@ def current_charge_proof(base, options, result, slots, windows):
         return None
     period = result.power_readiness["periods"][0]
     start, end = period["start"], period["end"]
+    if start > base.minutes_now and settings["full_cheap_charge"]:
+        return _before_charge_proof(base, options, result, slots, windows, period)
     next_start = period.get("next_cheap_start_minute")
     if start != base.minutes_now or period["daily_energy_margin_status"] != "published" or not next_start or not start < end < next_start or period["target_soc_percent"] != 100:
         return None

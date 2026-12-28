@@ -480,6 +480,17 @@ is **not** a safe rating for the rest of the day. The comparison runs again
 before dispatch, and the next cycle must qualify independently. It never
 grants EV permission, changes the import limit or waives a reserve check.
 
+Before the first future `full_cheap_charge` band, the same paired comparison
+can authorise **Demand only for the current five minutes**. The current
+interval and every interval from the first charge onwards must pass the
+import check. An intervening excess must already exist on all-Demand,
+without increasing either peak or average. The failed forecast remains
+visible; each new command needs fresh validation.
+
+If the service replay fails, the ordinary native schedule is evaluated
+separately. Returning control requires a matching schedule and a fresh,
+complete, passing replay in both scenarios. Missing evidence still blocks it.
+
 `power_readiness_target_attempts` records the trials and shortfalls, including
 `period_targets` in chronological order for cheap-band trials. These are
 preparation limits, not a rigid reserve or an instruction to keep the battery
