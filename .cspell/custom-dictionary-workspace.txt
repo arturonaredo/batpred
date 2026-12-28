@@ -23,6 +23,7 @@ Alertfeed
 allclose
 allinone
 alphaess
+alphaesscloud
 am2
 ambigua
 anker
@@ -421,8 +422,10 @@ hainterface
 halfhourly
 haléř
 hanchu
+hanchucloud
 hanchuess
 handback
+Hanchus
 hanres
 HAOS
 harvi
@@ -570,6 +573,7 @@ maxsoc
 mbat
 mbuhansen
 mdat
+mdata
 mdi
 mdlrc
 measurand

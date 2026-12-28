@@ -154,6 +154,20 @@ def compute_car_planning_grid_charge_support(
     return battery_draw, pv_dc, pv_ac, peak_energy * MINUTE_WATT / step
 
 
+def pv_power_after_clipping(pv_power, clipped_steps, step):
+    """
+    Return the pv_power series (kW by timestamp) less the solar clipped in each step (kWh, in the same order).
+
+    pv_power averages each step with the one after it, so the clipping is averaged the same way: subtracting one
+    step's clipping alone would not line up when the cloud model alternates high and low steps.
+    """
+    result = {}
+    for index, (stamp, power) in enumerate(pv_power.items()):
+        clipped = sum(clipped_steps[index : index + 2]) * (60 / (2 * step))
+        result[stamp] = max(round(power - clipped, 3), 0)
+    return result
+
+
 class Prediction(PredictionBatch):
     """
     Class to hold prediction input and output data and the run function
@@ -766,6 +780,8 @@ class Prediction(PredictionBatch):
         predict_soc_time = {}
         predict_car_soc_time = [{} for car_n in range(self.num_cars)]
         predict_pv_power = {}
+        # kWh of solar lost to clipping in each step, in step order (only recorded when saving)
+        clipped_steps = []
         predict_state = {}
         predict_grid_power = {}
         import_diagnostics = None
@@ -1067,6 +1083,7 @@ class Prediction(PredictionBatch):
                     predict_car_soc_time[car_n][stamp] = round(car_soc[car_n] / self.car_charging_battery_size[car_n] * 100.0, 2)
                 predict_iboost[stamp] = iboost_today_kwh
                 record_time[stamp] = 0 if record else soc_max
+                clipped_before = clipped_today
                 if enable_save_stats or enable_save_scenario:
                     self.predict_soc_best[minute] = round(soc, 3)
                     self.predict_metric_best[minute] = round(metric, 3)
@@ -1769,6 +1786,7 @@ class Prediction(PredictionBatch):
                 # simulation's fixed PREDICT_STEP), not plan_interval_minutes, which is unrelated
                 # to how many raw steps are being summed here.
                 predict_pv_power[stamp] = round((pv_forecast_minute_step[minute] + pv_forecast_minute_step.get(minute + step, 0)) * (60 / (2 * step)), 3)
+                clipped_steps.append(clipped_today - clipped_before)
                 predict_grid_power[stamp] = round(diff * (60 / step), 3)
                 predict_load_power[stamp] = round((load_yesterday + car_gone_kwh) * (60 / step), 3)
                 if carbon_enable:
@@ -1802,6 +1820,7 @@ class Prediction(PredictionBatch):
             self.predict_state = predict_state
             self.predict_battery_power = predict_battery_power
             self.predict_pv_power = predict_pv_power
+            self.predict_pv_power_after_clipping = pv_power_after_clipping(predict_pv_power, clipped_steps, step)
             self.predict_grid_power = predict_grid_power
             self.predict_load_power = predict_load_power
             self.predict_iboost = predict_iboost

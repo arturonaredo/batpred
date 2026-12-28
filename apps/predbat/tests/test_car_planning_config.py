@@ -79,7 +79,7 @@ class CarPlanningConfigTests(unittest.TestCase):
         self.assertIsNotNone(predbat.THIS_VERSION)
         self.assertFalse(set(CAR_SETTING_KEYS.values()) - set(APPS_SCHEMA))
         self.assertFalse({"car_charging_" + key for key in MEASUREMENT_DEFAULTS} - set(APPS_SCHEMA))
-        self.assertEqual({key: value for key, value in APPS_SCHEMA["car_charging_soc"].items() if key != "description"}, {"type": "sensor|sensor_list", "sensor_type": "float", "entries": "num_cars"})
+        self.assertEqual({key: value for key, value in APPS_SCHEMA["car_charging_soc"].items() if key != "description"}, {"type": "sensor|sensor_list", "sensor_type": "float", "entries": "num_cars", "optional_entries": True})
         self.assertEqual({key: value for key, value in APPS_SCHEMA["import_limit"].items() if key != "description"}, {"type": "float", "zero": True})
 
     def test_native_soc_percentage_default_and_explicit_energy(self):
@@ -90,8 +90,12 @@ class CarPlanningConfigTests(unittest.TestCase):
             args = {"car_charging_soc": value}
             if units is not None:
                 args["car_charging_soc_unit"] = units
-            base = SimpleNamespace(car_charging_battery_size=[40], get_arg=lambda name, default, **kwargs: args.get(name, default))
+            base = Fetch()
+            base.car_charging_battery_size = [40, 40]
+            base.get_arg = lambda name, default, **kwargs: args.get(name, default)
+            base.get_manual_api = lambda name: []
             self.assertEqual(Fetch.car_sensor_soc_kwh(base, 0), expected)
+            self.assertEqual(base.car_sensor_soc_kwh(1), 0)
 
 
 def run_car_planning_config_tests(base):
