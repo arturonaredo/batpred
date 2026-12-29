@@ -1,0 +1,34 @@
+docs/car-battery-planning.md
+  s_eb6e13cb98c15d::t_3a548c34aaaf47 862-866
+apps/predbat/car_charging_household.py
+  s_eb6e13cb98c15d::t_a9fc94ad7cde18 404-410,412
+  s_eb6e13cb98c15d::t_694c49bca96076 151-191
+tools/debug-journal.md
+  s_eb6e13cb98c15d::t_3a548c34aaaf47 851
+.cspell/custom-dictionary-workspace.txt
+  s_eb6e13cb98c15d::t_0605cae78e2cc3 429
+  s_eb6e13cb98c15d::t_ef9266b310ea04 326
+apps/predbat/tests/test_car_planning_grid_support.py
+  s_eb6e13cb98c15d::t_4eac4e68a1e779 1863
+  s_eb6e13cb98c15d::t_ae3c815d562f9f 1407,1411
+  s_eb6e13cb98c15d::t_86c4935c7e89a2 1791,1795
+  s_eb6e13cb98c15d::t_d842993e3bffdd 1849,1860,1864-1907,1909,1918-1919
+  s_eb6e13cb98c15d::t_4403c1546e76c3 1861-1862
+  s_eb6e13cb98c15d::t_5bbf291785ef66 1752,1754
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "eb676b5e696c49ec1ced4c301416eaf7a83a22d3",
+  "prompts": {},
+  "sessions": {
+    "s_eb6e13cb98c15d": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d4101becaffeWF5MZ6ThJmo2i8",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
