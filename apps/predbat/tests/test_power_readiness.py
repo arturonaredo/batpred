@@ -669,6 +669,37 @@ def test_peak_rescue_uses_a_bounded_precharge_after_cheap_only_replay_fails(base
     assert len(precharge) == 7, precharge
     assert all(command["target_soc"] == 35 and command["ev_on"] is False for command in precharge), precharge
 
+    # An earlier load spike is already covered. The actual shortfall falls
+    # inside an expensive band; carry forward energy bought before it.
+    base.load_minutes_step[60] = base.load_minutes_step10[60] = 7 / 12
+    for offset in range(640, 690):
+        base.rate_import[base.minutes_now + offset] = base.rate_import_base[base.minutes_now + offset] = 25.0
+    base.car_charging_pending = None
+    report = stage_household_readiness(base, options, build_native_slots(base, options), "medium_before_peak")
+    attempt = report["power_readiness_target_attempts"][-1]
+    assert report["status"] == "candidate" and attempt["paired_safe"], attempt
+    window = attempt["precharge_windows"][0]
+    assert base.minutes_now + 580 <= window["start"] < window["end"] == base.minutes_now + 640, window
+    assert attempt["first_peak_minute"] == base.minutes_now + 650
+    assert all(check["passed"] and check["peak_import_w"] <= 6000.01 for check in report["native_checks"].values())
+    assert all(not command["ev_on"] for command in base.car_charging_pending["commands"])
+    base.rate_import_base_replicated[base.minutes_now + 639] = "copy"
+    base.car_charging_pending = None
+    report = stage_household_readiness(base, options, build_native_slots(base, options), "unpublished_medium")
+    assert report["status"] != "candidate" and base.car_charging_pending is None
+    base.rate_import_base_replicated.clear()
+    for offset in range(640, 690):
+        base.rate_import[base.minutes_now + offset] = base.rate_import_base[base.minutes_now + offset] = 20.0
+    for offset, watts in zip((650, 660, 670, 680), (6573.6, 6546, 6336, 6143)):
+        base.load_minutes_step[offset] = base.load_minutes_step10[offset] = watts / 12000
+        base.pv_forecast_minute10_step[offset] = 0
+    report = stage_household_readiness(base, options, build_native_slots(base, options), "four_evening_peaks")
+    attempt = report["power_readiness_target_attempts"][-1]
+    assert report["status"] == "candidate" and attempt["paired_safe"], attempt
+    window = attempt["precharge_windows"][0]
+    assert window["end"] == base.minutes_now + 685 and window["end"] - window["start"] == 60
+    assert all(check["peak_import_w"] <= 6000.01 for check in report["native_checks"].values())
+
 
 def test_peak_precharge_rolling_reschedule(base):
     """Replan the remainder rather than dropping support five minutes into an approved run."""
@@ -1176,6 +1207,8 @@ def test_household_readiness_survives_native_memory_cleanup(base):
             assert len(writes) == before, "A cache-only refresh rewrote the inverter"
         if invalidation in ("tariff", "logging_failure"):
             base.rate_import[base.minutes_now] += 0.25
+        else:
+            base.minutes_now += 5
         observed = started + timedelta(seconds=300 if invalidation == "expired" else 241)
         with (
             patch("car_charging_plan._observation_clock", return_value=observed),

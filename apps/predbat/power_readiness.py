@@ -555,9 +555,9 @@ def continuous_charge_windows(base, options, result, slots, windows):
     }
 
 
-def _bounded_peak_precharge_window(base, options, slots, checks):
-    """Find one short, future household overload window eligible for shared-support precharge."""
-    from car_charging_plan import _number
+def _bounded_peak_precharge_window(base, options, slots, checks, result, windows):
+    """Find the residual import peak and a bounded, published support interval."""
+    from car_charging_plan import _number, _replay
 
     if options.get("house_only") is not True or not slots or set(checks) != {"nominal", "pv10"}:
         return None
@@ -570,50 +570,60 @@ def _bounded_peak_precharge_window(base, options, slots, checks):
     if not failed or any(set(check.get("reasons", ())) != {"site_import_exceeded"} for check in failed):
         return None
     try:
-        support_w = _number(options.get("grid_charge_support_w"), "peak_precharge_support_w", 1, options.get("import_limit_w"))
+        _number(options.get("grid_charge_support_w"), "peak_precharge_support_w", 1, options.get("import_limit_w"))
     except (ValueError, TypeError):
         return None
 
-    overloaded = []
-    expected = 0
-    try:
-        for slot in slots:
-            if slot.start_min != expected or slot.duration_min != 5:
-                return None
-            expected += slot.duration_min
-            house = max(
-                _number(base.load_minutes_step[slot.start_min], "peak_precharge_load"),
-                _number(base.load_minutes_step10[slot.start_min], "peak_precharge_load10"),
-            )
-            pv = min(
-                _number(base.pv_forecast_minute_step[slot.start_min], "peak_precharge_pv"),
-                _number(base.pv_forecast_minute10_step[slot.start_min], "peak_precharge_pv10"),
-            ) * _number(base.inverter_loss, "peak_precharge_inverter_loss", 0, 1)
-            pv = min(pv, _number(base.inverter_limit, "peak_precharge_inverter_limit") * slot.duration_min)
-            if max(0.0, house - pv) * 60000 / slot.duration_min > support_w + 1e-6:
-                overloaded.append(slot)
-    except (KeyError, TypeError, ValueError, AttributeError):
+    if len(slots) * 5 != base.forecast_minutes or any(slot.start_min != i * 5 or slot.duration_min != 5 for i, slot in enumerate(slots)):
         return None
-    if expected != base.forecast_minutes or not overloaded:
+    overloaded = set()
+    for name, scenario in (("nominal", 0), ("pv10", 1)):
+        if checks[name]["passed"]:
+            continue
+        trace = {}
+        _replay(base, options, result, slots, windows, scenario, import_trace=trace)
+        overloaded.update(offset for offset, (_, peak) in trace.items() if peak > options["import_limit_w"] + 1e-6)
+    if not overloaded:
         return None
 
-    first = overloaded[0].start_min
-    end = overloaded[-1].start_min + overloaded[-1].duration_min
+    first = min(overloaded)
+    end = max(overloaded) + 5
     # On a rolling horizon part of the lead time may have elapsed. Replay
     # only the remainder against the current SOC, never assume past delivery.
     intended_start = first - _PEAK_PRECHARGE_LEAD_MINUTES
-    if first == 0 or end - intended_start > _PEAK_PRECHARGE_MAX_WINDOW_MINUTES:
+    if first == 0:
         return None
     start = max(0, intended_start)
+
+    # If the peak itself is in an expensive band, stop buying before
+    # that band. Never jump over an unknown or replicated tariff.
+    def affordable(offset):
+        """Distinguish a known expensive tariff from a gap in publication."""
+        minute = base.minutes_now + offset
+        price = base.rate_import.get(minute)
+        published = _published_rate(base, minute)
+        if published is None or type(price) not in (float, int) or not math.isfinite(price):
+            return None
+        return price < ceiling and published < ceiling
+
+    cursor = first
+    while cursor >= 0 and affordable(cursor) is False:
+        cursor -= 1
+    if cursor < 0 or affordable(cursor) is None:
+        return None
+    if cursor < first or end - first >= _PEAK_PRECHARGE_MAX_WINDOW_MINUTES:
+        end = (cursor + 1) // 5 * 5
+        start = end
+        while start >= 5 and end - start < _PEAK_PRECHARGE_MAX_WINDOW_MINUTES and all(affordable(offset) for offset in range(start - 5, start)):
+            start -= 5
+    else:
+        start = max(start, end - _PEAK_PRECHARGE_MAX_WINDOW_MINUTES)
     if end - start < options.get("battery_min_window_minutes", 5):
         return None
     # A cheap-period opt-in alone never authorises extra grid purchases.
     # Use each actual planning minute, not a smoothed slot average.
-    for minute in range(base.minutes_now + start, base.minutes_now + end):
-        price = base.rate_import.get(minute)
-        published = _published_rate(base, minute)
-        if published is None or published >= ceiling or type(price) not in (float, int) or not math.isfinite(price) or price >= ceiling:
-            return None
+    if not all(affordable(offset) for offset in range(start, end)):
+        return None
     if any(
         not start <= slot.start_min < slot.start_min + slot.duration_min <= end
         or "charge" not in getattr(slot, "allowed_battery_modes", ("demand", "charge"))
@@ -622,7 +632,7 @@ def _bounded_peak_precharge_window(base, options, slots, checks):
         if start <= slot.start_min < end
     ):
         return None
-    return {
+    return base.minutes_now + first, {
         "start": base.minutes_now + start,
         "end": base.minutes_now + end,
     }
@@ -820,7 +830,7 @@ def current_charge_proof(base, options, result, slots, windows):
     from car_charging_plan import _replay
 
     settings = readiness_settings(base)
-    if options.get("house_only") is not True or not options.get("grid_charge_support_w") or not settings.get("daily_energy_margin_kwh") or settings["peak_precharge_price_ceiling"] is not None:
+    if options.get("house_only") is not True or not options.get("grid_charge_support_w") or not settings.get("daily_energy_margin_kwh"):
         return None
     if windows[0] or not windows[1] or len(slots) != base.forecast_minutes // 5 or len(result.actions) != len(slots):
         return None
@@ -916,10 +926,19 @@ def stage_household_readiness(base, options, slots, unavailable_reason):
         floor = min(min(remaining) + 5, max(caps))
         result = prepare_candidate(base, options, seed, slots, ([], [], []), service_target_percent=floor)
     if not attempts[-1]["paired_safe"]:
-        precharge = _bounded_peak_precharge_window(base, options, slots, checks)
-        if precharge is not None:
+        support = _bounded_peak_precharge_window(base, options, slots, checks, result, windows)
+        if support is not None:
             from battery_window import commands_respect_windows
 
+            first_peak, bounds = support
+            starts = [bounds["start"]]
+            if bounds["end"] <= first_peak:
+                minimum = options.get("battery_min_window_minutes", 5)
+                starts = range(bounds["end"] - math.ceil(minimum / 5) * 5, bounds["start"] - 1, -5)
+        else:
+            starts = ()
+        for start in starts:
+            precharge = {**bounds, "start": start}
             candidate = _peak_precharge_candidate(base, result, slots, precharge)
             if candidate is not None:
                 candidate_windows = candidate.native_policy_windows
@@ -931,18 +950,23 @@ def stage_household_readiness(base, options, slots, unavailable_reason):
                     options.get("initial_window_remaining_minutes", 0),
                 )
                 if respects_windows:
-                    windows, checks = _replay_candidate(base, options, candidate, slots)
-                    result = candidate
+                    candidate_windows, trial = _replay_candidate(base, options, candidate, slots)
+                    safe = _paired_passed(trial, base.forecast_minutes)
+                    if safe:
+                        result, windows, checks = candidate, candidate_windows, trial
                     attempts.append(
                         {
                             "strategy": "bounded_peak_precharge",
+                            "first_peak_minute": first_peak,
                             "target_soc_percent": precharge["target_soc_percent"],
-                            "paired_safe": _paired_passed(checks, base.forecast_minutes),
-                            "target_achieved": all(check.get("readiness_target_achieved", True) for check in checks.values()),
-                            "target_shortfall_kwh": max((check.get("readiness_target_shortfall_kwh", 0.0) for check in checks.values()), default=0.0),
+                            "paired_safe": safe,
+                            "target_achieved": all(check.get("readiness_target_achieved", True) for check in trial.values()),
+                            "target_shortfall_kwh": max((check.get("readiness_target_shortfall_kwh", 0.0) for check in trial.values()), default=0.0),
                             "precharge_windows": [precharge],
                         }
                     )
+                    if safe:
+                        break
     warning = None
     if not _paired_passed(checks, base.forecast_minutes):
         proof = current_charge_proof(base, options, result, slots, windows)

@@ -1050,7 +1050,7 @@ def _current_charge_only(base, pending):
     )
 
 
-def execution_evidence(base, settings, pending):
+def execution_evidence(base, settings, pending, receipt=None):
     """Revalidate only domestic hardware/support evidence, never EV SOC or permission."""
     from car_charging_plan import _collect_blockers, _forecast_inputs
 
@@ -1091,15 +1091,20 @@ def execution_evidence(base, settings, pending):
     floor = max(base.reserve, base.all_active_keep.get(int(minute), 0) * base.soc_max / 100)
     if not math.isfinite(base.soc_kw) or base.soc_kw < floor - 0.002:
         raise HouseholdFallbackBlocked("domestic_soc_invalid")
+    from car_charging_plan import _parse_entity_timestamp
+
+    now = _parse_entity_timestamp(options["observations_checked_at"], "household_observation_clock")
+    if receipt is not None:
+        if not 0 <= (now - _parse_entity_timestamp(receipt.get("generated_at"), "receipt_generated_at")).total_seconds() < 300:
+            raise HouseholdFallbackBlocked("receipt_expired")
+        if now >= _parse_entity_timestamp(receipt.get("expires_at"), "receipt_expires_at"):
+            raise HouseholdFallbackBlocked("command_authority_expired")
     _forecast_inputs(base, options)
     if pending.get("readiness_service") is True:
         from power_readiness import readiness_input_fingerprint
 
         if pending.get("readiness_input_fingerprint") != readiness_input_fingerprint(base):
             raise HouseholdFallbackBlocked("power_readiness_inputs_changed")
-    from car_charging_plan import _parse_entity_timestamp
-
-    now = _parse_entity_timestamp(options["observations_checked_at"], "household_observation_clock")
     return options, now, (now - base.midnight_utc).total_seconds() / 60
 
 
@@ -1381,23 +1386,18 @@ def validate_household_receipt(base, receipt):
     """Validate an applied domestic receipt without reading EV SOC/permission."""
     from car_charging_config import read_car_charging_config
     from car_charging_execute import _control_fingerprint, execution_fingerprint
-    from car_charging_plan import _parse_entity_timestamp
 
     settings = read_car_charging_config(base)
     pending = getattr(base, "car_charging_pending", None)
     if not isinstance(pending, dict) or pending.get("domestic_only") is not True:
         raise HouseholdFallbackBlocked("no_domestic_candidate")
-    _, now, minute = execution_evidence(base, settings, pending)
     if not isinstance(receipt, dict) or receipt.get("domestic_only") is not True:
         raise HouseholdFallbackBlocked("domestic_receipt_invalid")
+    _, now, minute = execution_evidence(base, settings, pending, receipt)
     if receipt.get("fingerprint") != execution_fingerprint(base):
         raise HouseholdFallbackBlocked("configuration_changed")
     if receipt.get("control_fingerprint") != _control_fingerprint(base.inverters[0]):
         raise HouseholdFallbackBlocked("observed_controls_changed")
-    if not 0 <= (now - _parse_entity_timestamp(receipt.get("generated_at"), "receipt_generated_at")).total_seconds() < 300:
-        raise HouseholdFallbackBlocked("receipt_expired")
-    if now >= _parse_entity_timestamp(receipt.get("expires_at"), "receipt_expires_at"):
-        raise HouseholdFallbackBlocked("command_authority_expired")
     command = receipt.get("command", {})
     if not command.get("start") <= minute < command.get("end") or command.get("ev_on") is not False:
         raise HouseholdFallbackBlocked("domestic_receipt_command_invalid")

@@ -505,9 +505,15 @@ For example, `21.0` permits a trial only if every minute in the extra window
 costs **less than** 21 minor units/kWh on both the published base tariff and
 the current tariff. A single minute at 21 or a copied price disqualifies it.
 
-The planner tries at most one extra window, starting 30 minutes before the
-forecast overload and ending with its last five-minute interval, at most
-60 minutes in total. With less than 30 minutes left before the peak it
+The planner uses the grid peaks remaining **after** battery support, not
+gross household demand. It adds at most one window. Normally this starts
+up to 30 minutes before the first excess and ends with the last affected
+slot, shortening the lead to fit 60 minutes. If the peaks alone span
+60 minutes or more, or the first peak is in an expensive band,
+it instead tests progressively longer runs ending before the peak or
+before that band, up to 60 minutes. It keeps the shortest passing run.
+`first_peak_minute` records the projected peak offset from local midnight.
+With less than 30 minutes left before the peak it
 replays only the remaining time, using the current battery level. This is
 only for a household plan with EV OFF, after
 the normal attempts fail solely on grid import. The extra charge target is
