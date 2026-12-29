@@ -1,0 +1,92 @@
+docs/car-battery-planning.md
+  s_3222a648a43aa1::t_fd5cf2d1b63db0 91-92,149-183
+  s_3222a648a43aa1::t_b3771604817426 184
+apps/predbat/car_charging_publish.py
+  s_3222a648a43aa1::t_9529cb6fe39c13 18-19,29-30,44,53-59
+  s_3222a648a43aa1::t_d7720500185130 20-21
+  s_3222a648a43aa1::t_d523be50f43371 5,68-89
+  s_3222a648a43aa1::t_1e0aa79821d4c8 67
+  s_90dad6e6cdab8f::t_e5c83833a8c03b 6
+apps/predbat/tests/test_car_planning_manual_permission.py
+  s_3222a648a43aa1::t_1acba4da29713a 3,8,13-48,66,68-79,82-105,117,169-185,187-200,202-210,212,219-234,236,305-306,308-309,312-314,319-322
+  s_3222a648a43aa1::t_f317f141e426de 157-168
+  s_3222a648a43aa1::t_241006e35ea998 80-81,186,235,294-304,307,310-311
+  s_3222a648a43aa1::t_564b4b8f158c08 129-130,132-136,156
+  s_3222a648a43aa1::t_71798d69cf6bd6 1-2,5-6,9-12,49-65,67,315-318,323
+  s_3222a648a43aa1::t_ea25d24a64d6bb 4,106-116
+  s_3222a648a43aa1::t_534a22f0b0b808 118-128,131,137-155,201,211,213-218
+  s_3222a648a43aa1::t_68fe0a5efb5e57 237-244,248-255,257-270,293
+  s_3222a648a43aa1::t_a7d2015f2f025c 245-247
+  s_3222a648a43aa1::t_76238132aa62e9 280-292
+  s_3222a648a43aa1::t_8dc0d923391c17 256,276
+  s_3222a648a43aa1::t_9cedca15be3df3 7,271-275,277-279
+apps/predbat/userinterface.py
+  s_3222a648a43aa1::t_70dd294a55341a 1024-1039
+.cspell/custom-dictionary-workspace.txt
+  s_3222a648a43aa1::t_deea7f4ba90a01 1112
+  s_3222a648a43aa1::t_6592d1fd486faa 428
+docs/predbat-plan-card.md
+  s_3222a648a43aa1::t_8d91bdeaa44c9b 7-26
+apps/predbat/car_charging_execute.py
+  s_3222a648a43aa1::t_d295a334811fdd 515
+  s_3222a648a43aa1::t_9f0055b5cd86af 551,557-567
+  s_3222a648a43aa1::t_9188ac818bfca8 1019-1022
+  s_3222a648a43aa1::t_6e752161fd6582 155-172,388-389,431-432,441,447-448,451-452
+  s_3222a648a43aa1::t_0bad8cfc45204a 575-576
+templates/deye_solarman.yaml
+  s_3222a648a43aa1::t_72c317daac8bee 214-239
+apps/predbat/config.py
+  s_3222a648a43aa1::t_a669df25846a8b 797-810,3112-3113
+  s_3222a648a43aa1::t_bb3a4fdd254398 796
+apps/predbat/car_charging_config.py
+  s_3222a648a43aa1::t_a669df25846a8b 49-50
+apps/predbat/unit_test.py
+  s_3222a648a43aa1::t_71798d69cf6bd6 120,897
+apps/predbat/car_charging_plan.py
+  s_3222a648a43aa1::t_2d0415264e029b 622-628,650,906
+  s_3222a648a43aa1::t_b7728839f8d412 483-484
+  s_3222a648a43aa1::t_6592d1fd486faa 693
+  s_3222a648a43aa1::t_e19119c2b9dcc2 344,348-351
+  s_3222a648a43aa1::t_183730b3214f84 2200-2201
+  s_3222a648a43aa1::t_ed00511f780510 2141-2144
+  s_3222a648a43aa1::t_90ef7fafb19a33 2196-2199,2202-2206
+  s_3222a648a43aa1::t_e8563a240cfe1b 256-261
+  s_3222a648a43aa1::t_711f5e37a76833 404,408-409
+  s_3222a648a43aa1::t_3e90f861270b4c 987,1115,1198,1295
+  s_3222a648a43aa1::t_b5c4d1ef9ae4c5 2145-2146
+  s_3222a648a43aa1::t_0ae725eac5be5a 188-189,204-210,301
+  s_3222a648a43aa1::t_834c41e4e1c9db 2211-2213
+  s_3222a648a43aa1::t_4a4a6fb0715b84 2113-2131
+  s_3222a648a43aa1::t_e31beed65900d3 2167
+apps/predbat/car_charging_manual_permission.py
+  s_3222a648a43aa1::t_bacd60f3071426 114-117,119-125
+  s_3222a648a43aa1::t_ad6c312502e1ce 231-233
+  s_3222a648a43aa1::t_c84401d9557c51 111-113
+  s_3222a648a43aa1::t_089dd63f47be0c 1-23,25-96,98,100-106,126-183,185-230,234-237,239-302
+  s_3222a648a43aa1::t_a88a3a6f75e1f3 24,97,99,118,184,238
+  s_3222a648a43aa1::t_bfb45cc982db7b 107-110
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "12d016ca3b314f8cf91e165480b25183762b33de",
+  "prompts": {},
+  "sessions": {
+    "s_3222a648a43aa1": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d4101dbe8ffe9trwVDMNDR1p01",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    },
+    "s_90dad6e6cdab8f": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d4101f9e8ffeesQxuZLkEtQpxX",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
