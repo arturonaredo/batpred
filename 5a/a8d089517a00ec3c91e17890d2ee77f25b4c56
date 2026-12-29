@@ -1,0 +1,31 @@
+apps/predbat/car_charging_household.py
+  s_33b8f88a89d827::t_8c2d4d8363d37b 1053,1094-1101,1396
+apps/predbat/power_readiness.py
+  s_33b8f88a89d827::t_3e717948489fec 614,619-620
+  s_33b8f88a89d827::t_004a17bbc19821 933-936,938-941,968-969
+  s_33b8f88a89d827::t_9747e8c21f5bf8 558-560,573,577,579-586,589-590,594,597-599,603-606,611,615,635,833,929-930,953-956,960,962-964
+  s_33b8f88a89d827::t_54b87a8f9cf03f 600-602,607-610,612-613,616-618,625-626,937
+apps/predbat/tests/test_power_readiness.py
+  s_33b8f88a89d827::t_b7d77cf1d13a10 690-698,701
+  s_33b8f88a89d827::t_3e717948489fec 699-700
+  s_33b8f88a89d827::t_c041151800ab55 672-689,702,1210-1211
+docs/car-battery-planning.md
+  s_33b8f88a89d827::t_3e717948489fec 510-512
+  s_33b8f88a89d827::t_54b87a8f9cf03f 508-509,513-516
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5aa8d089517a00ec3c91e17890d2ee77f25b4c56",
+  "prompts": {},
+  "sessions": {
+    "s_33b8f88a89d827": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7a2135f5fferGrptn5OzRBmYy",
+        "model": "gpt-6.3-astra-fast"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
