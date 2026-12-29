@@ -1,0 +1,59 @@
+docs/car-charging-examples.md
+  s_33b8f88a89d827::t_32f5ebfba4cd5d 128-159
+templates/deye_solarman.yaml
+  s_33b8f88a89d827::t_32f5ebfba4cd5d 177-196
+apps/predbat/car_charging_consent.py
+  s_33b8f88a89d827::t_32f5ebfba4cd5d 1-63
+docs/car-battery-planning.md
+  s_33b8f88a89d827::t_32f5ebfba4cd5d 98-99,618-635,640-693
+  s_33b8f88a89d827::t_1ea7a5413030ab 636-639
+  s_33b8f88a89d827::t_596286055b892b 694
+apps/predbat/tests/test_userinterface.py
+  s_33b8f88a89d827::t_f411aceb5030a4 302-306,328-331
+  s_33b8f88a89d827::t_32f5ebfba4cd5d 23,275-301,307-327,332-399,715-716
+apps/predbat/userinterface.py
+  s_33b8f88a89d827::t_f411aceb5030a4 1847-1856
+  s_33b8f88a89d827::t_32f5ebfba4cd5d 998,1007-1023,1371,1415,1846,1860
+apps/predbat/car_charging_recurring.py
+  s_33b8f88a89d827::t_32f5ebfba4cd5d 1382,1385-1388,1391-1396
+apps/predbat/tests/test_car_charging_consent.py
+  s_33b8f88a89d827::t_32f5ebfba4cd5d 1-70
+.cspell/custom-dictionary-workspace.txt
+  s_33b8f88a89d827::t_32f5ebfba4cd5d 813,1001,1115
+apps/predbat/car_charging_manual_metered.py
+  s_33b8f88a89d827::t_d1e82f0bda1473 151,216-219,294
+  s_33b8f88a89d827::t_f3cd1c97e7ea83 331,338,342
+  s_33b8f88a89d827::t_32f5ebfba4cd5d 1-150,152-215,220-293,295-330,332-337,339-341,343-356
+apps/predbat/config.py
+  s_33b8f88a89d827::t_32f5ebfba4cd5d 788-822
+apps/predbat/tests/test_car_planning_recurring.py
+  s_33b8f88a89d827::t_f3cd1c97e7ea83 496-497,502
+  s_33b8f88a89d827::t_1ea7a5413030ab 311-349
+  s_33b8f88a89d827::t_94feee3cbf4db6 475-477,480-488
+  s_33b8f88a89d827::t_32f5ebfba4cd5d 11,27,36,86-310,350-474,478-479,489-495,498-501,503-508,4412-4419,4542-4562
+  s_33b8f88a89d827::t_b17154e334adf2 4563
+apps/predbat/car_charging_plan.py
+  s_33b8f88a89d827::t_d1e82f0bda1473 397,2117-2119
+  s_33b8f88a89d827::t_32f5ebfba4cd5d 240-241,282-284,390-396,398-401,475-477,2114-2116,2120-2121,2169-2171,2179,2198
+apps/predbat/car_charging_execute.py
+  s_33b8f88a89d827::t_f3cd1c97e7ea83 155-161
+  s_33b8f88a89d827::t_32f5ebfba4cd5d 217-218,430-434,441-454,518,560,642
+apps/predbat/unit_test.py
+  s_33b8f88a89d827::t_321ea02528286a 109,119,896,923
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9f469edee8f6b5e0a6cefb9d3ceb6b687356e334",
+  "prompts": {},
+  "sessions": {
+    "s_33b8f88a89d827": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7a2135f5fferGrptn5OzRBmYy",
+        "model": "gpt-6.3-astra-fast"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
