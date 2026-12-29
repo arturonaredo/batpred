@@ -148,6 +148,47 @@ def _paired_complete(checks, horizon):
     return isinstance(checks, dict) and set(checks) == {"nominal", "pv10"} and all(isinstance(check, dict) and check.get("checked_minutes") == horizon for check in checks.values())
 
 
+def _native_site_import_exceedance(base, options, check, trace):
+    """Summarise the complete native import trace without changing its safety verdict."""
+    reasons = check.get("reasons") if isinstance(check, dict) else None
+    limit = options.get("import_limit_w") if isinstance(options, dict) else None
+    now = getattr(base, "minutes_now", None)
+    if not isinstance(reasons, (list, tuple)) or "site_import_exceeded" not in reasons:
+        return None
+    if type(now) is not int or type(limit) not in (int, float) or not math.isfinite(limit) or limit <= 0:
+        return None
+
+    from const import PREDICT_STEP
+
+    offsets = range(0, base.forecast_minutes, PREDICT_STEP)
+    if not isinstance(trace, dict) or set(trace) != set(offsets):
+        return None
+
+    exceeded = []
+    for offset in offsets:
+        row = trace[offset]
+        if not isinstance(row, (tuple, list)) or len(row) != 2:
+            return None
+        average, peak = row
+        if any(type(value) not in (int, float) or not math.isfinite(value) or value < 0 for value in row) or average > peak:
+            return None
+        if peak > limit + 1e-6:
+            exceeded.append((offset, peak))
+    if not exceeded:
+        return None
+
+    first = exceeded[0]
+    peak = max(exceeded, key=lambda row: row[1])
+    return {
+        "limit_w": limit,
+        "first_exceeded_minute": now + first[0],
+        "first_exceeded_peak_w": first[1],
+        "minutes_over": len(exceeded) * PREDICT_STEP,
+        "peak_minute": now + peak[0],
+        "peak_w": peak[1],
+    }
+
+
 def _snapshot_native_plan(base):
     """Copy the valid native plan clipped to the replay horizon before fallback search mutates state."""
     from car_charging_plan import _number
@@ -360,9 +401,15 @@ def _replay_native_plan(base, options, snapshot, slots=None):
 
     result = prepare_candidate(base, options, result, slots, windows)
     windows = getattr(result, "native_policy_windows", windows)
-    checks = {name: _replay(base, options, result, slots, windows, scenario) for name, scenario in (("nominal", 0), ("pv10", 1))}
-    for check in checks.values():
+    checks = {}
+    for name, scenario in (("nominal", 0), ("pv10", 1)):
+        trace = {}
+        check = _replay(base, options, result, slots, windows, scenario, import_trace=trace)
+        exceedance = _native_site_import_exceedance(base, options, check, trace)
+        if exceedance is not None:
+            check["site_import_exceedance"] = exceedance
         check.pop("_charge_peak_kwh", None)
+        checks[name] = check
     return result, windows, checks
 
 

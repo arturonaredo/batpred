@@ -859,6 +859,11 @@ miss native conversion details, curves and caps; native rejection is meaningful,
 but not proof that another feasible plan cannot exist. A conservative retry uses
 higher load, lower PV and PV10 delivery assumptions. Search attempts and forecast
 basis remain visible; supported bounded retries do not prove global optimality.
+When ordinary native handoff also fails its paired import check, each failing
+baseline scenario can include `site_import_exceedance`: the configured watt
+limit, first and peak absolute forecast minutes, their peak watts and total
+five-minute minutes over the limit. This is replay evidence, not a meter reading
+or a physical clamp; a failed PV10 baseline remains a household conflict.
 
 The existing **Plan** table uses the candidate's own native replay, preserving
 native columns, colours, precision and totals. Shadow is clearly marked
