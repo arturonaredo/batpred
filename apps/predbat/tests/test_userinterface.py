@@ -20,6 +20,7 @@ same way.
 import io
 import json
 import os
+from datetime import timedelta
 
 import yaml
 
@@ -268,6 +269,122 @@ def test_switch_watch_update_events(my_predbat):
         my_predbat.components = original_components
         my_predbat.watch_list = original_watch_list
         _item_restore(auto_update_item, auto_snapshot)
+    return failed
+
+
+def test_car_charging_manual_consent_switch(my_predbat):
+    """A fresh on edge grants a bounded token; off revokes and expiry cannot re-arm a forgotten switch."""
+    failed = False
+    item = my_predbat.config_index.get("car_charging_manual_consent")
+    if item is None:
+        print("ERROR: manual EV consent switch is not registered")
+        return True
+
+    from car_charging_consent import current_manual_consent
+
+    snapshot = _item_snapshot(item)
+    minutes_item = my_predbat.config_index["car_charging_manual_consent_minutes"]
+    minutes_snapshot = _item_snapshot(minutes_item)
+    old_token = getattr(my_predbat, "_car_charging_manual_consent", None)
+    try:
+        item["value"] = False
+        minutes_item["value"] = 60
+        my_predbat.now_utc_exact = my_predbat.now_utc
+        run_async(my_predbat.switch_event("event", {"service": "turn_on", "service_data": {"entity_id": [item["entity"]]}}, {}))
+        first = current_manual_consent(my_predbat, my_predbat.now_utc_exact)
+        if first is None or item["value"] is not True:
+            print("ERROR: turning consent on did not grant a token and leave its switch on")
+            failed = True
+        elif first["expires_at"] != my_predbat.now_utc_exact + timedelta(minutes=60):
+            print("ERROR: consent did not use the configured one-hour expiry")
+            failed = True
+
+        run_async(my_predbat.switch_event("event", {"service": "turn_on", "service_data": {"entity_id": [item["entity"]]}}, {}))
+        if current_manual_consent(my_predbat, my_predbat.now_utc_exact) != first:
+            print("ERROR: a repeated on request re-armed consent without an off/on edge")
+            failed = True
+
+        my_predbat.now_utc_exact += timedelta(minutes=60)
+        if current_manual_consent(my_predbat, my_predbat.now_utc_exact) is not None:
+            print("ERROR: expired consent remained active")
+            failed = True
+        run_async(my_predbat.switch_event("event", {"service": "turn_on", "service_data": {"entity_id": [item["entity"]]}}, {}))
+        if current_manual_consent(my_predbat, my_predbat.now_utc_exact) is not None:
+            print("ERROR: an expired but still-on switch re-armed consent")
+            failed = True
+
+        run_async(my_predbat.switch_event("event", {"service": "turn_off", "service_data": {"entity_id": [item["entity"]]}}, {}))
+        if current_manual_consent(my_predbat, my_predbat.now_utc_exact) is not None or item["value"] is not False:
+            print("ERROR: switching consent off did not revoke its token")
+            failed = True
+        run_async(my_predbat.switch_event("event", {"service": "turn_on", "service_data": {"entity_id": [item["entity"]]}}, {}))
+        if current_manual_consent(my_predbat, my_predbat.now_utc_exact) is None:
+            print("ERROR: a fresh off/on edge did not create a new consent token")
+            failed = True
+    except Exception as e:
+        print("ERROR: manual consent switch raised {}: {}".format(type(e).__name__, e))
+        failed = True
+    finally:
+        _item_restore(item, snapshot)
+        _item_restore(minutes_item, minutes_snapshot)
+        if old_token is None:
+            my_predbat.__dict__.pop("_car_charging_manual_consent", None)
+        else:
+            my_predbat._car_charging_manual_consent = old_token
+    return failed
+
+
+def test_car_charging_manual_consent_startup_and_save(my_predbat):
+    """A restored HA switch or saved settings cannot reinstate runtime EV consent."""
+    failed = False
+    item = my_predbat.config_index.get("car_charging_manual_consent")
+    if item is None:
+        print("ERROR: manual EV consent switch is not registered")
+        return True
+
+    snapshot = _item_snapshot(item)
+    original_provider = my_predbat.previous_value_provider
+    config_path = "./predbat_config.json"
+    had_config = os.path.exists(config_path)
+    original_config = None
+    if had_config:
+        with open(config_path, "r") as file:
+            original_config = file.read()
+    before_save_files = _save_restore_snapshot()
+    try:
+        my_predbat.previous_value_provider = lambda entity, attribute: "on" if entity == item["entity"] else None
+        item.pop("value", None)
+        my_predbat.load_user_config()
+        if item.get("value") is not False:
+            print("ERROR: a prior Home Assistant 'on' state restored manual EV consent")
+            failed = True
+
+        item["value"] = True
+        my_predbat.save_current_config()
+        with open(config_path, "r") as file:
+            saved_config = json.load(file)
+        if "car_charging_manual_consent" in saved_config:
+            print("ERROR: runtime-only consent switch was written to predbat_config.json")
+            failed = True
+
+        run_async(my_predbat.async_save_settings_yaml("task6_manual_consent.yaml"))
+        with open("./predbat_save/task6_manual_consent.yaml", "r") as file:
+            saved_settings = yaml.safe_load(file)
+        if any(saved.get("name") == "car_charging_manual_consent" for saved in saved_settings):
+            print("ERROR: runtime-only consent switch was written to saved YAML settings")
+            failed = True
+    except Exception as e:
+        print("ERROR: manual consent startup/save raised {}: {}".format(type(e).__name__, e))
+        failed = True
+    finally:
+        my_predbat.previous_value_provider = original_provider
+        _item_restore(item, snapshot)
+        _save_restore_cleanup(before_save_files)
+        if had_config:
+            with open(config_path, "w") as file:
+                file.write(original_config)
+        elif os.path.exists(config_path):
+            os.remove(config_path)
     return failed
 
 
@@ -586,6 +703,8 @@ def run_userinterface_tests(my_predbat):
     failed |= test_save_restore_settings_yaml(my_predbat)
     failed |= test_select_event_dispatch(my_predbat)
     failed |= test_switch_watch_update_events(my_predbat)
+    failed |= test_car_charging_manual_consent_switch(my_predbat)
+    failed |= test_car_charging_manual_consent_startup_and_save(my_predbat)
     failed |= test_manual_select_paths(my_predbat)
     failed |= test_api_select_paths(my_predbat)
     failed |= test_load_config_json_paths(my_predbat)

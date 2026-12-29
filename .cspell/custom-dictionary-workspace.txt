@@ -424,8 +424,8 @@ haléř
 hanchu
 hanchucloud
 hanchuess
-handback
 Hanchus
+handback
 hanres
 HAOS
 harvi
@@ -809,6 +809,7 @@ reasoncodes
 rebasable
 rebooked
 reciente
+reconsent
 recp
 redownload
 Referer
@@ -996,6 +997,7 @@ TRGT
 triggerable
 trydan
 tunables
+tuya
 twinx
 typecode
 typecodes
@@ -1109,4 +1111,5 @@ zcat
 zeroline
 zigbee
 zoneinfo
+zoomable
 ümlaut

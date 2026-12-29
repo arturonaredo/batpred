@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
+from car_charging_consent import grant_manual_consent, revoke_manual_consent
 from car_charging_recurring import next_departure, resolve_recurring_session
 from tests.test_car_planning_actual import _set_entity as publish_state
 from tests.test_car_planning_session import session_inputs
@@ -23,6 +24,7 @@ class RecurringStorage:
 
     async def load(self, module, filename):
         """Return a detached durable record across fresh runtime instances."""
+        assert module == "car_charging" and filename in ("confirmed_session_guard", "recurring_session", "manual_metered_session")
         return deepcopy(self.records.get((module, filename)))
 
     async def load_checked(self, module, filename):
@@ -31,7 +33,7 @@ class RecurringStorage:
 
     async def save(self, module, filename, data, **kwargs):
         """Require explicit JSON/no-expiry persistence and model rejected writes."""
-        assert (module, filename) == ("car_charging", "recurring_session")
+        assert module == "car_charging" and filename in ("confirmed_session_guard", "recurring_session", "manual_metered_session")
         assert kwargs == {"format": "json", "expiry": None}
         if self.fail_save:
             return False
@@ -79,6 +81,376 @@ def recurring_inputs(base):
     store = RecurringStorage()
     base.components = SimpleNamespace(get_component=lambda name: store if name == "storage" else None)
     return fixture, store
+
+
+def manual_metered_inputs(base, consent_minutes=60, target_kwh=5):
+    """Select the isolated AC-meter route and grant one non-durable operator token."""
+    _, store = recurring_inputs(base)
+    settings = car_settings(base)
+    settings["recurring_session"]["manual_metered"] = True
+    base.config_index["car_charging_ac_energy_kwh"]["value"] = target_kwh
+    base.car_charging_plan_time = [(base.now_utc + timedelta(minutes=60)).strftime("%H:%M:%S")]
+    token = grant_manual_consent(base, consent_minutes, now=base.now_utc)
+    return settings, store, token
+
+
+def manual_metered_idle_history(base, settings, now, include_lease=True):
+    """Build clipped idle anchors plus renewed off-lease and breaker witness history."""
+    start = (now - timedelta(minutes=20)).replace(microsecond=0)
+    old = now - timedelta(hours=2)
+    energy = settings["recurring_session"]["energy_entity"]
+    power = settings["recurring_session"]["power_entity"]
+    relay = settings["relay_entity"]
+    voltage, current, fault = "sensor.test_voltage", "sensor.test_current", "binary_sensor.test_fault"
+    lease = "binary_sensor." + base.prefix + "_car_charging_slot"
+    settings["breaker_witness"] = {
+        "voltage_entity": voltage,
+        "current_entity": current,
+        "fault_entity": fault,
+    }
+
+    def row(entity, state, attributes, changed, updated):
+        """Return one detached Recorder row."""
+        return {
+            "entity_id": entity,
+            "state": state,
+            "attributes": deepcopy(attributes),
+            "last_changed": changed.isoformat(),
+            "last_updated": updated.isoformat(),
+        }
+
+    histories = {}
+    stable = (
+        (relay, "off", {}),
+        (energy, "1489.85", {"unit_of_measurement": "kWh"}),
+        (power, "0", {"unit_of_measurement": "kW"}),
+        (current, "0", {"unit_of_measurement": "A"}),
+        (fault, "off", {}),
+    )
+    for entity, state, attributes in stable:
+        _set_entity(base, entity, state, attributes=attributes, last_changed=old, last_updated=old)
+        histories[entity] = [[row(entity, state, attributes, start, start)]]
+
+    lease_rows = [row(lease, "off", {}, old, start)]
+    for index in range(1, 22):
+        updated = start + timedelta(seconds=(now - start).total_seconds() * index / 21)
+        lease_rows.append(row(lease, "off", {}, old, updated))
+    _set_entity(base, lease, "off", last_changed=old, last_updated=now)
+    if include_lease:
+        histories[lease] = [lease_rows]
+
+    voltage_rows = [row(voltage, "230", {"unit_of_measurement": "V"}, start, start)]
+    for index in range(1, 22):
+        updated = start + timedelta(seconds=(now - start).total_seconds() * index / 21)
+        voltage_rows.append(
+            row(
+                voltage,
+                "231" if index % 2 else "230",
+                {"unit_of_measurement": "V"},
+                updated,
+                updated,
+            )
+        )
+    _set_entity(base, voltage, "231", attributes={"unit_of_measurement": "V"}, last_changed=now, last_updated=now)
+    histories[voltage] = [voltage_rows]
+    return histories
+
+
+def test_manual_metered_route_does_not_read_vehicle_soc(base):
+    """A fresh consent and AC meter create a session estimate without consulting vehicle SoC."""
+    from car_charging_execute import execute_car_charging_plan
+    from car_charging_plan import evaluate_car_charging
+
+    settings, store, token = manual_metered_inputs(base)
+    original = base.get_state_wrapper
+
+    def no_soc(entity_id=None, *args, **kwargs):
+        """Fail if the AC-only route attempts to read a vehicle SoC entity."""
+        assert entity_id != settings["soc_entity"], entity_id
+        return original(entity_id=entity_id, *args, **kwargs)
+
+    with patch("car_charging_plan._observation_clock", return_value=base.now_utc), patch.object(base, "get_state_wrapper", side_effect=no_soc):
+        result = resolve_recurring_session(base, now=base.now_utc)
+        report = evaluate_car_charging(base, publish=False)
+        execution = execute_car_charging_plan(base)
+
+    assert result["status"] == "ready", result
+    assert result["session"]["soc_kwh"] == 0
+    assert result["session"]["soc_observed_at"] is None
+    assert result["observation"]["ev_soc"] == 0
+    assert result["observation"]["ev_soc_is_estimate"] is True
+    assert result["observation"]["ev_soc_source"] == "manual_metered_ac_estimate"
+    assert result["observation"]["soc_observed_at"] is None
+    assert result["observation"]["ev_metered_ac_kwh"] == 0
+    assert result["observation"]["ev_ac_target_kwh"] == 5
+    assert report["status"] == "candidate", report
+    assert report["soc_observed_at"] is None
+    assert report["ev_initial_state"]["ev_soc_source"] == "manual_metered_ac_estimate"
+    assert report["requested_ev_ac_target_kwh"] == 5
+    assert abs(report["planning_ev_target_kwh"] - 5 * base.car_charging_loss) < 1e-8
+    assert execution[0] == "Charging", (execution, base.car_charging_report)
+    assert base.car_charging_report["status"] == "applied"
+    saved = store.records[("car_charging", "manual_metered_session")]
+    assert saved["session"]["consent_id"] == token
+
+
+def test_manual_metered_reconsent_does_not_replace_changed_policy_record(base):
+    """A fresh token cannot erase the prior AC ledger when the meter mapping changes."""
+    settings, store, _ = manual_metered_inputs(base)
+    assert resolve_recurring_session(base, settings, now=base.now_utc)["status"] == "ready"
+    key = ("car_charging", "manual_metered_session")
+    original = deepcopy(store.records[key])
+    original_meter_entity = settings["recurring_session"]["energy_entity"]
+
+    settings["recurring_session"]["energy_entity"] = "sensor.other_ev_energy"
+    _set_entity(
+        base,
+        "sensor.other_ev_energy",
+        "250",
+        attributes={"unit_of_measurement": "kWh"},
+        last_changed=base.now_utc,
+        last_updated=base.now_utc,
+    )
+    revoke_manual_consent(base)
+    grant_manual_consent(base, 60, now=base.now_utc)
+
+    blocked = resolve_recurring_session(base, settings, now=base.now_utc)
+
+    assert blocked["status"] == "blocked", blocked
+    assert blocked["reason"] == "recurring_policy_changed_requires_reconsent", blocked
+    assert store.records[key] == original
+    assert not hasattr(base, "_car_charging_manual_consent")
+
+    settings["recurring_session"]["energy_entity"] = original_meter_entity
+    replacement_token = grant_manual_consent(base, 60, now=base.now_utc)
+    resumed = resolve_recurring_session(base, settings, now=base.now_utc)
+    assert resumed["status"] == "ready" and resumed["identity"] != original["session"]["identity"], resumed
+    assert store.records[key]["session"]["consent_id"] == replacement_token
+
+
+def test_manual_metered_accepts_stale_idle_only_with_recorder_corroboration(base):
+    """A clipped stale zero is usable only with stable meter/relay and renewed off lease."""
+    from unit_test import create_predbat
+
+    settings, store, _ = manual_metered_inputs(base)
+    now = base.now_utc
+    histories = manual_metered_idle_history(base, settings, now)
+
+    def recorder(entity, since, end, *, significant_changes_only=True):
+        """Return the requested real-history-shaped window, including all renewals."""
+        assert significant_changes_only is False
+        assert since == now - timedelta(minutes=20)
+        assert end == now
+        return histories.get(entity, [])
+
+    with patch("car_charging_plan._observation_clock", return_value=now), patch.object(base.ha_interface, "get_history_window", side_effect=recorder):
+        accepted = resolve_recurring_session(base, settings)
+
+    assert accepted["status"] == "ready", accepted
+    assert accepted["observation"]["ev_metered_ac_kwh"] == 0
+    assert accepted["observation"]["soc_observed_at"] is None
+    saved = store.records[("car_charging", "manual_metered_session")]
+    assert saved["session"]["meter_baseline"] == 1489.85
+    assert len(histories["sensor.test_voltage"][0]) == 22
+    assert len(histories["binary_sensor." + base.prefix + "_car_charging_slot"][0]) == 22
+
+    candidate = create_predbat()
+    settings, _, _ = manual_metered_inputs(candidate)
+    now = candidate.now_utc
+    histories = manual_metered_idle_history(candidate, settings, now, include_lease=False)
+
+    def voltage_only_recorder(entity, since, end, *, significant_changes_only=True):
+        """Keep voltage/current evidence but omit the independent off-lease renewals."""
+        assert significant_changes_only is False
+        return histories.get(entity, [])
+
+    with patch("car_charging_plan._observation_clock", return_value=now), patch.object(candidate.ha_interface, "get_history_window", side_effect=voltage_only_recorder):
+        rejected = resolve_recurring_session(candidate, settings)
+
+    assert rejected["status"] == "blocked" and rejected["reason"] == "recurring_measurement_invalid", rejected
+    assert not hasattr(candidate, "_car_charging_manual_consent")
+
+
+def test_manual_metered_invalid_observation_clock_revokes_consent(base):
+    """A naive observation clock is rejected and cannot leave temporary authority armed."""
+    settings, _, _ = manual_metered_inputs(base)
+    invalid_clock = base.now_utc.replace(tzinfo=None)
+
+    with patch("car_charging_plan._observation_clock", return_value=invalid_clock):
+        blocked = resolve_recurring_session(base, settings)
+
+    assert blocked["status"] == "blocked" and blocked["reason"] == "recurring_clock_invalid", blocked
+    assert not hasattr(base, "_car_charging_manual_consent")
+
+
+def test_manual_metered_cost_and_now_keep_their_schedule_semantics(base):
+    """COST waits for the cheaper slot while NOW requests the current slot regardless of price."""
+    from car_charging_plan import evaluate_car_charging
+    from unit_test import create_predbat
+
+    starts = {}
+    for priority in ("cost", "now"):
+        local = create_predbat()
+        manual_metered_inputs(local, target_kwh=1)
+        settings = car_settings(local)
+        settings["ev_charging_priority"] = priority
+        local.car_charging_plan_time = [(local.now_utc + timedelta(minutes=60)).strftime("%H:%M:%S")]
+        for offset in range(0, local.forecast_minutes, 5):
+            local.rate_import[local.minutes_now + offset] = 90 if offset < 20 else 2
+            local.rate_export[local.minutes_now + offset] = 0
+
+        with patch("car_charging_plan._observation_clock", return_value=local.now_utc):
+            report = evaluate_car_charging(local, publish=False)
+
+        assert report["status"] == "candidate", (priority, report)
+        starts[priority] = report["proposed_ev_windows"][0]["start"]
+
+    assert starts["cost"] > local.minutes_now, starts
+    assert starts["now"] == local.minutes_now, starts
+
+
+def test_manual_metered_consent_revocation_hands_back_without_soc(base):
+    """Missing manual consent withdraws EV authority and preserves the independent household route."""
+    from car_charging_plan import evaluate_car_charging
+
+    settings, _, _ = manual_metered_inputs(base)
+    revoke_manual_consent(base)
+    original = base.get_state_wrapper
+
+    def no_soc(entity_id=None, *args, **kwargs):
+        """Fail if household handback consults the vehicle SoC entity."""
+        assert entity_id != settings["soc_entity"], entity_id
+        return original(entity_id=entity_id, *args, **kwargs)
+
+    with patch("car_charging_plan._observation_clock", return_value=base.now_utc), patch.object(base, "get_state_wrapper", side_effect=no_soc):
+        report = evaluate_car_charging(base, publish=False)
+
+    assert report["status"] == "household_fallback", report
+    assert report["execution_reason"] == "recurring_consent_missing", report
+    assert report["ev_soc_not_required"] is True, report
+    assert base.car_charging_pending is None
+
+
+def test_manual_metered_allows_only_stale_connection_override(base):
+    """Manual consent may override an old disconnected value, never a fresh disconnect."""
+    from car_charging_execute import execute_car_charging_plan
+    from car_charging_plan import evaluate_car_charging
+
+    settings, _, _ = manual_metered_inputs(base)
+    old = base.now_utc - timedelta(hours=12)
+    _set_entity(base, settings["connection_entity"], "disconnected", last_changed=old, last_updated=old, attributes={"retrievalstatus": "VALID"})
+    with patch("car_charging_plan._observation_clock", return_value=base.now_utc):
+        assert resolve_recurring_session(base, now=base.now_utc)["status"] == "ready"
+        report = evaluate_car_charging(base, publish=False)
+        assert report["status"] == "candidate", report
+        assert execute_car_charging_plan(base)[0] == "Charging", base.car_charging_report
+
+    settings, _, _ = manual_metered_inputs(base)
+    fresh = base.now_utc - timedelta(seconds=10)
+    _set_entity(base, settings["connection_entity"], "disconnected", last_changed=fresh, last_updated=fresh, attributes={"retrievalstatus": "VALID"})
+    result = resolve_recurring_session(base, now=base.now_utc)
+    assert result["status"] == "blocked" and result["reason"] == "connection_not_confirmed", result
+    assert not hasattr(base, "_car_charging_manual_consent")
+
+
+def test_manual_metered_revokes_for_permission_fault_and_meter_reset(base):
+    """Permission loss, configured telemetry fault or counter reversal revoke the same token."""
+    for fault in ("permission", "quality", "meter_reset", "invalid_power", "invalid_energy_unit", "stale_power"):
+        settings, _, _ = manual_metered_inputs(base)
+        if fault == "permission":
+            _set_entity(base, settings["permission_entity"], "off")
+        elif fault == "quality":
+            _set_entity(base, settings["connection_entity"], "connected", attributes={"retrievalstatus": "INVALID"})
+        elif fault == "meter_reset":
+            assert resolve_recurring_session(base, now=base.now_utc)["status"] == "ready"
+            _set_entity(base, "sensor.test_ev_energy", "99", attributes={"unit_of_measurement": "kWh"})
+        elif fault == "invalid_energy_unit":
+            _set_entity(base, "sensor.test_ev_energy", "100", attributes={"unit_of_measurement": "J"})
+        elif fault == "stale_power":
+            old = base.now_utc - timedelta(hours=1)
+            _set_entity(base, "sensor.test_ev_power", "0", attributes={"unit_of_measurement": "kW"}, last_changed=old, last_updated=old)
+        else:
+            _set_entity(base, "sensor.test_ev_power", "NaN", attributes={"unit_of_measurement": "kW"})
+
+        result = resolve_recurring_session(base, now=base.now_utc)
+        assert result["status"] == "blocked", (fault, result)
+        assert not hasattr(base, "_car_charging_manual_consent"), fault
+
+
+def test_manual_metered_restart_expiry_and_stall_notification(base):
+    """Consent never survives expiry/restart, and a stalled relay sends one stop notice."""
+    _, store, _ = manual_metered_inputs(base, consent_minutes=5)
+    assert resolve_recurring_session(base, now=base.now_utc)["status"] == "ready"
+    expired = resolve_recurring_session(base, now=base.now_utc + timedelta(minutes=5))
+    assert expired["status"] == "blocked" and expired["reason"] == "recurring_consent_missing", expired
+    assert not hasattr(base, "_car_charging_manual_consent")
+
+    manual_metered_inputs(base, consent_minutes=60)
+    assert resolve_recurring_session(base, now=base.now_utc)["status"] == "ready"
+    revoke_manual_consent(base)
+    restarted = resolve_recurring_session(base, now=base.now_utc + timedelta(minutes=1))
+    assert restarted["status"] == "blocked" and restarted["reason"] == "recurring_consent_missing", restarted
+
+    settings, _, _ = manual_metered_inputs(base, consent_minutes=60)
+    start = base.now_utc
+    assert resolve_recurring_session(base, now=start)["status"] == "ready"
+    _set_entity(base, settings["relay_entity"], "on", last_changed=start)
+    later = start + timedelta(seconds=601)
+    _set_entity(base, "sensor.test_ev_power", "0", last_updated=later, last_changed=later, attributes={"unit_of_measurement": "kW"})
+    notices = []
+
+    async def notify(message):
+        """Capture the user-facing stop notice without external notification I/O."""
+        notices.append(message)
+
+    base.async_call_notify = notify
+    stopped = resolve_recurring_session(base, now=later)
+    assert stopped["status"] == "blocked" and stopped["reason"] == "recurring_meter_stopped", stopped
+    assert len(notices) == 1 and "no AC energy delivery" in notices[0]
+    assert not hasattr(base, "_car_charging_manual_consent")
+    assert resolve_recurring_session(base, now=later + timedelta(minutes=1))["reason"] == "recurring_consent_missing"
+    assert len(notices) == 1
+
+
+def test_manual_metered_ac_target_default_boundaries_and_completion(base):
+    """The AC target defaults to 22 kWh, accepts 1 kWh, and stops on measured AC delivery."""
+    settings, store, _ = manual_metered_inputs(base, target_kwh=1)
+    start = base.now_utc
+    first = resolve_recurring_session(base, now=start)
+    assert first["status"] == "ready" and first["observation"]["ev_ac_target_kwh"] == 1, first
+
+    relay_on = start + timedelta(minutes=1)
+    delivered_at = start + timedelta(minutes=10)
+    _set_entity(base, settings["relay_entity"], "on", last_changed=relay_on, last_updated=relay_on)
+    _set_entity(base, settings["recurring_session"]["power_entity"], "6.77", attributes={"unit_of_measurement": "kW"}, last_changed=delivered_at, last_updated=delivered_at)
+    _set_entity(base, settings["recurring_session"]["energy_entity"], "101", attributes={"unit_of_measurement": "kWh"}, last_changed=delivered_at, last_updated=delivered_at)
+    completed = resolve_recurring_session(base, now=delivered_at)
+    assert completed["status"] == "ready" and completed["observation"]["session_complete"] is True, completed
+    assert completed["observation"]["ev_metered_ac_kwh"] == 1
+    assert not hasattr(base, "_car_charging_manual_consent")
+    saved = store.records[("car_charging", "manual_metered_session")]
+    assert saved["active"] is False and saved["invalid"] == "recurring_target_met"
+    assert resolve_recurring_session(base, now=delivered_at + timedelta(minutes=1))["reason"] == "recurring_consent_missing"
+
+    settings, _, _ = manual_metered_inputs(base, target_kwh=22)
+    default_target = resolve_recurring_session(base, now=start)
+    assert default_target["status"] == "ready" and default_target["observation"]["ev_ac_target_kwh"] == 22, default_target
+
+
+def test_manual_metered_staged_lease_dies_with_consent(base):
+    """Execution cannot renew a staged EV command after the one-session token is revoked."""
+    from car_charging_execute import execute_car_charging_plan
+    from car_charging_plan import evaluate_car_charging
+
+    manual_metered_inputs(base, target_kwh=1)
+    with patch("car_charging_plan._observation_clock", return_value=base.now_utc):
+        report = evaluate_car_charging(base, publish=False)
+        assert report["status"] == "candidate", report
+        revoke_manual_consent(base)
+        result = execute_car_charging_plan(base)
+
+    assert result is None or result[0] != "Charging", (result, base.car_charging_report)
+    assert base.car_charging_execution is None
 
 
 def test_recurring_native_ready_and_dst(base):
@@ -3984,6 +4356,14 @@ def run_car_planning_recurring_tests(base):
         return False
 
     for test in (
+        test_manual_metered_route_does_not_read_vehicle_soc,
+        test_manual_metered_cost_and_now_keep_their_schedule_semantics,
+        test_manual_metered_consent_revocation_hands_back_without_soc,
+        test_manual_metered_allows_only_stale_connection_override,
+        test_manual_metered_revokes_for_permission_fault_and_meter_reset,
+        test_manual_metered_restart_expiry_and_stall_notification,
+        test_manual_metered_ac_target_default_boundaries_and_completion,
+        test_manual_metered_staged_lease_dies_with_consent,
         test_now_soc_clock_boundary,
         test_now_soc_retry_guards,
         test_now_waits_for_draw,
@@ -4105,4 +4485,26 @@ def run_car_planning_recurring_tests(base):
         fresh = create_predbat()
         with patch("car_charging_plan._observation_clock", side_effect=lambda: fresh.now_utc):
             test(fresh)
+    return False
+
+
+def run_car_charging_manual_metered_tests(base):
+    """Run focused AC-only recurring tests against fresh native fixtures."""
+    from unit_test import create_predbat
+
+    tests = (
+        test_manual_metered_route_does_not_read_vehicle_soc,
+        test_manual_metered_reconsent_does_not_replace_changed_policy_record,
+        test_manual_metered_accepts_stale_idle_only_with_recorder_corroboration,
+        test_manual_metered_invalid_observation_clock_revokes_consent,
+        test_manual_metered_cost_and_now_keep_their_schedule_semantics,
+        test_manual_metered_consent_revocation_hands_back_without_soc,
+        test_manual_metered_allows_only_stale_connection_override,
+        test_manual_metered_revokes_for_permission_fault_and_meter_reset,
+        test_manual_metered_restart_expiry_and_stall_notification,
+        test_manual_metered_ac_target_default_boundaries_and_completion,
+        test_manual_metered_staged_lease_dies_with_consent,
+    )
+    for test in tests:
+        test(create_predbat())
     return False

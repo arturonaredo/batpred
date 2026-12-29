@@ -152,6 +152,7 @@ def execution_fingerprint(base):
         # _evidence/validate_template independently reject changed capabilities.
         payload["set_charge_freeze"] = False
     payload["settings"] = read_car_charging_config(base)
+    payload["manual_ac_target_kwh"] = base.get_arg("car_charging_ac_energy_kwh", 22)
     payload["native_charger_control_conflict"] = native_charger_control_conflict(base)
     from car_charging_config import measurement_policy
 
@@ -207,6 +208,8 @@ def economic_input_fingerprint(base, options, native_snapshot):
     steps = range(0, base.forecast_minutes, PREDICT_STEP)
     option_names = (
         "ev_soc",
+        "ev_target_kwh",
+        "ev_ac_target_kwh",
         "ev_charging_priority",
         "arrival",
         "deadline",
@@ -418,15 +421,31 @@ def _evidence(base, allow_read_only_transition=False):
     allowed = entities["connection_entity_states"]
     from car_charging_observation import vehicle_state_valid, log_connection_warning
 
-    _require(closed_confirmation or vehicle_state_valid(settings, connection, base.args), "connection_not_confirmed")
+    manual_config = settings.get("recurring_session")
+    manual_metered = isinstance(manual_config, dict) and manual_config.get("manual_metered") is True
+    observation = options.get("confirmed_observation") or {}
+    connection_valid = closed_confirmation or vehicle_state_valid(settings, connection, base.args)
+    _require(connection_valid, "connection_not_confirmed")
     if recurring_enabled(settings):
-        observation = options.get("confirmed_observation") or {}
         acknowledged = (
             observation.get("connection_error_acknowledged") is True and connection is not None and connection["state"] == observation.get("connection_error_state") and connection["last_updated"] == _stamp(observation["connection_error_observed_at"])
         )
     else:
         acknowledged = _acknowledged_stop_state(settings, connection, _clock())
-    _require(closed_confirmation or acknowledged or (isinstance(allowed, (list, tuple)) and bool(allowed) and connection["state"] in allowed), "connection_not_confirmed")
+    if manual_metered and observation.get("manual_connection_override") is True:
+        from car_charging_config import measurement_policy
+
+        connection_age = (_clock() - connection["value_last_changed"]).total_seconds() if connection is not None else -1
+        same_observation = (
+            connection is not None
+            and connection["state"] == observation.get("connection_state")
+            and connection["last_changed"] == _stamp(observation.get("connection_last_changed"))
+            and connection["last_updated"] == _stamp(observation.get("connection_last_updated"))
+        )
+        stale_override = same_observation and isinstance(allowed, (list, tuple)) and bool(allowed) and connection["state"] not in allowed and connection_age > measurement_policy(base)["soc_recent_seconds"]
+        _require(stale_override, "connection_not_confirmed")
+    else:
+        _require(closed_confirmation or acknowledged or (isinstance(allowed, (list, tuple)) and bool(allowed) and connection["state"] in allowed), "connection_not_confirmed")
     if not closed_confirmation:
         log_connection_warning(base, settings, connection)
     options["connection_error_acknowledged"] = acknowledged
@@ -490,7 +509,7 @@ def _ev_permitted(base, options, relay, now, on):
     _require(base.soc_kw > options["pause"] * base.soc_max / 100, "ev_pause_threshold")
     if (options.get("confirmed_observation") or {}).get("vehicle_finishing"):
         _require(relay["state"] == "on", "ev_finishing_requires_active_relay")
-    _require(options["ev_soc"] < base.car_charging_limit[0], "ev_target_already_reached")
+    _require(options["ev_soc"] < options.get("ev_target_kwh", base.car_charging_limit[0]), "ev_target_already_reached")
     session = options["settings"]["session"]
     _require(_stamp(session["available_from"]) <= now < _stamp(session["departure"]), "ev_outside_session")
     if relay["state"] == "off":
@@ -532,7 +551,7 @@ def _candidate(base, pending, inverter, now, minute, current_options=None):
         _require(partial_metadata_valid(base, report), "partial_target_not_authorised")
         _require(pending.get("partial_fingerprint") == partial_fingerprint(report), "partial_evidence_changed")
     else:
-        _require(not report.get("partial_target_authorised") and (report.get("planning_ev_target_kwh") in (None, base.car_charging_limit[0])), "partial_target_not_authorised")
+        _require(not report.get("partial_target_authorised") and (report.get("planning_ev_target_kwh") in (None, pending["options"].get("ev_target_kwh", base.car_charging_limit[0]))), "partial_target_not_authorised")
     checks = report.get("native_checks", {})
     _require(set(checks) == {"nominal", "pv10"}, "native_checks_missing")
     _require(all(check.get("passed") is True and check.get("checked_minutes") == base.forecast_minutes for check in checks.values()), "native_checks_failed")
@@ -614,7 +633,7 @@ def _candidate(base, pending, inverter, now, minute, current_options=None):
         "battery_window_still_active",
     )
     _require(command["start"] <= minute < command["end"], "current_command_expired")
-    if pending["options"]["ev_charging_priority"] == "now" and not closed and pending["options"]["ev_soc"] < base.car_charging_limit[0] - 0.002:
+    if pending["options"]["ev_charging_priority"] == "now" and not closed and pending["options"]["ev_soc"] < pending["options"].get("ev_target_kwh", base.car_charging_limit[0]) - 0.002:
         _require(command["ev_on"], "immediate_start_not_validated")
     if pending["options"]["ev_charging_priority"] == "solar" and command["ev_on"]:
         _require(command["target_soc"] == 0 and not command["freeze"], "solar_requires_demand")
