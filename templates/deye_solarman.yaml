@@ -174,6 +174,26 @@ pred_bat:
   # Set num_cars to 1 only after configuring the charger and per-car inputs.
   # Planning a car does not install a Home Assistant relay automation.
   num_cars: 0
+  # Optional, manual AC-metered recurring session (keep disabled until commissioned).
+  # This is not vehicle SoC; consent is a fresh, temporary switch off/on action.
+  #car_charging_plan_mode: "apply"
+  #car_charging_control_model: "deye_solarman"
+  #car_charging_control_authorised: true
+  #car_charging_executor_verified: true  # only after independent executor lease verification
+  #car_charging_household_fallback: true
+  #car_charging_priority: "cost"  # "now" means immediate request, not price ranking
+  #car_charging_plan_time:
+  #  - "05:40:00"
+  #car_charging_recurring_session:
+  #  enabled: true
+  #  manual_metered: true
+  #  policy_authorised_at: "2026-12-29T00:00:00+00:00"  # replace with current approval timestamp
+  #  energy_entity: sensor.tuya_ev_energy
+  #  power_entity: sensor.tuya_ev_power
+  # Keep the 6000 W whole-site import limit, domestic battery pause/restart
+  # thresholds (20%/25% example), configured 6.77 kW EV rate and existing
+  # nominal/PV10 and execution lease checks. Supply connection, permission,
+  # relay and grid-support mappings before enabling this route.
   # Daily/session metered charging energy, used to separate car and household load:
   #car_charging_energy: 're:(sensor.myenergi_zappi_[0-9a-z]+_charge_added_session|sensor.wallbox_portal_added_energy)'
   # One entry per car: its connection/planned-state sensor, not a switch to write.

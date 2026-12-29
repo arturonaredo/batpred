@@ -95,6 +95,8 @@ as session evidence remain values of their documented flat argument.
 | `car_charging_home` | Optional vehicle tracker; only `home` counts as present. |
 | `car_charging_partial_target` | Default false; separately authorise a validated partial shared-support apply target while retaining the original request and shortfall. |
 | `car_charging_recurring_session` | Off-by-default standing policy, mutually exclusive with dated and confirmed sessions; see below. |
+| `car_charging_manual_consent_minutes` | Native UI duration for one manual-metered consent; 5–720 minutes, default 480. |
+| `car_charging_ac_energy_kwh` | Native UI AC-meter target for the manual route; 1–22 kWh, default 22. This is not a vehicle SoC target. |
 | `battery_min_window_minutes` | Optional override of the native saved battery minimum-window select; see below. |
 
 Entity-valued car mappings follow native car order. This does not extend the
@@ -612,6 +614,83 @@ It is mutually exclusive with `car_charging_session` and
 `car_charging_confirmed_session`. It requires apply, shared local grid support,
 `car_charging_control_authorised: true` and `car_charging_household_fallback: true`.
 It does not attest to commissioning or manufacture daily operator confirmations.
+
+Set the optional `manual_metered: true` member only when vehicle SoC is not
+available or trusted and a dedicated charger-side AC meter is configured. This
+selects an isolated route: it does not read the mapped vehicle SoC, and it does
+not persist the consent token. `switch.predbat_car_charging_manual_consent`
+grants one in-memory session only on a fresh off-to-on action. The switch stays
+visible after expiry, but a restored/on state cannot grant again; turn it off and
+on for fresh consent. Turning it off, restarting Predbat, reaching the configured
+expiry, or reaching the AC target withdraws EV authority.
+
+The route requires a cumulative AC-energy counter and normally requires a fresh
+charger-power reading with compatible Wh/kWh and W/kW units. It establishes a
+counter baseline while the relay is OFF and power is idle. If relay, counter and
+zero-power readings are stale, a baseline is accepted only when a 20-minute
+Recorder window proves their clipped values stayed unchanged and the independent
+Predbat lease stayed OFF with renewed rows. A configured
+`car_charging_breaker_witness` must also corroborate zero current, no fault and a
+recent voltage change. Old timestamps or voltage activity alone never prove idle.
+The configured AC target (1–22 kWh, default 22) is measured from that baseline.
+This is energy at the socket, not usable pack capacity. Only the private solver
+copy can expand to represent that budget; the configured battery size is unchanged.
+Changing the budget requires a fresh grant with the relay off. The earlier of
+consent expiry and departure bounds the lease. A new grant invalidates old plans.
+Predbat uses delivered AC energy times the configured `car_charging_loss` only
+as a **planning estimate**; reports keep `soc_observed_at` empty and label the
+value `manual_metered_ac_estimate`. The estimate is never presented as observed
+vehicle SoC. Counter resets, contradictory or invalid readings, uncorroborated
+stale power, invalid connection-quality data, fresh disconnects, permission loss
+and missing consent block the session.
+
+A stale but otherwise valid connection state can be overridden only while this
+manual token remains active. A fresh disconnection or invalid/unavailable state
+cannot. If the relay is ON without meter progress for
+`car_charging_meter_stall_seconds` (default 600), Predbat revokes consent and
+sends one stop notification through configured `notify_devices`; meter evidence
+is not an instantaneous electrical safety cutoff.
+
+This mode still uses the normal coupled battery/EV solver, native nominal and
+PV10 replays, dispatch lease, current connection/permission/relay checks and
+household handback. It does not relax the 6000 W site limit or domestic battery
+pause/restart thresholds. Keep the existing 6.77 kW car charge model and the
+configured AC counter as the source of actual delivered energy. `cost` schedules
+against the next configured departure time (for example 05:40); `now` requests a
+validated immediate start without ranking by tariff. Neither bypasses the
+electrical guards or directly switches the charger.
+
+Minimal opt-in `apps.yaml` fragment (replace every example entity and refresh the
+policy timestamp when you explicitly approve the standing configuration):
+
+```yaml
+car_charging_plan_mode: "apply"
+car_charging_control_model: "deye_solarman"
+car_charging_control_authorised: true
+car_charging_executor_verified: true  # only after independently commissioning the lease consumer
+car_charging_household_fallback: true
+car_charging_priority: "cost"  # choose "now" for an immediate, price-independent request
+car_charging_plan_time:
+  - "05:40:00"
+car_charging_recurring_session:
+  enabled: true
+  manual_metered: true
+  policy_authorised_at: "2026-12-29T00:00:00+00:00"  # replace with the current offset-aware approval time
+  energy_entity: sensor.tuya_ev_energy
+  power_entity: sensor.tuya_ev_power
+# Optional, required only to corroborate stale-but-idle breaker telemetry:
+car_charging_breaker_witness:
+  voltage_entity: sensor.ev_breaker_voltage
+  current_entity: sensor.ev_breaker_current
+  fault_entity: binary_sensor.ev_breaker_fault
+```
+
+The surrounding one-car profile must also provide the existing supported
+`car_charging_relay`, `car_charging_plugged`, `car_charging_permission`,
+`inverter_grid_support`, inverter and household/PV mappings. The AC meter must
+measure the EV branch, not an unrelated household total. Keep control verification,
+the independent executor lease verification and all inverter/site protections
+truthful for the installation; this example is not a commissioning procedure.
 
 The first car's native `car_charging_plan_time` and configured `timezone` define
 the next local deadline, including 23/25-hour days. Target, priority and partial

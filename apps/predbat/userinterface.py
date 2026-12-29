@@ -995,6 +995,7 @@ class UserInterface:
             if ("entity" in item) and (item["entity"] in entities):
                 value = item["value"]
                 entity = item["entity"]
+                was_on = value is True
 
                 if service == "turn_on":
                     value = True
@@ -1002,6 +1003,23 @@ class UserInterface:
                     value = False
                 elif service == "toggle" and isinstance(value, bool):
                     value = not value
+
+                if item["name"] == "car_charging_manual_consent":
+                    from car_charging_consent import grant_manual_consent, revoke_manual_consent
+
+                    if value is False:
+                        revoke_manual_consent(self)
+                    elif value is True and not was_on:
+                        duration = self.get_arg("car_charging_manual_consent_minutes", 480)
+                        now = getattr(self, "now_utc_exact", self.now_utc)
+                        try:
+                            grant_manual_consent(self, duration, now=now)
+                        except ValueError as error:
+                            revoke_manual_consent(self)
+                            self.log("Warn: manual EV consent was not granted: {}".format(error))
+                            value = False
+                            await self.async_expose_config(item["name"], value, event=True, force=True)
+                            continue
 
                 # Check if value has changed
                 if item.get("value", None) != value:
@@ -1350,7 +1368,7 @@ class UserInterface:
                             if item.get("oldname", "") == name:
                                 self.log("Restore setting from old name {} to new name {}".format(name, item["name"]))
                                 current = item
-                    if current:
+                    if current and current.get("save", True):
                         item_value = settings[name]
                         if current.get("value", None) != item_value:
                             # self.log("Restore saved setting: {} = {} (was {})".format(name, item_value, current.get("value", None)))
@@ -1394,7 +1412,7 @@ class UserInterface:
         filepath_p = filepath_p + "/" + filename
 
         with open(filepath, "w") as file:
-            yaml.dump(self.CONFIG_ITEMS, file)
+            yaml.dump([item for item in self.CONFIG_ITEMS if item.get("save", True)], file)
         self.log("Saved Predbat settings to {}".format(filepath_p))
         if self.get_arg("set_system_notify"):
             await self.async_call_notify(f"{self.prefix.capitalize()} settings saved to {filename}")
@@ -1825,11 +1843,21 @@ class UserInterface:
                 continue
 
             # Get from current state, if not from HA directly
-            ha_value = item.get("value", None)
+            runtime_only = item.get("runtime_only", False)
+            ha_value = item.get("value")
+            if runtime_only and (load_config or register or ha_value is None):
+                # Only a switch edge can grant consent. A periodic refresh is not an edge.
+                if name == "car_charging_manual_consent":
+                    from car_charging_consent import revoke_manual_consent
+
+                    revoke_manual_consent(self)
+                    ha_value = False
+                else:
+                    ha_value = item.get("default")
             # The update entity is synthesised after release discovery and is explicitly
             # non-restorable. Looking in history when its current state is absent registers
             # an empty 30-day query with HAHistory, which then retries every two minutes.
-            if ha_value is None and type != "update":
+            if ha_value is None and type != "update" and not runtime_only:
                 ha_value = self.load_previous_value_from_ha(entity)
 
             # Update drop down menu

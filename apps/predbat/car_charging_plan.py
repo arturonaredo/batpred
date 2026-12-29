@@ -237,6 +237,8 @@ def _options(base):
     from car_charging_recurring import recurring_enabled, resolve_recurring_session
 
     recurring = None
+    recurring_config = settings.get("recurring_session")
+    manual_metered = isinstance(recurring_config, dict) and recurring_config.get("manual_metered") is True
     if recurring_enabled(settings):
         if "session" in settings or "confirmed_session" in settings:
             raise ValueError("Recurring and dated sessions are mutually exclusive")
@@ -277,7 +279,9 @@ def _options(base):
     # (car_charging_manual_soc_kwh) overrides the live entity so a deliberate
     # user setting is never silently replaced.
     relay_payload = _read_entity_state(base, relay_entity) if relay_entity else None
-    soc_payload = _read_entity_state(base, soc_entity) if soc_entity else None
+    # The explicitly opted-in AC-counter route must not read vehicle SoC at all.
+    # Its session-relative estimate is supplied by the recurring resolver below.
+    soc_payload = _read_entity_state(base, soc_entity) if soc_entity and not manual_metered else None
     connection_payload = _read_entity_state(base, connection_entity) if connection_entity else None
     permission_payload = _read_entity_state(base, permission_entity) if permission_entity else None
     # Predbat's forecast reference is floored to five minutes. A real observation
@@ -383,6 +387,18 @@ def _options(base):
                 else:
                     ev_soc = ev_soc_kwh
                     ev_soc_source = "entity_cache"
+    ev_target_kwh = base.car_charging_limit[0]
+    ev_ac_target_kwh = None
+    if manual_metered:
+        if not confirmed_observation or confirmed_observation.get("ev_soc_is_estimate") is not True or confirmed_observation.get("soc_observed_at") is not None:
+            raise ValueError("Manual metered EV planning requires a non-observed AC-derived estimate")
+        ev_ac_target_kwh = _number(base.get_arg("car_charging_ac_energy_kwh", 22), "manual_ac_target", 1, 22)
+        efficiency = _number(base.car_charging_loss, "ev_efficiency", 0.001, 1)
+        ev_target_kwh = ev_ac_target_kwh * efficiency
+        if confirmed_observation.get("session_complete") is True:
+            ev_target_kwh = ev_soc
+        if ev_soc is None or ev_target_kwh < ev_soc - 0.002:
+            raise ValueError("Manual metered EV target is behind its AC-derived estimate")
     arrival = _aware(session["available_from"], "available_from") if isinstance(session["available_from"], datetime) else _parse_entity_timestamp(session["available_from"], "available_from")
     departure = _aware(session["departure"], "departure") if isinstance(session["departure"], datetime) else _parse_entity_timestamp(session["departure"], "departure")
     if arrival >= departure or (departure - now).total_seconds() > base.forecast_minutes * 60:
@@ -456,6 +472,9 @@ def _options(base):
         "planning_alignment_seconds": (observed_now - now).total_seconds(),
         "ev_soc": ev_soc,
         "ev_soc_source": ev_soc_source,
+        "ev_target_kwh": ev_target_kwh,
+        "ev_ac_target_kwh": ev_ac_target_kwh,
+        "manual_metered": manual_metered,
         "stale_soc": stale_soc,
         "allow_stale_shadow_soc": settings.get("allow_stale_shadow_soc", False),
         "soc_observed_at": soc_observed_at,
@@ -2092,11 +2111,18 @@ def evaluate_car_charging(base, publish=True, *, retry_observed=False):
         stage = "evidence"
         model_base = base
         execution_requirements = []
+        if options.get("manual_metered") or (options["control_model"] == "deye_tou" and options["mode"] == "shadow"):
+            model_base = copy(base)
+        if options.get("manual_metered"):
+            # Only the solver copy represents AC-session progress, not the physical pack.
+            model_base.car_charging_battery_size = list(base.car_charging_battery_size)
+            model_base.car_charging_battery_size[0] = max(base.car_charging_battery_size[0], options["ev_target_kwh"])
+            model_base.car_charging_limit = list(base.car_charging_limit)
+            model_base.car_charging_limit[0] = options["ev_target_kwh"]
         if options["control_model"] == "deye_tou" and options["mode"] == "shadow":
             # A counterfactual MODEL, never a capability override on the actual
             # inverter. The separate DEYE adapter defines these ToU actions;
             # its commissioning and native command equivalence remain gates.
-            model_base = copy(base)
             model_base.set_charge_freeze = True
             model_base.set_discharge_during_charge = True
             model_base.set_charge_low_power = False
@@ -2140,7 +2166,9 @@ def evaluate_car_charging(base, publish=True, *, retry_observed=False):
             "soc_observation_age_minutes": options["soc_observation_age_minutes"],
             "planning_alignment_seconds": options["planning_alignment_seconds"],
             "initial_battery_soc_kwh": base.soc_kw,
-            "requested_ev_target_kwh": base.car_charging_limit[0],
+            "requested_ev_target_kwh": options["ev_target_kwh"],
+            "requested_ev_ac_target_kwh": options.get("ev_ac_target_kwh"),
+            "ev_metered_ac_kwh": (options.get("confirmed_observation") or {}).get("ev_metered_ac_kwh"),
             "ev_departure_at": (options["settings"] or {}).get("session", {}).get("departure"),
             "session_closed": options["departure_passed"],
             "ev_session_renewed": False,
@@ -2148,7 +2176,7 @@ def evaluate_car_charging(base, publish=True, *, retry_observed=False):
         if options["departure_passed"]:
             # A house-only continuation is not evidence of an EV deadline met.
             # Keep the actual measured SOC; never invent a full/zero EV value.
-            evidence["observed_ev_target_met"] = None if options["ev_soc"] is None or options["ev_soc_source"] == "closed_session_baseline" else options["ev_soc"] >= base.car_charging_limit[0]
+            evidence["observed_ev_target_met"] = None if options["ev_soc"] is None or options["ev_soc_source"] in ("closed_session_baseline", "manual_metered_ac_estimate") else options["ev_soc"] >= options["ev_target_kwh"]
             evidence["target_met_by_departure"] = None
         blockers = _collect_blockers(model_base, options)
         stale_hypothesis = options["mode"] == "shadow" and options["allow_stale_shadow_soc"] and options["stale_soc"] is not None and blockers == ["soc_entity_stale_or_future"] and not options["departure_passed"]
@@ -2167,7 +2195,7 @@ def evaluate_car_charging(base, publish=True, *, retry_observed=False):
         if options["departure_passed"] and not options["house_only"]:
             report = _empty_report("departure_passed")
             report.update(evidence)
-            report["observed_ev_target_met"] = None if options["ev_soc"] is None else options["ev_soc"] >= base.car_charging_limit[0]
+            report["observed_ev_target_met"] = None if options["ev_soc"] is None or options["manual_metered"] else options["ev_soc"] >= options["ev_target_kwh"]
             report["target_met_by_departure"] = None
             report["reason"] = "Dated session closed; a later SOC reading cannot prove the departure target was met on time"
             _publish_report(base, report, publish)

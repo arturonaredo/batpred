@@ -125,6 +125,38 @@ actions:
 mode: single
 ```
 
+## Example: manually consented AC-metered EV session
+
+Use this opt-in only when a reliable vehicle SoC source is unavailable. Configure
+the recurring policy, charger-side cumulative AC-energy sensor and power sensor
+as described in [EV and battery planning](car-battery-planning.md#optional-standing-daily-policy).
+The example schedules by cost before 05:40; use `now` when an immediate request
+should ignore price. Both choices keep the normal battery, 6000 W import,
+nominal/PV10 replay and execution-lease guards.
+
+Add these native Predbat controls to an HA entities card:
+
+```yaml
+type: entities
+title: Manual EV session
+entities:
+  - entity: switch.predbat_car_charging_manual_consent
+    name: Grant one temporary EV session
+  - entity: input_number.predbat_car_charging_manual_consent_minutes
+    name: Consent lifetime (minutes)
+  - entity: input_number.predbat_car_charging_ac_energy_kwh
+    name: AC energy target (kWh)
+```
+
+Turn the consent switch **off**, set the desired duration (5–720 minutes) and
+AC target (1–22 kWh, default 22), then turn it **on** when the EV is plugged in.
+After expiry the switch remains on for visibility but does not re-arm; turn it
+off and on to grant a new session. The AC counter delta is the delivered-energy
+truth. The planner's derived kWh value is explicitly an estimate, never an
+observed vehicle SoC. A reset, fresh disconnect, permission loss or stalled
+counter revokes the session; a configured notification is sent for a stalled
+meter. Do not use a normal household energy total as the dedicated EV meter.
+
 Finally, for simplicity, add the below entities to your HA Dashboard so you can set them when needed:
 
 - Car Max Charge - input_number.car_max_charge

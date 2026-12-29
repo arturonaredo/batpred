@@ -810,6 +810,7 @@ reasoncodes
 rebasable
 rebooked
 reciente
+reconsent
 recp
 redownload
 Referer
@@ -997,6 +998,7 @@ TRGT
 triggerable
 trydan
 tunables
+tuya
 twinx
 typecode
 typecodes
@@ -1110,4 +1112,5 @@ zcat
 zeroline
 zigbee
 zoneinfo
+zoomable
 ümlaut

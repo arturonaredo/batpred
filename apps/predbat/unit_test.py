@@ -106,7 +106,7 @@ from tests.test_car_planning_grid_support import run_car_planning_grid_support_t
 from tests.test_prediction_grid_support import run_prediction_grid_support_tests
 from tests.test_car_planning_actual import run_car_planning_actual_tests
 from tests.test_car_planning_session import run_car_planning_session_tests
-from tests.test_car_planning_recurring import run_car_planning_recurring_tests
+from tests.test_car_planning_recurring import run_car_planning_recurring_tests, run_car_charging_manual_metered_tests
 from tests.test_car_planning_arrival import run_car_planning_arrival_tests
 from tests.test_car_planning_priority import run_car_planning_priority_tests
 from tests.test_car_planning_battery_windows import run_car_planning_battery_windows_tests
@@ -116,6 +116,7 @@ from tests.test_car_planning_config import run_car_planning_config_tests
 from tests.test_car_planning_storage import run_car_planning_storage_tests
 from tests.test_car_planning_migration import run_car_planning_migration_tests
 from tests.test_car_planning_measurements import run_car_planning_measurements_tests
+from tests.test_car_charging_consent import run_car_charging_consent_tests
 from tests.test_car_planning_publication import run_car_planning_publication_tests
 from tests.test_car_executor_contract import run_car_executor_contract_tests
 from tests.test_car_planning_power_matrix import run_car_planning_power_matrix_tests
@@ -892,6 +893,7 @@ def main():
         ("car_planning_storage", run_car_planning_storage_tests, "Retained physical evidence migration", False),
         ("car_planning_migration", run_car_planning_migration_tests, "Offline native configuration migration", False),
         ("car_planning_measurements", run_car_planning_measurements_tests, "Native meter normalisation and device policy", False),
+        ("car_charging_consent", run_car_charging_consent_tests, "Runtime-only EV consent expiry and native controls", False),
         ("car_planning_publication", run_car_planning_publication_tests, "Native car diagnostics without execution authority", False),
         ("car_executor_contract", run_car_executor_contract_tests, "External EV executor power and evidence acceptance matrix", False),
         ("car_planning_power_matrix", run_car_planning_power_matrix_tests, "EV and battery physical power combinations", False),
@@ -918,6 +920,7 @@ def main():
         ("car_planning_actual", run_car_planning_actual_tests_isolated, "Confirmed sessions and exact native charge ceilings", False),
         ("car_planning_session", run_car_planning_session_tests, "Native domestic handback and durable session evidence", False),
         ("car_planning_recurring", run_car_planning_recurring_tests, "Standing EV policy and durable sensor-derived sessions", False),
+        ("car_charging_manual_metered", run_car_charging_manual_metered_tests, "Temporary-consent AC-only recurring EV sessions", False),
         ("car_planning_arrival", run_car_planning_arrival_tests, "Absent EV demand in the native model without execution authority", False),
         ("car_planning_priority", run_car_planning_priority_tests, "HA charging priority dropdown and immediate plan invalidation", False),
         ("car_planning_battery_windows", run_car_planning_battery_windows_tests, "Configurable battery minimum windows and observed continuity", False),

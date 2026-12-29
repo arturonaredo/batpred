@@ -1379,10 +1379,21 @@ def resolve_recurring_session(base, settings=None, now=None):
     if not recurring_enabled(settings):
         return {"status": "disabled", "reason": None}
     now = _observation_clock() if now is None else now
+    config = settings.get("recurring_session")
     try:
         if not isinstance(now, datetime) or now.utcoffset() is None:
+            if isinstance(config, dict) and config.get("manual_metered") is True:
+                from car_charging_consent import revoke_manual_consent
+
+                revoke_manual_consent(base)
             raise ValueError("recurring_clock_invalid")
         with _LOCK:
+            if isinstance(config, dict) and config.get("manual_metered") is True:
+                from car_charging_manual_metered import resolve_manual_metered_session
+
+                return resolve_manual_metered_session(base, settings, now)
+            if isinstance(config, dict) and config.get("manual_metered") is False:
+                settings = {**settings, "recurring_session": {key: value for key, value in config.items() if key != "manual_metered"}}
             return _resolve(base, settings, now.astimezone(timezone.utc))
     except Exception as exc:
         reason = str(exc) if isinstance(exc, ValueError) and str(exc).startswith("recurring_") else "recurring_evidence_invalid"
