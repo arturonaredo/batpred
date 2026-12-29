@@ -1404,11 +1404,11 @@ def test_household_native_baseline_replays_the_pre_fallback_plan_snapshot(base):
     replayed_native = []
     original_replay = car_charging_plan._replay
 
-    def record_replay(observed_base, options, result, slots, windows, scenario):
+    def record_replay(observed_base, options, result, slots, windows, scenario, **kwargs):
         """Capture the actual native schedule passed into both independent replays."""
         if getattr(result, "status", None) == "ordinary_native_household_plan":
             replayed_native.append((deepcopy(windows[1]), deepcopy(windows[2])))
-        return original_replay(observed_base, options, result, slots, windows, scenario)
+        return original_replay(observed_base, options, result, slots, windows, scenario, **kwargs)
 
     def search_mutates_native_state(*_args):
         """Model a fallback candidate builder replacing shared plan fields after the snapshot."""
@@ -1749,9 +1749,9 @@ def test_household_direct_demand_counterfactual_can_fail_cap_without_blocking_ca
             return SimpleNamespace(actions=(), status="bounded_no_plan", total_cost=None), slots
         return result, slots
 
-    def replay_with_counterfactual_cap_failure(observed_base, options, result, slots, windows, scenario):
+    def replay_with_counterfactual_cap_failure(observed_base, options, result, slots, windows, scenario, **kwargs):
         """Keep real replay accounting, but model a Demand-only site-cap violation."""
-        check = original_replay(observed_base, options, result, slots, windows, scenario)
+        check = original_replay(observed_base, options, result, slots, windows, scenario, **kwargs)
         if result.actions and all(action.battery_mode == "demand" for action in result.actions):
             check["passed"] = False
             check["reasons"] = ["site_import_exceeded"]
@@ -1788,11 +1788,11 @@ def test_household_direct_demand_replay_runs_when_solver_finds_no_candidate(base
         _, slots = original_build(observed_base, options)
         return SimpleNamespace(actions=(), status="bounded_no_plan", total_cost=None), slots
 
-    def record_demand_replay(observed_base, options, result, slots, windows, scenario):
+    def record_demand_replay(observed_base, options, result, slots, windows, scenario, **kwargs):
         """Keep native replay behavior but expose that both direct-Demand scenarios ran."""
         if result.status == "direct_demand_counterfactual":
             replayed_modes.append((scenario, {action.battery_mode for action in result.actions}))
-        check = original_replay(observed_base, options, result, slots, windows, scenario)
+        check = original_replay(observed_base, options, result, slots, windows, scenario, **kwargs)
         if result.status == "direct_demand_counterfactual":
             check["passed"] = False
             check["reasons"] = ["site_import_exceeded"]
@@ -1846,6 +1846,7 @@ def test_household_failed_economic_gate_resumes_paired_safe_native_plan(base):
 
 def test_household_rejected_candidate_reports_conflict_when_native_replay_fails(base):
     """A cap-failing native schedule is neither silently executed nor replaced with fresh Demand."""
+    from car_charging_household import _replay_native_plan, _snapshot_native_plan, household_options
     from car_charging_execute import execute_car_charging_plan
     from inverter_service_control import dispatch_template
 
@@ -1856,9 +1857,56 @@ def test_household_rejected_candidate_reports_conflict_when_native_replay_fails(
         report = evaluate_car_charging(base, publish=False)
     assert report["status"] == "household_fallback" and base.car_charging_pending is None, report
     comparison = report["native_comparison"]
+
+    with patch("car_charging_plan._observation_clock", return_value=base.now_utc):
+        options = household_options(base, car_settings(base))
+    assert options["import_limit_w"] == 6000
+    snapshot = _snapshot_native_plan(base)
+    assert snapshot is not None
+
+    def replay_with_exact_site_peaks(replay_base, replay_options, result, slots, windows, scenario, *, import_trace=None):
+        """Supply complete paired traces with a passing nominal edge and real PV10 excess."""
+        trace = {offset: (5000.0, 5000.0) for offset in range(0, replay_base.forecast_minutes, 5)}
+        if scenario == 0:
+            trace[5] = (6000.0, 6000.000000000002)
+            reasons = []
+            peak = 6000.000000000002
+        else:
+            trace[5] = (6000.0, 6040.8)
+            trace[15] = (6500.0, 6565.2)
+            reasons = ["site_import_exceeded"]
+            peak = 6565.2
+        if import_trace is not None:
+            import_trace.update(trace)
+        return {
+            "passed": scenario == 0,
+            "reasons": reasons,
+            "checked_minutes": replay_base.forecast_minutes,
+            "peak_import_w": peak,
+            "final_battery_kwh": replay_base.soc_kw,
+            "battery_cycle_kwh": 0.0,
+            "minimum_battery_kwh": replay_base.reserve,
+            "horizon_energy_cost": 0.0,
+        }
+
+    with patch("car_charging_plan._replay", side_effect=replay_with_exact_site_peaks):
+        _, _, native_checks = _replay_native_plan(base, options, snapshot)
+
+    exceedance = {
+        "limit_w": options["import_limit_w"],
+        "first_exceeded_minute": base.minutes_now + 5,
+        "first_exceeded_peak_w": 6040.8,
+        "minutes_over": 10,
+        "peak_minute": base.minutes_now + 15,
+        "peak_w": 6565.2,
+    }
+    assert native_checks["nominal"]["passed"] is True
+    assert "site_import_exceedance" not in native_checks["nominal"]
+    assert native_checks["pv10"]["passed"] is False
+    assert native_checks["pv10"]["site_import_exceedance"] == exceedance
+
     comparison["baseline_passed"] = False
-    comparison["baseline_checks"]["nominal"]["passed"] = False
-    comparison["baseline_checks"]["nominal"]["reasons"] = ["site_import_exceeded"]
+    comparison["baseline_checks"] = native_checks
 
     with patch("car_charging_plan._observation_clock", return_value=base.now_utc), patch("inverter_service_control.dispatch_template", wraps=dispatch_template) as shared_dispatch:
         outcome = execute_car_charging_plan(base)
@@ -1867,6 +1915,8 @@ def test_household_rejected_candidate_reports_conflict_when_native_replay_fails(
     assert shared_dispatch.call_count == 0
     assert base.car_charging_report["status"] == "safety_economics_conflict"
     assert base.car_charging_report["household_native_handoff"] == "blocked"
+    assert base.car_charging_report["native_comparison"]["baseline_checks"]["nominal"]["passed"] is True
+    assert base.car_charging_report["native_comparison"]["baseline_checks"]["pv10"]["site_import_exceedance"] == exceedance
 
 
 def test_household_handoff_failure_retains_original_planner_reason(base):
