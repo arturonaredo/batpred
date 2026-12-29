@@ -273,7 +273,10 @@ def test_switch_watch_update_events(my_predbat):
 
 
 def test_car_charging_manual_consent_switch(my_predbat):
-    """A fresh on edge grants a bounded token; off revokes and expiry cannot re-arm a forgotten switch."""
+    """Keep the original grant across time and restart until explicitly switched off."""
+    from tests.test_car_planning_recurring import RecurringStorage
+    from unittest.mock import patch
+
     failed = False
     item = my_predbat.config_index.get("car_charging_manual_consent")
     if item is None:
@@ -283,20 +286,19 @@ def test_car_charging_manual_consent_switch(my_predbat):
     from car_charging_consent import current_manual_consent
 
     snapshot = _item_snapshot(item)
-    minutes_item = my_predbat.config_index["car_charging_manual_consent_minutes"]
-    minutes_snapshot = _item_snapshot(minutes_item)
+    storage = patch("car_charging_consent._storage", return_value=RecurringStorage())
+    storage.start()
     old_token = getattr(my_predbat, "_car_charging_manual_consent", None)
     try:
         item["value"] = False
-        minutes_item["value"] = 60
         my_predbat.now_utc_exact = my_predbat.now_utc
         run_async(my_predbat.switch_event("event", {"service": "turn_on", "service_data": {"entity_id": [item["entity"]]}}, {}))
         first = current_manual_consent(my_predbat, my_predbat.now_utc_exact)
         if first is None or item["value"] is not True:
             print("ERROR: turning consent on did not grant a token and leave its switch on")
             failed = True
-        elif first["expires_at"] != my_predbat.now_utc_exact + timedelta(minutes=60):
-            print("ERROR: consent did not use the configured one-hour expiry")
+        elif first["expires_at"] is not None:
+            print("ERROR: consent unexpectedly expires")
             failed = True
 
         my_predbat.load_user_config()
@@ -309,26 +311,16 @@ def test_car_charging_manual_consent_switch(my_predbat):
             print("ERROR: a repeated on request re-armed consent without an off/on edge")
             failed = True
 
-        my_predbat.now_utc_exact += timedelta(minutes=60)
-        if current_manual_consent(my_predbat, my_predbat.now_utc_exact) is not None:
-            print("ERROR: expired consent remained active")
-            failed = True
-        run_async(my_predbat.switch_event("event", {"service": "turn_on", "service_data": {"entity_id": [item["entity"]]}}, {}))
-        if current_manual_consent(my_predbat, my_predbat.now_utc_exact) is not None:
-            print("ERROR: an expired but still-on switch re-armed consent")
-            failed = True
-        my_predbat.load_user_config()
-        if item["value"] is not False:
-            print("ERROR: expired consent switch still shown as on")
+        my_predbat.now_utc_exact += timedelta(days=3)
+        my_predbat.__dict__.pop("_car_charging_manual_consent", None)
+        my_predbat.load_user_config(load_config=True)
+        if item["value"] is not True or current_manual_consent(my_predbat, my_predbat.now_utc_exact) != first:
+            print("ERROR: restart lost or replaced consent")
             failed = True
 
         run_async(my_predbat.switch_event("event", {"service": "turn_off", "service_data": {"entity_id": [item["entity"]]}}, {}))
         if current_manual_consent(my_predbat, my_predbat.now_utc_exact) is not None or item["value"] is not False:
             print("ERROR: switching consent off did not revoke its token")
-            failed = True
-        run_async(my_predbat.switch_event("event", {"service": "turn_on", "service_data": {"entity_id": [item["entity"]]}}, {}))
-        if current_manual_consent(my_predbat, my_predbat.now_utc_exact) is None:
-            print("ERROR: a fresh off/on edge did not create a new consent token")
             failed = True
         my_predbat.load_user_config(load_config=True)
         if item.get("value") is not False or current_manual_consent(my_predbat, my_predbat.now_utc_exact) is not None:
@@ -339,7 +331,8 @@ def test_car_charging_manual_consent_switch(my_predbat):
         failed = True
     finally:
         _item_restore(item, snapshot)
-        _item_restore(minutes_item, minutes_snapshot)
+        storage.stop()
+        my_predbat.now_utc_exact = my_predbat.now_utc
         if old_token is None:
             my_predbat.__dict__.pop("_car_charging_manual_consent", None)
         else:

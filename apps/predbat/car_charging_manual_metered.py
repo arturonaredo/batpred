@@ -88,7 +88,7 @@ def _blocked(base, storage, before, record, reason, revoke=True, notice=False):
     from ha import run_async
 
     if revoke:
-        revoke_manual_consent(base)
+        revoke_manual_consent(base, temporary_only=True)
     if record is not None:
         after = deepcopy(record)
         after["active"] = False
@@ -110,8 +110,38 @@ def _blocked(base, storage, before, record, reason, revoke=True, notice=False):
     return {"status": "blocked", "reason": reason}
 
 
+def _vehicle_stop(base, settings, consent, connection, now, max_age):
+    """Only newer physical observations may retire the persistent preference."""
+    from car_charging_plan import _parse_entity_timestamp, _parse_soc_raw, _read_entity_state
+    from car_charging_observation import vehicle_state_valid
+
+    def fresh(field):
+        """Check field-specific measurement time rather than an HA refresh."""
+        entity = settings.get(field + "_observed_at_entity")
+        if not entity:
+            return False
+        stamp = _read_entity_state(base, entity)
+        if not stamp or stamp["last_updated"] > now:
+            return False
+        measured = _parse_entity_timestamp(stamp["state"], field)
+        return consent["granted_at"] < measured <= now and (now - measured).total_seconds() <= max_age
+
+    if "granted_at" not in consent:
+        return None
+    if connection["state"] == settings["recurring_session"].get("unplugged_state") and fresh("connection"):
+        return "connection_not_confirmed"
+    if fresh("soc"):
+        payload = _read_entity_state(base, settings.get("soc_entity"))
+        if payload and payload["last_updated"] <= now and vehicle_state_valid(settings, payload, base.args):
+            capacity = base.car_charging_battery_size[0]
+            value = _parse_soc_raw(payload["state"], settings.get("soc_entity_unit", "%"), capacity)
+            if value is not None and 0 < base.car_charging_limit[0] <= value <= capacity:
+                return "recurring_target_met"
+    return None
+
+
 def _resolve(base, settings, now):
-    """Reconcile a single operator-consented session without reading vehicle SoC."""
+    """Use AC energy for planning and vehicle observations only to stop."""
     from car_charging_plan import _number, _parse_entity_timestamp, _read_entity_state
     from car_charging_observation import valid_connection_state, vehicle_policy, vehicle_state_valid, log_connection_warning
     from car_charging_recurring import (
@@ -173,6 +203,10 @@ def _resolve(base, settings, now):
         return _blocked(base, None, None, None, "recurring_connection_invalid")
     if config.get("unplugged_state") in allowed:
         return _blocked(base, None, None, None, "recurring_unplugged_state_invalid")
+    stop = _vehicle_stop(base, settings, consent, connection, now, measurements["soc_recent_seconds"])
+    if stop:
+        revoke_manual_consent(base)
+        return {"status": "blocked", "reason": stop}
     connection_age = (now - connection["value_last_changed"]).total_seconds()
     if connection["state"] not in allowed and connection_age <= measurements["soc_recent_seconds"]:
         return _blocked(base, None, None, None, "connection_not_confirmed")
@@ -264,7 +298,9 @@ def _resolve(base, settings, now):
         if session["target_ac_kwh"] != target:
             return _blocked(base, storage, before, record, "recurring_policy_changed_requires_reconsent")
         if now >= _parse_entity_timestamp(session["departure"], "session_departure"):
-            return _blocked(base, storage, before, record, "recurring_deadline_expired")
+            if consent["expires_at"] is not None:
+                return _blocked(base, storage, before, record, "recurring_deadline_expired")
+            session["departure"] = next_departure(base, now).isoformat()
         if meter_epoch != record["meter_cycle"]["last_reset"]:
             return _blocked(base, storage, before, record, "recurring_meter_contradiction")
         previous_publication = record["meter_cycle"]["publication"]
@@ -334,8 +370,10 @@ def _resolve(base, settings, now):
         "observed_target_met": None,
     }
     if complete:
-        revoke_manual_consent(base)
-    deadline = min(consent["expires_at"], _parse_entity_timestamp(session["departure"], "session_departure"))
+        revoke_manual_consent(base, temporary_only=True)
+    deadline = _parse_entity_timestamp(session["departure"], "session_departure")
+    if consent["expires_at"] is not None:
+        deadline = min(consent["expires_at"], deadline)
     return {
         "status": "ready",
         "reason": None,
@@ -353,11 +391,11 @@ def _resolve(base, settings, now):
 
 
 def resolve_manual_metered_session(base, settings, now):
-    """Fail closed with a stable reason and revoke the manual token on evidence faults."""
+    """Fail closed without clearing a standing preference on evidence faults."""
     try:
         return _resolve(base, settings, now.astimezone(timezone.utc))
     except Exception as error:
-        revoke_manual_consent(base)
+        revoke_manual_consent(base, temporary_only=True)
         if isinstance(error, ValueError) and str(error).startswith("recurring_"):
             return {"status": "blocked", "reason": str(error)}
         return {"status": "blocked", "reason": "recurring_evidence_invalid"}

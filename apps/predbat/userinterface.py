@@ -1010,10 +1010,9 @@ class UserInterface:
                     if value is False:
                         revoke_manual_consent(self)
                     elif value is True and not was_on:
-                        duration = self.get_arg("car_charging_manual_consent_minutes", 480)
-                        now = getattr(self, "now_utc_exact", self.now_utc)
+                        now = getattr(self, "now_utc_exact", None)
                         try:
-                            grant_manual_consent(self, duration, now=now)
+                            grant_manual_consent(self, None, now=now)
                         except ValueError as error:
                             revoke_manual_consent(self)
                             self.log("Warn: manual EV consent was not granted: {}".format(error))
@@ -1848,16 +1847,15 @@ class UserInterface:
             if runtime_only and (load_config or register or ha_value is None):
                 # Only a switch edge can grant consent. A periodic refresh is not an edge.
                 if name == "car_charging_manual_consent":
-                    from car_charging_consent import revoke_manual_consent
+                    from car_charging_consent import restore_manual_consent
 
-                    revoke_manual_consent(self)
-                    ha_value = False
+                    ha_value = restore_manual_consent(self, getattr(self, "now_utc_exact", None))
                 else:
                     ha_value = item.get("default")
             elif runtime_only and name == "car_charging_manual_consent" and ha_value:
                 from car_charging_consent import current_manual_consent
 
-                ha_value = current_manual_consent(self, self.now_utc_exact) is not None
+                ha_value = current_manual_consent(self, getattr(self, "now_utc_exact", None)) is not None
             # The update entity is synthesised after release discovery and is explicitly
             # non-restorable. Looking in history when its current state is absent registers
             # an empty 30-day query with HAHistory, which then retries every two minutes.

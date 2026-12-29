@@ -1390,7 +1390,7 @@ def resolve_recurring_session(base, settings=None, now=None):
             if isinstance(config, dict) and config.get("manual_metered") is True:
                 from car_charging_consent import revoke_manual_consent
 
-                revoke_manual_consent(base)
+                revoke_manual_consent(base, temporary_only=True)
             raise ValueError("recurring_clock_invalid")
         with _LOCK:
             if isinstance(config, dict) and config.get("manual_metered") is True:

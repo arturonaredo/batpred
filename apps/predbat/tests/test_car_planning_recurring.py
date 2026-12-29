@@ -24,7 +24,7 @@ class RecurringStorage:
 
     async def load(self, module, filename):
         """Return a detached durable record across fresh runtime instances."""
-        assert module == "car_charging" and filename in ("confirmed_session_guard", "recurring_session", "manual_metered_session")
+        assert module == "car_charging" and filename in ("confirmed_session_guard", "recurring_session", "manual_metered_session", "manual_consent")
         return deepcopy(self.records.get((module, filename)))
 
     async def load_checked(self, module, filename):
@@ -33,7 +33,7 @@ class RecurringStorage:
 
     async def save(self, module, filename, data, **kwargs):
         """Require explicit JSON/no-expiry persistence and model rejected writes."""
-        assert module == "car_charging" and filename in ("confirmed_session_guard", "recurring_session", "manual_metered_session")
+        assert module == "car_charging" and filename in ("confirmed_session_guard", "recurring_session", "manual_metered_session", "manual_consent")
         assert kwargs == {"format": "json", "expiry": None}
         if self.fail_save:
             return False
@@ -441,7 +441,38 @@ def test_manual_metered_revokes_for_permission_fault_and_meter_reset(base):
 
 
 def test_manual_metered_restart_expiry_and_stall_notification(base):
-    """Consent never survives expiry/restart, and a stalled relay sends one stop notice."""
+    """Persistent grants roll the deadline, not the budget; legacy grants still expire."""
+    from car_charging_consent import current_manual_consent
+
+    settings, store, token = manual_metered_inputs(base, consent_minutes=None)
+    start = base.now_utc
+    first = resolve_recurring_session(base, settings, now=start)
+    assert first["status"] == "ready", first
+    later = start + timedelta(days=2)
+    _set_entity(base, "sensor.test_ev_power", "0", attributes={"unit_of_measurement": "kW"}, last_changed=later, last_updated=later)
+    rolled = resolve_recurring_session(base, settings, now=later)
+    assert rolled["status"] == "ready" and rolled["identity"] == first["identity"] and rolled["ready_at"] != first["ready_at"], rolled
+    assert current_manual_consent(base, later)["id"] == token
+    settings["soc_entity_unit"] = "%"
+    settings["soc_observed_at_entity"] = "sensor.test_soc_time"
+    _set_entity(base, settings["soc_entity"], "100", attributes={"retrievalstatus": "VALID"}, last_changed=later, last_updated=later)
+    _set_entity(base, "sensor.test_soc_time", start.isoformat(), last_changed=later, last_updated=later)
+    assert resolve_recurring_session(base, settings, now=later)["status"] == "ready"
+    _set_entity(base, "sensor.test_soc_time", later.isoformat(), last_changed=later, last_updated=later)
+    assert resolve_recurring_session(base, settings, now=later)["reason"] == "recurring_target_met"
+    assert current_manual_consent(base, later) is None
+
+    settings, _, token = manual_metered_inputs(base, consent_minutes=None)
+    settings["recurring_session"]["unplugged_state"] = "disconnected"
+    settings["connection_observed_at_entity"] = "sensor.test_connection_time"
+    _set_entity(base, settings["connection_entity"], "disconnected", last_changed=start, last_updated=start, attributes={"retrievalstatus": "VALID"})
+    _set_entity(base, "sensor.test_connection_time", start.isoformat(), last_changed=start, last_updated=start)
+    assert resolve_recurring_session(base, settings, now=start)["status"] == "blocked"
+    assert current_manual_consent(base, start)["id"] == token
+    _set_entity(base, "sensor.test_connection_time", later.isoformat(), last_changed=later, last_updated=later)
+    assert resolve_recurring_session(base, settings, now=later)["reason"] == "connection_not_confirmed"
+    assert current_manual_consent(base, later) is None
+
     _, store, _ = manual_metered_inputs(base, consent_minutes=5)
     assert resolve_recurring_session(base, now=base.now_utc)["status"] == "ready"
     expired = resolve_recurring_session(base, now=base.now_utc + timedelta(minutes=5))

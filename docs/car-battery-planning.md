@@ -95,7 +95,7 @@ as session evidence remain values of their documented flat argument.
 | `car_charging_home` | Optional vehicle tracker; only `home` counts as present. |
 | `car_charging_partial_target` | Default false; separately authorise a validated partial shared-support apply target while retaining the original request and shortfall. |
 | `car_charging_recurring_session` | Off-by-default standing policy, mutually exclusive with dated and confirmed sessions; see below. |
-| `car_charging_manual_consent_minutes` | Native UI duration for one manual-metered consent; 5–720 minutes, default 480. |
+| `car_charging_manual_consent` | Off by default. Manual AC-meter preference without a timer; not a relay command. |
 | `car_charging_ac_energy_kwh` | Native UI AC-meter target for the manual route; 1–22 kWh, default 22. This is not a vehicle SoC target. |
 | `battery_min_window_minutes` | Optional override of the native saved battery minimum-window select; see below. |
 
@@ -617,17 +617,17 @@ It does not attest to commissioning or manufacture daily operator confirmations.
 
 Set the optional `manual_metered: true` member only when vehicle SoC is not
 available or trusted and a dedicated charger-side AC meter is configured. This
-selects an isolated route: it does not read the mapped vehicle SoC, and it does
-not persist the consent token. `switch.predbat_car_charging_manual_consent`
-grants one in-memory session only on a fresh off-to-on action. The next settings
-refresh clears the switch after expiry or revocation. A restored/on state cannot
-grant again. Turning it off, restarting Predbat, reaching the configured
-expiry, or reaching the AC target withdraws EV authority.
+selects an AC-meter route. `switch.predbat_car_charging_manual_consent` saves
+the original grant in Storage across restarts, never from HA switch history.
+Switch it off to cancel. A newer, recent physical observation confirming
+disconnection or vehicle SoC at the configured target clears it automatically.
+Missing or old vehicle data cannot clear it. A stopped or completed AC session
+does not restart just because the switch remains on: switch off and on for a new budget.
 
 Manual COST excludes minutes above `car_charging_plan_max_price` (zero disables
 the ceiling). With a ceiling, missing rates also block charging. A lease cannot
-extend into a prohibited minute. NOW ignores that ceiling. Waiting for cheaper
-rates does not extend consent: grant it late enough to cover the intended window.
+extend into a prohibited minute. NOW ignores that ceiling. The preference can
+be enabled during the day to wait for cheaper rates overnight.
 
 The route requires a cumulative AC-energy counter and normally requires a fresh
 charger-power reading with compatible Wh/kWh and W/kW units. It establishes a
@@ -642,8 +642,9 @@ Before a new session, if only the voltage change is pending, Predbat reports
 The configured AC target (1–22 kWh, default 22) is measured from that baseline.
 This is energy at the socket, not usable pack capacity. Only the private solver
 copy can expand to represent that budget; the configured battery size is unchanged.
-Changing the budget requires a fresh grant with the relay off. The earlier of
-consent expiry and departure bounds the lease. A new grant invalidates old plans.
+Changing the budget requires a fresh grant with the relay off. Departure bounds
+each short lease. The next departure retains the same counter baseline and budget.
+A new grant invalidates old plans.
 Predbat uses delivered AC energy times the configured `car_charging_loss` only
 as a **planning estimate**; reports keep `soc_observed_at` empty and label the
 value `manual_metered_ac_estimate`. The estimate is never presented as observed
@@ -654,7 +655,7 @@ and missing consent block the session.
 A stale but otherwise valid connection state can be overridden only while this
 manual token remains active. A fresh disconnection or invalid/unavailable state
 cannot. If the relay is ON without meter progress for
-`car_charging_meter_stall_seconds` (default 600), Predbat revokes consent and
+`car_charging_meter_stall_seconds` (default 600), Predbat stops that session and
 sends one stop notification through configured `notify_devices`; meter evidence
 is not an instantaneous electrical safety cutoff.
 

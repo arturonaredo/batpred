@@ -58,8 +58,7 @@ class CarChargingConsentTests(unittest.TestCase):
         self.assertFalse(consent["default"])
         self.assertFalse(consent["save"])
         self.assertFalse(consent["restore"])
-        self.assertIsNotNone(duration, "consent expiry control is not exposed")
-        self.assertEqual((duration["min"], duration["max"], duration["default"]), (5, 720, 480))
+        self.assertIsNone(duration)
         self.assertIsNotNone(energy, "AC energy target control is not exposed")
         self.assertEqual((energy["min"], energy["max"], energy["default"]), (1, 22, 22))
 
