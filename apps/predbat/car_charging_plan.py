@@ -618,6 +618,21 @@ def _forecast_efficiency(base, options):
     return base.car_charging_loss if forecast == nominal else base.car_charging_loss * forecast / nominal
 
 
+def manual_price_stop(base, options, start, end):
+    """Return the first unavailable or over-budget minute of a manual COST request."""
+    if not options.get("manual_metered") or options.get("requested_ev_charging_priority", options.get("ev_charging_priority")) != "cost":
+        return end
+    prices = getattr(base, "car_charging_plan_max_price", [0])
+    limit = _number(prices[0], "manual_max_price", 0)
+    if not limit:
+        return end
+    for minute in range(start, end):
+        rate = base.rate_import.get(minute)
+        if isinstance(rate, bool) or not isinstance(rate, (float, int)) or not math.isfinite(rate) or rate > limit:
+            return minute
+    return end
+
+
 def build_candidate(base, options):
     """Search coupled fixed-rate EV and battery decisions using native forecast inputs."""
     from car_charging_solver import BatteryConfig, EVConfig, PlannerConfig, SiteConfig, plan
@@ -646,7 +661,10 @@ def build_candidate(base, options):
         availability=tuple(
             s.index
             for s in slots
-            if options["arrival"] <= s.start_min and s.start_min + s.duration_min <= options["deadline"] and (options.get("ev_charging_priority") != "solar" or _solar_surplus_kwh(base, s.start_min) >= base.car_charging_rate[0] * PREDICT_STEP / 60 - 1e-9)
+            if options["arrival"] <= s.start_min
+            and s.start_min + s.duration_min <= options["deadline"]
+            and manual_price_stop(base, options, base.minutes_now + s.start_min, base.minutes_now + s.start_min + s.duration_min) == base.minutes_now + s.start_min + s.duration_min
+            and (options.get("ev_charging_priority") != "solar" or _solar_surplus_kwh(base, s.start_min) >= base.car_charging_rate[0] * PREDICT_STEP / 60 - 1e-9)
         ),
         pause_battery_percent=options["pause"],
         restart_battery_percent=options["restart"],

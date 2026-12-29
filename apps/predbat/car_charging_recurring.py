@@ -542,7 +542,7 @@ def _restored_breaker_idle(base, settings, config, relay, meter, power, since, n
         return False
 
 
-def _recovery_breaker_witness(base, settings, since, now, max_age, *, silent):
+def _recovery_breaker_witness(base, settings, since, now, max_age, *, silent, waiting=None):
     """Reject live contradictions and require a recorded voltage change for a silent breaker."""
     from car_charging_plan import _parse_entity_timestamp, _read_entity_state
 
@@ -596,8 +596,13 @@ def _recovery_breaker_witness(base, settings, since, now, max_age, *, silent):
                 previous = value
             if previous != current_value or updated != max(start, live["last_updated"]):
                 return False
-            if unit == "V" and (not last_change or not since < last_change == live["last_changed"] or (now - last_change).total_seconds() > min(60, max_age)):
-                return False
+            if unit == "V":
+                if last_change is not None and not since < last_change == live["last_changed"]:
+                    return False
+                if not last_change or (now - last_change).total_seconds() > min(60, max_age):
+                    if waiting is not None and (last_change or live["last_changed"] <= start):
+                        waiting.append("recurring_voltage_pending")
+                    return False
             if unit != "V" and live["last_changed"] >= start:
                 return False
         return True

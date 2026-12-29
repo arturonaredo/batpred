@@ -317,6 +317,10 @@ def test_car_charging_manual_consent_switch(my_predbat):
         if current_manual_consent(my_predbat, my_predbat.now_utc_exact) is not None:
             print("ERROR: an expired but still-on switch re-armed consent")
             failed = True
+        my_predbat.load_user_config()
+        if item["value"] is not False:
+            print("ERROR: expired consent switch still shown as on")
+            failed = True
 
         run_async(my_predbat.switch_event("event", {"service": "turn_off", "service_data": {"entity_id": [item["entity"]]}}, {}))
         if current_manual_consent(my_predbat, my_predbat.now_utc_exact) is not None or item["value"] is not False:

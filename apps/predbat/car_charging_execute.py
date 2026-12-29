@@ -507,11 +507,24 @@ def _solar_observation(base, options, relay, now):
     return {"observed_at": min(observations).isoformat(), "surplus_w": surplus, "required_w": required, "household_load_w": house, "pv_ac_w": pv_ac, "ev_metered_w": ev_power}
 
 
+def _price_deadline(base, options, now, end):
+    """Clip authority to the first prohibited minute, including a partial current minute."""
+    from car_charging_plan import manual_price_stop
+
+    if not options.get("manual_metered"):
+        return end
+    start = math.floor((now - base.midnight_utc).total_seconds() / 60)
+    stop = math.ceil((end - base.midnight_utc).total_seconds() / 60)
+    boundary = manual_price_stop(base, options, start, stop)
+    return end if boundary == stop else max(now, base.midnight_utc + timedelta(minutes=boundary))
+
+
 def _ev_permitted(base, options, relay, now, on):
     """Check hysteresis and exact elapsed OFF seconds independently of battery mode."""
     if not on:
         return
     _require(not options["departure_passed"], "departure_passed")
+    _require(_price_deadline(base, options, now, now + timedelta(seconds=1)) > now, "manual_cost_price_blocked")
     _require(base.soc_kw > options["pause"] * base.soc_max / 100, "ev_pause_threshold")
     if (options.get("confirmed_observation") or {}).get("vehicle_finishing"):
         _require(relay["state"] == "on", "ev_finishing_requires_active_relay")
@@ -1029,6 +1042,7 @@ def execute_car_charging_plan(base):
         session_end = None
         if command["ev_on"]:
             session_end = min(_stamp(pending["options"]["settings"]["session"]["departure"]), _stamp(options["settings"]["session"]["departure"]))
+            session_end = _price_deadline(base, options, now, session_end)
             _require(now < session_end, "session_phase_changed")
             expires = min(expires, session_end)
         if solar:
@@ -1114,6 +1128,7 @@ def publish_car_charging_slot(base, renew=False):
             # Neither a later estimate nor another renewal may extend the
             # original session authority. Honour a shorter live bound too.
             authority_end = min(authority_end, _stamp(receipt["session_authority_until"]), _stamp(options["settings"]["session"]["departure"]))
+            authority_end = _price_deadline(base, options, now, authority_end)
             expires = min(expires, authority_end)
         start = _stamp(receipt["dispatch_midnight"]) + timedelta(minutes=command["start"])
         _require(start <= now < authority_end, "command_authority_expired")

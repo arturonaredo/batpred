@@ -619,10 +619,15 @@ Set the optional `manual_metered: true` member only when vehicle SoC is not
 available or trusted and a dedicated charger-side AC meter is configured. This
 selects an isolated route: it does not read the mapped vehicle SoC, and it does
 not persist the consent token. `switch.predbat_car_charging_manual_consent`
-grants one in-memory session only on a fresh off-to-on action. The switch stays
-visible after expiry, but a restored/on state cannot grant again; turn it off and
-on for fresh consent. Turning it off, restarting Predbat, reaching the configured
+grants one in-memory session only on a fresh off-to-on action. The next settings
+refresh clears the switch after expiry or revocation. A restored/on state cannot
+grant again. Turning it off, restarting Predbat, reaching the configured
 expiry, or reaching the AC target withdraws EV authority.
+
+Manual COST excludes minutes above `car_charging_plan_max_price` (zero disables
+the ceiling). With a ceiling, missing rates also block charging. A lease cannot
+extend into a prohibited minute. NOW ignores that ceiling. Waiting for cheaper
+rates does not extend consent: grant it late enough to cover the intended window.
 
 The route requires a cumulative AC-energy counter and normally requires a fresh
 charger-power reading with compatible Wh/kWh and W/kW units. It establishes a
@@ -632,6 +637,8 @@ Recorder window proves their clipped values stayed unchanged and the independent
 Predbat lease stayed OFF with renewed rows. A configured
 `car_charging_breaker_witness` must also corroborate zero current, no fault and a
 recent voltage change. Old timestamps or voltage activity alone never prove idle.
+Before a new session, if only the voltage change is pending, Predbat reports
+`recurring_voltage_pending` and retries without granting a lease or extending consent.
 The configured AC target (1–22 kWh, default 22) is measured from that baseline.
 This is energy at the socket, not usable pack capacity. Only the private solver
 copy can expand to represent that budget; the configured battery size is unchanged.

@@ -195,10 +195,13 @@ def _resolve(base, settings, now):
         power = normalise_car_meter(base, raw_power, "kW")
         total = _number(float(meter["state"]), "ev_meter_total")
         power_kw = _number(float(power["state"]), "ev_power", 0, rate * (1 + measurements["meter_power_tolerance_percent"] / 100))
+        waiting = []
         if (now - power["last_updated"]).total_seconds() > measurements["soc_recent_seconds"]:
             idle_since = now - timedelta(minutes=20)
             max_age = measurements["meter_stall_seconds"]
-            if not _silent_breaker_idle(base, settings, config, relay, meter, power, idle_since, now, max_age) or not _recovery_breaker_witness(base, settings, idle_since, now, max_age, silent=True):
+            if not _silent_breaker_idle(base, settings, config, relay, meter, power, idle_since, now, max_age):
+                raise ValueError("recurring_power_stale")
+            if not _recovery_breaker_witness(base, settings, idle_since, now, max_age, silent=True, waiting=waiting) and not waiting:
                 raise ValueError("recurring_power_stale")
         if meter["last_changed"] > meter["last_updated"]:
             raise ValueError("recurring_meter_cycle_unproven")
@@ -217,6 +220,10 @@ def _resolve(base, settings, now):
         # A new grant can change the AC budget, never the meter or safety policy.
         if not new_session or not session or before["policy"] != _policy(settings, session["target_ac_kwh"], rate, efficiency):
             return _blocked(base, storage, before, None, "recurring_policy_changed_requires_reconsent")
+    if waiting:
+        if new_session and relay["state"] == "off" and power_kw == 0:
+            return _blocked(base, None, None, None, waiting[0], revoke=False)
+        return _blocked(base, None, None, None, "recurring_measurement_invalid")
     if new_session:
         if relay["state"] != "off" or power_kw > measurements["idle_power_kw"]:
             return _blocked(base, storage, before, before, "recurring_new_baseline_requires_off")

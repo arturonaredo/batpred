@@ -244,6 +244,16 @@ def test_manual_metered_accepts_stale_idle_only_with_recorder_corroboration(base
         return histories.get(entity, [])
 
     with patch("car_charging_plan._observation_clock", return_value=now), patch.object(base.ha_interface, "get_history_window", side_effect=recorder):
+        voltage = histories["sensor.test_voltage"][0]
+        for rows in (voltage[:-2], voltage):
+            histories["sensor.test_voltage"][0] = rows
+            row = rows[-1]
+            stamp = datetime.fromisoformat(row["last_updated"])
+            _set_entity(base, "sensor.test_voltage", row["state"], attributes=row["attributes"], last_changed=stamp, last_updated=stamp)
+            if rows is not voltage:
+                waiting = resolve_recurring_session(base, settings)
+                assert waiting["status"] == "blocked" and waiting["reason"] == "recurring_voltage_pending", waiting
+                assert hasattr(base, "_car_charging_manual_consent") and not store.records
         accepted = resolve_recurring_session(base, settings)
 
     assert accepted["status"] == "ready", accepted
@@ -319,6 +329,7 @@ def test_manual_metered_cost_and_now_keep_their_schedule_semantics(base):
         local.car_charging_limit = [19.53]
         local.car_charging_loss = 0.92
         local.car_charging_rate = [6.77]
+        local.car_charging_plan_max_price = [9.0]
         local.soc_kw = local.inverters[0].soc_kw = local.soc_max * 0.90
         local.inverters[0].soc_percent = 90
         local.car_charging_plan_time = [(local.now_utc + timedelta(minutes=340)).strftime("%H:%M:%S")]
@@ -327,6 +338,14 @@ def test_manual_metered_cost_and_now_keep_their_schedule_semantics(base):
         _set_entity(local, "number.test_support", "6000")
         for offset in range(360):
             local.rate_import[local.minutes_now + offset] = 19.1 if offset < 60 else 8.1
+        from car_charging_execute import _price_deadline
+
+        opts = {"manual_metered": True, "ev_charging_priority": priority}
+        edge = local.midnight_utc + timedelta(minutes=local.minutes_now + 60)
+        local.rate_import[local.minutes_now + 62] = 19.1
+        assert _price_deadline(local, opts, edge, edge + timedelta(minutes=5)) == edge + timedelta(minutes=2 if priority == "cost" else 5)
+        local.rate_import[local.minutes_now + 62] = 8.1
+        assert _price_deadline(local, opts, local.now_utc, edge) == (local.now_utc if priority == "cost" else edge)
         old = local.now_utc - timedelta(days=5)
         _set_entity(local, settings["connection_entity"], "disconnected", last_changed=old, last_updated=old, attributes={"retrievalstatus": "VALID"})
         histories = manual_metered_idle_history(local, settings, local.now_utc)
@@ -335,6 +354,11 @@ def test_manual_metered_cost_and_now_keep_their_schedule_semantics(base):
                 local.low_rates = []
                 assert evaluate_car_charging(local, publish=False)["status"] == "economic_rejected"
             local.low_rates = [{"start": local.minutes_now + 60, "end": local.minutes_now + 360, "average": 8.1}]
+            if priority == "cost":
+                local.car_charging_plan_max_price = [8.0]
+                refused = evaluate_car_charging(local, publish=False)
+                assert not refused.get("proposed_ev_windows"), refused
+                local.car_charging_plan_max_price = [9.0]
             report = evaluate_car_charging(local, publish=False)
             assert report["status"] == "candidate", report
             assert report["requested_ev_ac_target_kwh"] == 22

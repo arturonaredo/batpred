@@ -1854,6 +1854,10 @@ class UserInterface:
                     ha_value = False
                 else:
                     ha_value = item.get("default")
+            elif runtime_only and name == "car_charging_manual_consent" and ha_value:
+                from car_charging_consent import current_manual_consent
+
+                ha_value = current_manual_consent(self, self.now_utc_exact) is not None
             # The update entity is synthesised after release discovery and is explicitly
             # non-restorable. Looking in history when its current state is absent registers
             # an empty 30-day query with HAHistory, which then retries every two minutes.
