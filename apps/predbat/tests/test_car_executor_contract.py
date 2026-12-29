@@ -64,6 +64,12 @@ class ExecutorContractTests(unittest.TestCase):
 
     def test_permission_and_cooldown_boundaries(self):
         """Only exact ON consent can start, and cooldown is inclusive at its boundary."""
+        cases = {case.name: case for case in self.runner.executor_cases(self.limits)}
+        for permission in ("off", "unknown", "unavailable"):
+            case = cases["running_permission_" + permission]
+            self.assertTrue(case.powered)
+            self.assertFalse(self.runner.expected_power_decision(case, self.limits))
+        self.assertFalse(cases["lease_unknown_source"].expected)
         for permission in ("off", "unknown", "unavailable", "true", "ON"):
             self.assertFalse(self.runner.expected_power_decision(self.runner.ExecutorCase("permission", permission=permission), self.limits))
         self.assertFalse(self.runner.expected_power_decision(self.runner.ExecutorCase("early", off_seconds=599.99), self.limits))

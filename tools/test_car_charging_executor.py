@@ -102,6 +102,7 @@ def executor_cases(limits):
             cases.append(ExecutorCase("cooldown_{}_{}".format(value, powered), off_seconds=value, powered=powered))
     for permission in ("off", "unknown", "unavailable", "on"):
         cases.append(ExecutorCase("permission_" + permission, permission=permission))
+        cases.append(ExecutorCase("running_permission_" + permission, permission=permission, powered=True))
     for role in ("grid", "load", "battery"):
         for value in ("unknown", "unavailable", "nan", "inf", "not-a-number"):
             cases.append(ExecutorCase("bad_{}_{}".format(role, value), overrides={role: value}, expected=False))
@@ -112,6 +113,8 @@ def executor_cases(limits):
     for role, value in (("pv", "unavailable"), ("pv", "nan"), ("pv", "-1000")):
         cases.append(ExecutorCase("conservative_{}_{}".format(role, value), overrides={role: value}, expected=True))
     lease_cases = {
+        "unknown_source": {"source": "other"},
+        "missing_source": {"source": None},
         "expired": {"start_delta": -301, "end_delta": -1},
         "future": {"start_delta": 1, "end_delta": 299},
         "overlong": {"start_delta": -1, "end_delta": 300},
@@ -170,10 +173,15 @@ async def run_native(fixture):
     validate_active_variable_order(variables, active_order)
     if "predbat_lease_ok" not in variables or "want_on" not in variables:
         raise ValueError("Executor lease and request variables are required")
-    # Permission is a native top-level condition, not part of want_on. Refuse a
-    # changed condition shape rather than quietly testing a different controller.
-    if automation["conditions"] != [{"condition": "state", "entity_id": entities["automatic"], "state": "on"}]:
-        raise ValueError("Unsupported master permission condition; update the test contract")
+    # Revocation must reach OFF. Do not mask a missing permission check in the template.
+    if automation.get("conditions", []) != []:
+        raise ValueError("Global conditions can block relay shutdown")
+    relay = entities["relay"]
+    branches = automation["actions"][-1]["choose"]
+    for branch, decision, state, service in zip(branches, ("not want_on", "want_on"), ("on", "off"), ("switch.turn_off", "switch.turn_on"), strict=True):
+        conditions = [{"condition": "template", "value_template": "{{ " + decision + " }}"}, {"condition": "state", "entity_id": relay, "state": state}]
+        if branch != {"conditions": conditions, "sequence": [{"action": service, "target": {"entity_id": relay}}]}:
+            raise ValueError("Unexpected relay transition")
     clock = datetime.now(timezone.utc)
     hass = HomeAssistant("/tmp")
     rendered_variables = ScriptVariables({key: template.Template(value, hass) for key, value in variables.items()})
@@ -217,7 +225,7 @@ async def run_native(fixture):
                 decision = rendered.get("want_on")
                 if type(decision) is not bool:
                     raise ValueError("Decision did not render as a boolean")
-                actual = decision and values["automatic"] == "on"
+                actual = decision
                 if actual != expected:
                     failures.append({"case": case.name, "expected": expected, "actual": actual})
             except Exception as error:
