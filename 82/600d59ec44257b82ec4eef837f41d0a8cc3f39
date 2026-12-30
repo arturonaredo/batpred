@@ -1,0 +1,26 @@
+apps/predbat/tests/test_car_planning_recurring.py
+  s_33b8f88a89d827::t_8f81539b85c103 654,4899-4906,4909-4936
+  s_33b8f88a89d827::t_9233e235f009a3 4611,4890-4898,4907-4908,4957
+  s_33b8f88a89d827::t_12aeae02b01fcd 4937-4938
+apps/predbat/car_charging_recurring.py
+  s_33b8f88a89d827::t_e90c0ef659ebb2 165,175-176,178,183-186,188,196
+  s_33b8f88a89d827::t_d8aa0d1844e979 197
+apps/predbat/car_charging_manual_metered.py
+  s_33b8f88a89d827::t_e90c0ef659ebb2 421
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "82600d59ec44257b82ec4eef837f41d0a8cc3f39",
+  "prompts": {},
+  "sessions": {
+    "s_33b8f88a89d827": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7a2135f5fferGrptn5OzRBmYy",
+        "model": "gpt-6.3-astra-fast"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
