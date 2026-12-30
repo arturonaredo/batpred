@@ -4549,6 +4549,8 @@ def run_car_planning_recurring_tests(base):
         test_manual_metered_revokes_for_permission_fault_and_meter_reset,
         test_persistent_manual_metered_session_plans_past_scheduled_departure,
         test_manual_metered_restart_expiry_and_stall_notification,
+        test_manual_metered_start_waits_briefly_for_change_only_power,
+        test_manual_metered_session_survives_meter_gap_without_energy,
         test_manual_metered_ac_target_default_boundaries_and_completion,
         test_manual_metered_staged_lease_dies_with_consent,
         test_now_soc_clock_boundary,
@@ -4673,6 +4675,65 @@ def run_car_planning_recurring_tests(base):
         with patch("car_charging_plan._observation_clock", side_effect=lambda: fresh.now_utc):
             test(fresh)
     return False
+
+
+def test_manual_metered_start_waits_briefly_for_change_only_power(base):
+    """A just-closed relay may precede its first power sample, but only for a verified session and a bounded time."""
+    from car_charging_config import measurement_policy
+
+    settings, store, _ = manual_metered_inputs(base, consent_minutes=None)
+    start = base.now_utc
+    histories = manual_metered_idle_history(base, settings, start)
+    power = settings["recurring_session"]["power_entity"]
+    fault = settings["breaker_witness"]["fault_entity"]
+    old = start - timedelta(hours=2)
+    limit = measurement_policy(base)["soc_recent_seconds"]
+    relay_on = start + timedelta(seconds=1)
+    key = ("car_charging", "manual_metered_session")
+
+    with patch.object(base.ha_interface, "get_history_window", side_effect=lambda entity, *args, **kwargs: histories.get(entity, [])):
+        first = resolve_recurring_session(base, settings, now=start)
+        assert first["status"] == "ready", first
+        saved = deepcopy(store.records[key])
+        _set_entity(base, settings["relay_entity"], "on", last_changed=relay_on, last_updated=relay_on)
+        for seconds in (1, limit):
+            starting = resolve_recurring_session(base, settings, now=relay_on + timedelta(seconds=seconds))
+            assert starting["status"] == "ready" and starting["identity"] == first["identity"], starting
+        assert resolve_recurring_session(base, settings, now=relay_on + timedelta(seconds=limit + 1))["reason"] == "recurring_measurement_invalid"
+
+        now = relay_on + timedelta(seconds=2)
+        for change in ("fault", "power", "session", "unverified"):
+            store.records[key] = deepcopy(saved)
+            _set_entity(base, fault, "on" if change == "fault" else "off", last_changed=old, last_updated=old)
+            _set_entity(base, power, "0.5" if change == "power" else "0", attributes={"unit_of_measurement": "kW"}, last_changed=old, last_updated=old)
+            if change == "session":
+                del store.records[key]
+            if change == "unverified":
+                store.records[key]["session"]["started_at"] = store.records[key]["session"]["last_checked"] = (start - timedelta(hours=1)).isoformat()
+                store.records[key]["session"]["last_energy_progress_at"] = (start - timedelta(hours=1)).isoformat()
+            assert resolve_recurring_session(base, settings, now=now)["reason"] == "recurring_measurement_invalid", change
+
+
+def test_manual_metered_session_survives_meter_gap_without_energy(base):
+    """A brief unavailable counter keeps the session only when its lifetime total returns unchanged."""
+    for state, total, reason in (("unknown", "100", None), ("unavailable", "100", None), ("unknown", "100.02", "recurring_meter_cycle_unproven"), ("unknown", "99", "recurring_meter_contradiction"), ("broken", "100", "recurring_meter_cycle_unproven")):
+        settings, store, _ = manual_metered_inputs(base, consent_minutes=None)
+        start = base.now_utc
+        energy = settings["recurring_session"]["energy_entity"]
+        attributes = {"unit_of_measurement": "kWh"}
+        _set_entity(base, energy, "100", attributes=attributes, last_changed=start, last_updated=start)
+        first = resolve_recurring_session(base, settings, now=start)
+        assert first["status"] == "ready", first
+        lost, back, now = (start + timedelta(minutes=minutes) for minutes in (10, 11, 12))
+        _set_entity(base, energy, total, attributes=attributes, last_changed=back, last_updated=back)
+        _set_entity(base, settings["recurring_session"]["power_entity"], "0", attributes={"unit_of_measurement": "kW"}, last_changed=now, last_updated=now)
+        rows = [{"entity_id": energy, "state": value, "attributes": attributes, "last_changed": stamp.isoformat(), "last_updated": stamp.isoformat()} for value, stamp in (("100", start), (state, lost), (total, back))]
+        with patch.object(base.ha_interface, "get_history_window", return_value=[rows]):
+            result = resolve_recurring_session(base, settings, now=now)
+        assert result["reason"] == reason, (state, total, result)
+        assert store.records[("car_charging", "manual_metered_session")]["active"] is (reason is None)
+        if reason is None:
+            assert result["identity"] == first["identity"] and result["observation"]["ev_metered_ac_kwh"] == 0
 
 
 def run_car_charging_manual_metered_tests(base):
