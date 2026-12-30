@@ -4,6 +4,7 @@ from copy import deepcopy
 from datetime import timedelta, timezone
 import hashlib
 import json
+import re
 
 from car_charging_consent import current_manual_consent, revoke_manual_consent
 from car_charging_config import measurement_policy
@@ -12,6 +13,25 @@ from car_charging_measurements import normalise_car_meter
 STORAGE_MODULE = "car_charging"
 STORAGE_FILE = "manual_metered_session"
 START_SECONDS = 30
+REPORT_SECONDS = 60
+# Bound even low-power-factor standby to a small fraction of charging current.
+MAX_STANDBY_AMPS = 0.2
+
+# HA's state_changed stream omits identical readings. Read the actual report
+# clocks together, without polling hardware or writing anything to HA.
+BREAKER_REPORT = """
+{% set ids = ENTITIES %}
+{% set entry = config_entry_id(ids[0]) %}
+{% set same = device_id(ids[0]) is not none and ids|map('device_id')|unique|list|length == 1
+              and ids|map('config_entry_id')|unique|list|length == 1 %}
+{% set ns = namespace(rows=[]) %}
+{% for e in ids %}
+  {% set s = states[e] %}
+  {% set ns.rows = ns.rows + [[s.state, s.last_changed.isoformat(), s.last_updated.isoformat(),
+      s.last_reported.isoformat(), s.attributes.get('unit_of_measurement'), s.attributes.get('restored',false)]] %}
+{% endfor %}
+{{ [config_entry_attr(entry,'domain'), config_entry_attr(entry,'state')|string, same, ns.rows] | to_json }}
+"""
 
 
 def _save(storage, before, after):
@@ -167,7 +187,45 @@ def _vehicle_stop(base, settings, consent, connection, now, max_age):
     return None
 
 
-def _breaker_sample(read, settings, now):
+def _reported_until(base, settings, read, now, closed=None):
+    """Corroborate the exact cached values against one recent Tuya Local device report."""
+    from car_charging_plan import _parse_entity_timestamp
+
+    witness = settings["breaker_witness"]
+    config = settings["recurring_session"]
+    entities = [config["power_entity"], witness["current_entity"], witness["voltage_entity"], settings["relay_entity"], config["energy_entity"], witness["fault_entity"]]
+    if len(set(entities)) != len(entities) or not all(re.fullmatch(r"(?:sensor|switch|binary_sensor)\.[a-z0-9_]+", entity) for entity in entities):
+        raise ValueError("recurring_measurement_invalid")
+    template = BREAKER_REPORT.replace("ENTITIES", json.dumps(entities))
+    try:
+        result = base.ha_interface.api_call("/api/template", {"template": template}, post=True, silent=True, track_outage=False)
+    except Exception:
+        return None
+    if not isinstance(result, list) or len(result) != 4 or result[:2] != ["tuya_local", "loaded"] or result[2] is not True:
+        return None
+    if not isinstance(result[3], list) or len(result[3]) != len(entities):
+        return None
+    reports = []
+    for entity, row in zip(entities, result[3]):
+        sample = read(entity)
+        if not isinstance(row, list) or len(row) != 6:
+            return None
+        state, changed, updated, reported, unit, restored = row
+        if restored is not False or state != sample["state"] or unit != sample["attributes"].get("unit_of_measurement"):
+            return None
+        if _parse_entity_timestamp(changed, "reported_change") != sample["last_changed"] or _parse_entity_timestamp(updated, "reported_update") != sample["last_updated"]:
+            return None
+        at = _parse_entity_timestamp(reported, "report_time")
+        if not sample["last_updated"] <= at <= now or (closed is not None and at < closed):
+            return None
+        reports.append(at)
+    if (max(reports) - min(reports)).total_seconds() > 1:
+        return None
+    expires = min(reports) + timedelta(seconds=REPORT_SECONDS)
+    return expires if expires > now else None
+
+
+def _breaker_sample(read, settings, now, reported_until=None):
     """Check all independent live breaker channels during the short start interval."""
     from car_charging_plan import _number
 
@@ -175,7 +233,7 @@ def _breaker_sample(read, settings, now):
     voltage = read(witness["voltage_entity"])
     current = read(witness["current_entity"])
     fault = read(witness["fault_entity"])
-    if fault["state"] != "off" or (now - voltage["last_changed"]).total_seconds() > 60:
+    if fault["state"] != "off" or (not reported_until and (now - voltage["last_changed"]).total_seconds() > REPORT_SECONDS):
         raise ValueError("recurring_measurement_invalid")
     for sample, unit in ((voltage, "V"), (current, "A")):
         if sample["attributes"]["unit_of_measurement"] != unit or isinstance(sample["state"], bool):
@@ -205,46 +263,95 @@ def _changed_from_zero(sample, anchor, closed):
     return previous == sample["last_changed"] and previous > closed
 
 
-def _start_deadline(base, record, read, settings, relay, power, lease, now):
+def _live_grant(base, lease, now):
+    """Only our continuously live lease may use a same-value breaker report."""
+    from car_charging_plan import _parse_entity_timestamp
+
+    grant = getattr(base, "_car_metered_start", None)
+    if not grant or lease["state"] != "on" or grant["on"] != lease["last_changed"]:
+        raise ValueError("recurring_measurement_invalid")
+    attrs = lease["attributes"]
+    issued = _parse_entity_timestamp(attrs["valid_from"], "lease_start")
+    expires = _parse_entity_timestamp(attrs["valid_until"], "lease_end")
+    if attrs.get("source") != "predbat" or type(attrs.get("lease_version")) is not int or attrs["lease_version"] != 1:
+        raise ValueError("recurring_measurement_invalid")
+    if not grant["issued"] <= issued <= now < expires <= issued + timedelta(seconds=300):
+        raise ValueError("recurring_measurement_invalid")
+    return grant, expires
+
+
+def _linked_closure(grant, relay, now, off=None):
+    """Require the first adjacent OFF -> ON edge across our original grant."""
+    from car_charging_plan import _parse_entity_timestamp
+
+    edges = [(row["state"], _parse_entity_timestamp(row["at"], "relay_edge")) for row in (relay.get("value_history") or [])[-2:]]
+    closed = relay["last_changed"]
+    if relay["state"] != "on" or len(edges) != 2 or edges[0][0] != "off" or edges[1] != ("on", closed):
+        raise ValueError("recurring_measurement_invalid")
+    if edges[0][1] > grant["issued"] or (off is not None and edges[0][1] != off) or not grant["on"] < closed <= now or closed >= grant["deadline"]:
+        raise ValueError("recurring_measurement_invalid")
+    return closed
+
+
+def _standby_deadline(base, settings, read, relay, lease, now, power_kw, idle_kw):
+    """Only corroborate unchanged idle power, never stale charging power."""
+    grant, _ = _live_grant(base, lease, now)
+    closed = _linked_closure(grant, relay, now)
+    if power_kw > idle_kw:
+        raise ValueError("recurring_power_stale")
+    reported = _reported_until(base, settings, read, now, closed)
+    if not reported:
+        raise ValueError("recurring_power_stale")
+    _, amps, fault = _breaker_sample(read, settings, now, reported)
+    if fault["last_changed"] > grant["on"] or amps > MAX_STANDBY_AMPS or (amps > 0) != (power_kw > 0):
+        raise ValueError("recurring_measurement_invalid")
+    return reported
+
+
+def _start_deadline(base, record, read, settings, relay, power, lease, now, idle_kw):
     """Consume one proven OFF interval on the exact grant and linked relay edge."""
     from car_charging_plan import _parse_entity_timestamp
 
     proof, grace = record["idle_proof"], record["start_grace"]
     stamps = {key: _parse_entity_timestamp(value, key) for key, value in proof.items()}
-    grant = getattr(base, "_car_metered_start", None)
-    if not grant or lease["state"] != "on" or grant["off"] != stamps["lease"] or grant["on"] != lease["last_changed"]:
+    grant, expires = _live_grant(base, lease, now)
+    if grant["off"] != stamps["lease"]:
         raise ValueError("recurring_measurement_invalid")
-    attrs = lease["attributes"]
-    issued = _parse_entity_timestamp(attrs["valid_from"], "lease_start")
-    expires = _parse_entity_timestamp(attrs["valid_until"], "lease_end")
     deadline = grant["deadline"]
-    if attrs.get("source") != "predbat" or type(attrs.get("lease_version")) is not int or attrs["lease_version"] != 1:
-        raise ValueError("recurring_measurement_invalid")
     # The final OFF check can follow the dispatch clock by milliseconds. It
     # must precede the actual HA edge, and cannot extend the original grant.
-    if not stamps["at"] < grant["on"] <= now or not grant["issued"] <= issued <= now < expires <= deadline <= min(stamps["at"], grant["issued"]) + timedelta(seconds=START_SECONDS):
+    if not stamps["at"] < grant["on"] <= now or not grant["on"] < deadline <= min(stamps["at"], grant["issued"]) + timedelta(seconds=START_SECONDS):
         raise ValueError("recurring_measurement_invalid")
-    current, amps, fault = _breaker_sample(read, settings, now)
+    # Keep the original, non-renewable grace. Beyond it every check requires
+    # a real report after closure, bounded by the oldest channel in that report.
+    closed = relay["last_changed"] if relay["state"] == "on" else None
+    reported = _reported_until(base, settings, read, now)
+    # HA can stamp siblings from the relay packet on either side of the
+    # edge. That packet can confirm voltage, but cannot extend the grant.
+    if reported and (closed is None or reported - timedelta(seconds=REPORT_SECONDS) < closed):
+        reported = min(deadline, reported)
+    if expires > deadline and (not grace or not reported or expires > reported):
+        raise ValueError("recurring_measurement_invalid")
+    current, amps, fault = _breaker_sample(read, settings, now, reported)
     if fault["last_changed"] != stamps["fault"]:
         raise ValueError("recurring_measurement_invalid")
     if relay["state"] == "off":
         if grace or relay["last_changed"] != stamps["relay"] or amps or current["last_changed"] != stamps["current"] or power["state"] or power["last_changed"] != stamps["power"]:
             raise ValueError("recurring_measurement_invalid")
-        return deadline
+        return reported or deadline
 
-    closed = relay["last_changed"]
-    edges = [(row["state"], _parse_entity_timestamp(row["at"], "relay_edge")) for row in (relay.get("value_history") or [])[-2:]]
-    if not grant["on"] < closed <= now or edges != [("off", stamps["relay"]), ("on", closed)]:
-        raise ValueError("recurring_measurement_invalid")
+    _linked_closure(grant, relay, now, stamps["relay"])
     consumed = {"closed_at": closed.isoformat(), "deadline": deadline.isoformat()}
     if grace is not None and grace != consumed:
         raise ValueError("recurring_measurement_invalid")
     record["start_grace"] = consumed
+    if power["state"] <= idle_kw and (amps > MAX_STANDBY_AMPS or (power["state"] > 0) != (amps > 0)):
+        raise ValueError("recurring_measurement_invalid")
     if amps or current["last_changed"] != stamps["current"]:
         if not _changed_from_zero(current, stamps["current"], closed):
             raise ValueError("recurring_measurement_invalid")
     if power["state"] == 0 and power["last_changed"] == stamps["power"]:
-        return deadline
+        return reported or deadline
     if not _changed_from_zero(power, stamps["power"], closed) or (power["state"] > 0) != (amps > 0):
         raise ValueError("recurring_measurement_invalid")
     record.update(idle_proof=None, start_grace=None)
@@ -296,11 +403,15 @@ def _resolve(base, settings, now):
     if storage is None:
         return _blocked(base, None, None, None, "recurring_storage_required")
 
+    observed = {}
+
     def read(entity):
         """Read a cached HA observation without refreshing or touching the device."""
         value = _read_entity_state(base, entity)
         if value is None or not value["last_changed"] <= value["last_updated"] <= now:
             raise ValueError("recurring_entity_unavailable_or_future")
+        if observed.setdefault(entity, value) != value:
+            raise ValueError("recurring_measurement_invalid")
         return value
 
     try:
@@ -445,25 +556,32 @@ def _resolve(base, settings, now):
         if record["idle_proof"] or silent:
             lease = read("binary_sensor." + base.prefix + "_car_charging_slot")
             if record["start_grace"] or lease["state"] != "off" or relay["state"] != "off":
-                if not record["idle_proof"]:
-                    raise ValueError("recurring_power_stale")
-                start_deadline = _start_deadline(base, record, read, settings, relay, power, lease, now)
+                if record["idle_proof"]:
+                    start_deadline = _start_deadline(base, record, read, settings, relay, power, lease, now, measurements["idle_power_kw"])
+                else:
+                    start_deadline = _standby_deadline(base, settings, read, relay, lease, now, power_kw, measurements["idle_power_kw"])
             else:
                 idle_since = now - timedelta(minutes=20)
                 max_age = measurements["meter_stall_seconds"]
                 if not _silent_breaker_idle(base, settings, config, relay, meter, power, idle_since, now, max_age):
                     raise ValueError("recurring_power_stale")
                 waiting = []
+                reported = None
                 if not _recovery_breaker_witness(base, settings, idle_since, now, max_age, silent=True, waiting=waiting):
-                    if waiting and new_session:
+                    if waiting == ["recurring_voltage_pending"]:
+                        reported = _reported_until(base, settings, read, now)
+                    if not reported and waiting and new_session:
                         return _blocked(base, None, None, None, waiting[0], revoke=False)
-                    raise ValueError("recurring_power_stale")
-                current, amps, fault = _breaker_sample(read, settings, now)
+                    if not reported:
+                        raise ValueError("recurring_power_stale")
+                current, amps, fault = _breaker_sample(read, settings, now, reported)
                 if amps:
                     raise ValueError("recurring_measurement_invalid")
                 samples = {"relay": relay, "lease": lease, "power": power, "current": current, "fault": fault}
                 record["idle_proof"] = {"at": now.isoformat(), **{key: sample["last_changed"].isoformat() for key, sample in samples.items()}}
                 start_deadline = now + timedelta(seconds=min(START_SECONDS, measurements["soc_recent_seconds"]))
+                if reported:
+                    start_deadline = min(start_deadline, reported)
     except (ValueError, TypeError, KeyError):
         return _blocked(base, None, None, None, "recurring_measurement_invalid")
 
