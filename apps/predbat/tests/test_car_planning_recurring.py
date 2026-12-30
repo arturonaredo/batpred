@@ -4896,7 +4896,7 @@ def test_manual_metered_live_counter_requires_continuity(base):
         """Capture the first cause even when the displayed total stays the same."""
         notices.append(message)
 
-    for case in ("linked", "cold_flat", "cold_increase", "lost_then_linked", "unknown", "drop", "truncated", "no_history", "missing_endpoint"):
+    for case in ("linked", "attributes", "cold_attributes", "cold_then_rise", "missing_anchor", "cold_flat", "cold_increase", "lost_then_linked", "unknown", "drop", "truncated", "no_history", "missing_endpoint"):
         settings, store, _ = manual_metered_inputs(base, consent_minutes=None)
         notices = []
         base.async_call_notify = notify
@@ -4911,7 +4911,29 @@ def test_manual_metered_live_counter_requires_continuity(base):
             middle = {"lost_then_linked": "100.01", "unknown": "unknown", "drop": "0"}[case]
             _breaker_event(base, energy, middle, start + timedelta(seconds=10), linked=case != "lost_then_linked")
         now = start + timedelta(seconds=20)
-        _breaker_event(base, energy, "100" if case == "cold_flat" else "100.02", now, linked=not case.startswith("cold_"))
+        if case in ("attributes", "cold_attributes", "cold_then_rise", "missing_anchor"):
+            sink = cache_sink()
+            old = {"state": "100", "attributes": attributes, "last_changed": start.isoformat(), "last_updated": start.isoformat()}
+            sink.update_state_item(old, energy, True)
+            for seconds in (10, 20):
+                stamp = start + timedelta(seconds=seconds)
+                item = {**old, "attributes": {**attributes, "sequence": seconds}, "last_updated": stamp.isoformat()}
+                sink.update_state_item(item, energy, True, old_state=None if case.startswith("cold_") else old)
+                base.ha_interface.dummy_items[energy] = sink.state_data[energy]
+                if case == "missing_anchor":
+                    sink.state_data[energy]["value_history"].clear()
+                if case != "attributes":
+                    break
+                unchanged = resolve_recurring_session(base, settings, now=stamp)
+                assert unchanged["status"] == "ready" and unchanged["identity"] == first["identity"], unchanged
+                record = store.records[("car_charging", "manual_metered_session")]
+                assert record["meter_cycle"]["publication"] == [start.isoformat(), stamp.isoformat()]
+                assert record["session"]["last_energy_progress_at"] == start.isoformat() and not notices
+                old = item
+        if case in ("linked", "attributes"):
+            now += timedelta(seconds=10)
+        if case not in ("cold_attributes", "missing_anchor"):
+            _breaker_event(base, energy, "100" if case == "cold_flat" else "100.02", now, linked=case not in ("cold_flat", "cold_increase"))
         raw = base.ha_interface.dummy_items[energy]
         if case == "no_history":
             raw.pop("value_history")
@@ -4922,7 +4944,7 @@ def test_manual_metered_live_counter_requires_continuity(base):
         with patch.object(base.ha_interface, "get_history_window", side_effect=AssertionError("unexpected Recorder wait")) as history:
             result = resolve_recurring_session(base, settings, now=now)
             history.assert_not_called()
-        if case == "linked":
+        if case in ("linked", "attributes"):
             assert result["status"] == "ready" and abs(result["observation"]["ev_metered_ac_kwh"] - 0.02) < 1e-8, result
             assert not notices
             continue

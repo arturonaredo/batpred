@@ -1187,13 +1187,15 @@ class HAInterface(ComponentBase):
     def _value_transition(prior, item, old_state):
         """Keep bounded real-value transitions only across an exactly adjacent HA event chain."""
         state, stamp = item.get("state"), item.get("last_changed", item.get("last_updated"))
-        entry = {"state": state, "at": stamp}
+        # A cold snapshot can retain an old last_changed. Keep the publication
+        # that actually began this chain, even across attribute-only events.
+        entry = {"state": state, "at": stamp, "first_updated": item.get("last_updated", stamp)}
         if not isinstance(prior, dict):
             return stamp, [entry]
         chained = isinstance(old_state, dict) and all(isinstance(prior.get(key), str) and old_state.get(key) == prior[key] for key in ("state", "last_changed", "last_updated"))
         identical = old_state is None and all(item.get(key) == prior.get(key) for key in ("state", "last_changed", "last_updated"))
         if chained or identical:
-            history = list(prior.get("value_history", [{"state": prior.get("state"), "at": prior.get("last_changed")}]))
+            history = list(prior.get("value_history", [{"state": prior.get("state"), "at": prior.get("last_changed"), "first_updated": prior.get("last_updated")}]))
             if state != prior.get("state"):
                 return stamp, (history + [entry])[-16:]
             return prior.get("value_last_changed") or prior.get("last_changed"), history

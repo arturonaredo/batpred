@@ -181,6 +181,8 @@ def _live_meter_cycle(base, meter, publication, last_energy, total, *, require_c
             stamp = _parse_entity_timestamp(row["at"], "meter_transition")
             if stamp <= updated and previous_at == updated:
                 if require_chain and stamp >= changed:
+                    if not changed <= _parse_entity_timestamp(row["first_updated"], "meter_anchor") <= updated:
+                        return None
                     if anchored or stamp != changed or normalise_car_meter(base, {"state": row["state"], "attributes": meter["attributes"]}, "kWh")["state"] != last_energy:
                         return None
                     anchored = True
@@ -193,8 +195,12 @@ def _live_meter_cycle(base, meter, publication, last_energy, total, *, require_c
             previous, previous_at = value, stamp
     except (KeyError, TypeError, ValueError):
         return None
-    if require_chain and (not anchored or previous_at == updated or previous_at != meter["last_changed"] or previous != total):
-        return None
+    if require_chain:
+        # Linked attribute updates advance last_updated only. The last real
+        # transition must still be the accepted anchor or a subsequent value.
+        endpoint = changed if previous_at == updated else previous_at
+        if not anchored or endpoint != meter["last_changed"] or previous != total:
+            return None
     return total >= previous
 
 
