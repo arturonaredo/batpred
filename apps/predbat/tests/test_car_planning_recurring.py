@@ -544,6 +544,46 @@ def test_manual_metered_restart_expiry_and_stall_notification(base):
     assert len(notices) == 1
 
 
+def test_persistent_manual_metered_session_plans_past_scheduled_departure(base):
+    """A permanent manual grant plans past departure but stops at an expensive COST minute."""
+    from car_charging_recurring import next_departure
+    from car_charging_plan import evaluate_car_charging
+    from tests.test_car_planning_combined import _template_inputs
+    from unit_test import create_predbat
+
+    local = create_predbat()
+    with patch("tests.test_car_planning_actual._template_inputs", side_effect=lambda pred, pv: _template_inputs(pred, minutes=360, pv=pv)):
+        settings, store, _ = manual_metered_inputs(local, consent_minutes=None, target_kwh=22)
+    start = local.now_utc
+    local.car_charging_plan_time = [(start + timedelta(minutes=30)).strftime("%H:%M:%S")]
+    expected_departure = next_departure(local, start)
+    local.car_charging_rate = [6.77]
+    local.car_charging_loss = 0.92
+    local.car_charging_plan_max_price = [9.0]
+    local.soc_kw = local.inverters[0].soc_kw = local.soc_max * 0.90
+    local.inverters[0].soc_percent = 90
+    settings["import_limit_w"] = local.import_limit = 6000.0
+    _set_entity(local, "number.test_support", "6000")
+    for offset in range(360):
+        local.rate_import[local.minutes_now + offset] = 8.1 if offset < 200 else 19.1
+        local.rate_export[local.minutes_now + offset] = 0
+    local.low_rates = [{"start": local.minutes_now, "end": local.minutes_now + 360, "average": 8.1}]
+    histories = manual_metered_idle_history(local, settings, start)
+
+    with patch("car_charging_plan._observation_clock", return_value=start), patch.object(local.ha_interface, "get_history_window", side_effect=lambda entity, *args, **kwargs: histories.get(entity, [])):
+        report = evaluate_car_charging(local, publish=False)
+
+    assert report["status"] in ("candidate", "partial_candidate"), report
+    expected_horizon = start + timedelta(minutes=local.forecast_minutes)
+    assert expected_horizon > expected_departure
+    assert report["proposed_ev_windows"], report
+    assert report["proposed_ev_windows"][-1]["end"] > local.minutes_now + 30
+    assert report["proposed_ev_windows"][-1]["end"] <= local.minutes_now + 200
+    assert all(check["passed"] and check["peak_import_w"] <= 6000.01 for check in report["native_checks"].values())
+    assert report["requested_ev_ac_target_kwh"] == 22
+    assert store.records[("car_charging", "manual_metered_session")]["session"]["departure"] == expected_departure.isoformat()
+
+
 def test_manual_metered_ac_target_default_boundaries_and_completion(base):
     """The AC target defaults to 22 kWh, accepts 1 kWh, and stops on measured AC delivery."""
     settings, store, _ = manual_metered_inputs(base, target_kwh=1)
@@ -4507,6 +4547,7 @@ def run_car_planning_recurring_tests(base):
         test_manual_metered_consent_revocation_hands_back_without_soc,
         test_manual_metered_allows_only_stale_connection_override,
         test_manual_metered_revokes_for_permission_fault_and_meter_reset,
+        test_persistent_manual_metered_session_plans_past_scheduled_departure,
         test_manual_metered_restart_expiry_and_stall_notification,
         test_manual_metered_ac_target_default_boundaries_and_completion,
         test_manual_metered_staged_lease_dies_with_consent,
@@ -4647,6 +4688,7 @@ def run_car_charging_manual_metered_tests(base):
         test_manual_metered_consent_revocation_hands_back_without_soc,
         test_manual_metered_allows_only_stale_connection_override,
         test_manual_metered_revokes_for_permission_fault_and_meter_reset,
+        test_persistent_manual_metered_session_plans_past_scheduled_departure,
         test_manual_metered_restart_expiry_and_stall_notification,
         test_manual_metered_ac_target_default_boundaries_and_completion,
         test_manual_metered_staged_lease_dies_with_consent,

@@ -372,7 +372,14 @@ def _resolve(base, settings, now):
     if complete:
         revoke_manual_consent(base, temporary_only=True)
     deadline = _parse_entity_timestamp(session["departure"], "session_departure")
-    if consent["expires_at"] is not None:
+    if consent["expires_at"] is None:
+        # A persistent operator preference is not a departure-time lease. Keep
+        # planning bounded to one native forecast horizon and renew it on each
+        # reconciliation; the AC target, tariff and physical guards still stop
+        # execution independently. Preserve the scheduled departure in Storage.
+        forecast_end = base.now_utc.astimezone(timezone.utc) + timedelta(minutes=base.forecast_minutes)
+        deadline = max(deadline, forecast_end)
+    else:
         deadline = min(consent["expires_at"], deadline)
     return {
         "status": "ready",
