@@ -1019,7 +1019,11 @@ def _best_effort_shadow(base, options):
             passed = all(check["passed"] and _number(check["final_ev_kwh"], "partial_ev_delivery") >= target - 0.002 for check in checks.values())
             if passed:
                 delivered = min(check["final_ev_kwh"] for check in checks.values())
-                if best is None or delivered > best[5] + 0.002 or (abs(delivered - best[5]) <= 0.002 and result.total_cost < best[0].total_cost):
+                # Whole steps can meet the original target even on a reduced
+                # probe. That evidence cannot authorise a partial dispatch.
+                if authorised and options.get("ev_charging_priority") == "now" and delivered >= requested - 0.002:
+                    passed = False
+                elif best is None or delivered > best[5] + 0.002 or (abs(delivered - best[5]) <= 0.002 and result.total_cost < best[0].total_cost):
                     best = (result, slots, windows, checks, target, delivered)
         attempts.append({"forecast_basis": "envelope", "beam_width": trial["beam"], "planning_ev_target_kwh": target, "solver_status": result.status, "native_passed": passed})
         if passed:
@@ -2241,7 +2245,6 @@ def evaluate_car_charging(base, publish=True, *, retry_observed=False):
         result, slots = continuous[:2] if continuous is not None else build_candidate(model_base, options)
         configured_candidate = (result, slots)
         continuous_attempts = []
-        deferred_fallback_selected = False
         if continuous is not None:
             report["ev_run_strategy"] = "immediate_revalidated_schedule"
             report["priority_selection_reason"] = "observed_commands_passed_fresh_paired_replay"
@@ -2359,22 +2362,6 @@ def evaluate_car_charging(base, publish=True, *, retry_observed=False):
                 }
                 for attempt in economic_attempts
             ]
-        if not result.actions:
-            recovery_retry = _deferred_ev_soc_recovery_retry(base, options, previous_report)
-            if recovery_retry:
-                report["deferred_ev_fallback_attempted"] = True
-            fallback = _deferred_ev_fallback_candidate(model_base, options, recovery_retry=recovery_retry)
-            if fallback is not None:
-                result, slots, windows, checks, options, fallback_report = fallback
-                continuous = (result, slots, windows, checks)
-                continuous_attempts = fallback_report["deferred_ev_fallback_attempts"]
-                deferred_fallback_selected = True
-                report.update(fallback_report)
-            else:
-                report["status"] = "conditional_no_plan_found" if stale_hypothesis else "no_plan_found"
-                report["execution_blockers"] = list(blockers)
-                report["entity_observations"] = entity_observations
-                report["initial_execution_state_assumption"] = "relay_value_and_elapsed_off_time" if options["entity_config"]["relay_entity"] else "assumed_off_for_minimum_cooldown_no_relay"
         if result.actions:
             if economic_selected is not None:
                 selected_basis = options.get("forecast_basis", "envelope")
@@ -2384,7 +2371,7 @@ def evaluate_car_charging(base, publish=True, *, retry_observed=False):
                 windows, checks = continuous[2:] if continuous is not None else _replay_candidate(model_base, options, result, slots)
                 selected_basis = "envelope" if continuous is not None else "nominal"
                 attempts = [{"forecast_basis": selected_basis, "solver_status": result.status, "native_passed": all(check["passed"] for check in checks.values())}]
-            if economic_selected is None and not deferred_fallback_selected and options["control_model"] in ("deye_tou", "deye_solarman") and not attempts[0]["native_passed"]:
+            if economic_selected is None and options["control_model"] in ("deye_tou", "deye_solarman") and not attempts[0]["native_passed"]:
                 # One bounded retry uses the forecast envelope and PV10 charge
                 # delivery assumption. Native nominal AND PV10 still validate
                 # the same full-rate commands; this is not charge modulation.
@@ -2423,19 +2410,30 @@ def evaluate_car_charging(base, publish=True, *, retry_observed=False):
                             "native_passed": bool(fallback_checks) and all(check["passed"] for check in fallback_checks.values()),
                         }
                     )
-            if economic_selected is None and checks and not all(check["passed"] for check in checks.values()):
-                recovery_retry = _deferred_ev_soc_recovery_retry(base, options, previous_report)
-                if recovery_retry:
-                    report["deferred_ev_fallback_attempted"] = True
-                fallback = _deferred_ev_fallback_candidate(model_base, options, recovery_retry=recovery_retry)
+        partial_authorised = options["mode"] == "apply" and settings.get("ev_partial_target_authorised") is True and bool(options["grid_charge_support_w"])
+        partial_search = None
+        if not result.actions or (economic_selected is None and checks and not all(check["passed"] for check in checks.values())):
+            recovery_retry = _deferred_ev_soc_recovery_retry(base, options, previous_report)
+            # A full target that starts later cannot displace an authorised NOW
+            # start. Reuse the paired search in the normal partial staging path.
+            if recovery_retry and partial_authorised and options["ev_charging_priority"] == "now":
+                stage = "partial_shadow_search"
+                partial_search = _best_effort_shadow(model_base, options)
+            if recovery_retry and (partial_search is None or partial_search[0] is None):
+                report["deferred_ev_fallback_attempted"] = True
+                stage = "native_replay"
+                fallback = _deferred_ev_fallback_candidate(model_base, options, recovery_retry=True)
                 if fallback is not None:
                     result, slots, windows, checks, options, fallback_report = fallback
-                    continuous = (result, slots, windows, checks)
-                    continuous_attempts = fallback_report["deferred_ev_fallback_attempts"]
-                    deferred_fallback_selected = True
-                    attempts = continuous_attempts
+                    attempts = fallback_report["deferred_ev_fallback_attempts"]
                     selected_basis = "envelope"
                     report.update(fallback_report)
+        if not result.actions:
+            report["status"] = "conditional_no_plan_found" if stale_hypothesis else "no_plan_found"
+            report["execution_blockers"] = list(blockers)
+            report["entity_observations"] = entity_observations
+            report["initial_execution_state_assumption"] = "relay_value_and_elapsed_off_time" if options["entity_config"]["relay_entity"] else "assumed_off_for_minimum_cooldown_no_relay"
+        else:
             from car_charging_replay import discharge_limit_w
 
             power_limits = []
@@ -2587,10 +2585,9 @@ def evaluate_car_charging(base, publish=True, *, retry_observed=False):
                         pending["generated_reference_provenance"] = deepcopy(economic_selected["generated_reference_provenance"])
                     pending["report"] = deepcopy(report)
                 base.car_charging_pending = pending
-        partial_authorised = options["mode"] == "apply" and settings.get("ev_partial_target_authorised") is True and bool(options["grid_charge_support_w"])
         if (options["mode"] == "shadow" or partial_authorised) and report["status"] in ("no_plan_found", "conditional_no_plan_found", "native_rejected", "conditional_native_rejected"):
             stage = "partial_shadow_search"
-            partial, partial_attempts = _best_effort_shadow(model_base, options)
+            partial, partial_attempts = partial_search if partial_search is not None else _best_effort_shadow(model_base, options)
             report["partial_search_attempts"] = partial_attempts
             if partial is not None:
                 result, slots, windows, checks, planning_target, delivered = partial

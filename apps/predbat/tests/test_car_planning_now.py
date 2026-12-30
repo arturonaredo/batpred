@@ -652,6 +652,69 @@ def test_now_partial_target_preserves_immediate_start(base):
     assert base.car_charging_pending is None
 
 
+def test_now_partial_before_deferred_target(base):
+    """A later full target cannot pre-empt an authorised immediate start after SOC recovery."""
+    writes = now_inputs(base)
+    settings = car_settings(base)
+    settings.update(min_off_minutes=15, import_limit_w=6000)
+    base.import_limit = 6000
+    _set_entity(base, "number.test_support", "6000")
+    _set_entity(base, settings["relay_entity"], "off", last_changed=base.now_utc - timedelta(minutes=20))
+    # A peak at minute five forces an immediate run to pause until minute
+    # twenty. Waiting until minute ten instead would fit the entire target.
+    base.car_charging_limit[0] = 5
+    base.load_minutes_step[5] = base.load_minutes_step10[5] = 9 / 12
+    inverter = base.inverters[0]
+    for authorised in (False, True):
+        settings["ev_partial_target_authorised"] = authorised
+        base.soc_kw = inverter.soc_kw = base.soc_max * 0.25
+        inverter.soc_percent = 25
+        assert evaluate_car_charging(base, publish=False)["status"] == "no_plan_found"
+        assert base.car_charging_pending is None
+        base.soc_kw = inverter.soc_kw = base.soc_max * 0.8
+        inverter.soc_percent = 80
+        report = evaluate_car_charging(base, publish=False)
+        assert report["requested_ev_target_kwh"] == base.car_charging_limit[0] == 5
+        assert all(check["passed"] for check in report["native_checks"].values())
+        if not authorised:
+            assert report["requested_ev_target_met"] and report["deferred_ev_fallback_attempted"]
+            assert report["proposed_ev_windows"][0]["start"] == base.minutes_now + 10
+            assert not base.car_charging_pending["commands"][0]["ev_on"]
+            continue
+        assert report["status"] == "partial_candidate" and report["full_target_search_status"] == "no_plan_found"
+        assert report["ev_target_shortfall_kwh"] > 0 and not report.get("deferred_ev_fallback_attempted")
+        assert report["effective_ev_charging_priority"] == "now"
+        assert [window["start"] - base.minutes_now for window in report["proposed_ev_windows"][:2]] == [0, 20]
+        assert execute_car_charging_plan(base)[0] != "EV blocked" and base.car_charging_slots[0]
+        assert not any(service.startswith("switch") for service, _ in writes)
+
+
+def test_now_partial_after_native_rejection(base):
+    """Check paired partial replays before the readiness fallback, once per calculation."""
+    from car_charging_plan import _best_effort_shadow
+
+    now_inputs(base)
+    car_settings(base)["ev_partial_target_authorised"] = True
+    requested = base.car_charging_limit[0]
+
+    def reject_immediate_full(model, options, result, slots):
+        """Only full-target starts fail the conservative forecast."""
+        windows, checks = _replay_candidate(model, options, result, slots)
+        if model.car_charging_limit[0] == requested and result.actions[0].ev_action == "on":
+            checks["pv10"]["passed"] = False
+            checks["pv10"]["reasons"] = ["site_import_exceeded"]
+        return windows, checks
+
+    with patch("car_charging_plan._current_household_readiness", return_value=True), patch("car_charging_plan._replay_candidate", side_effect=reject_immediate_full), patch("car_charging_plan._best_effort_shadow", wraps=_best_effort_shadow) as search:
+        report = evaluate_car_charging(base, publish=False)
+        assert report["status"] == "partial_candidate" and report["full_target_search_status"] == "native_rejected"
+        assert report["planning_ev_target_kwh"] <= report["planned_ev_kwh_by_departure"] < requested - 0.002
+        assert report["proposed_ev_windows"][0]["start"] == base.minutes_now
+        assert all(check["passed"] for check in report["native_checks"].values())
+        assert search.call_count == 1
+        assert execute_car_charging_plan(base)[0] != "EV blocked" and base.car_charging_slots[0]
+
+
 def test_now_execution_rejects_a_deferred_command(base):
     """Even a re-fingerprinted schedule cannot satisfy NOW with a current OFF command."""
     writes = now_inputs(base)
@@ -726,6 +789,8 @@ def run_car_planning_now_tests(base, template_available):
             test_now_cooldown_and_active_continuation,
             test_now_requires_both_native_forecasts,
             test_now_partial_target_preserves_immediate_start,
+            test_now_partial_before_deferred_target,
+            test_now_partial_after_native_rejection,
             test_now_execution_rejects_a_deferred_command,
             test_now_availability_before_vehicle_soc,
             test_now_completed_target_and_unsupported_controls,
