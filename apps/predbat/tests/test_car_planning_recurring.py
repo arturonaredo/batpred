@@ -348,7 +348,7 @@ def test_manual_metered_cost_and_now_keep_their_schedule_semantics(base):
     from car_charging_execute import execute_car_charging_plan
     from tests.test_car_planning_combined import _template_inputs
 
-    for priority in ("now", "cost"):
+    for priority, short, cheap_start in (("now", False, 60), ("cost", False, 60), ("cost", True, 60), ("cost", True, 0)):
         local = create_predbat()
         with patch("tests.test_car_planning_actual._template_inputs", side_effect=lambda base, pv: _template_inputs(base, minutes=360, pv=pv)):
             settings, _, _ = manual_metered_inputs(local, 480, 22)
@@ -359,7 +359,7 @@ def test_manual_metered_cost_and_now_keep_their_schedule_semantics(base):
         local.car_charging_plan_max_price = [9.0]
         local.soc_kw = local.inverters[0].soc_kw = local.soc_max * 0.90
         local.inverters[0].soc_percent = 90
-        local.car_charging_plan_time = [(local.now_utc + timedelta(minutes=340)).strftime("%H:%M:%S")]
+        local.car_charging_plan_time = [(local.now_utc + timedelta(minutes=150 if short else 340)).strftime("%H:%M:%S")]
         settings["ev_charging_priority"] = priority
         local.import_limit = settings["import_limit_w"] = 6000.0
         _set_entity(local, "number.test_support", "6000")
@@ -380,22 +380,33 @@ def test_manual_metered_cost_and_now_keep_their_schedule_semantics(base):
             if priority == "cost":
                 local.low_rates = []
                 assert evaluate_car_charging(local, publish=False)["status"] == "economic_rejected"
-            local.low_rates = [{"start": local.minutes_now + 60, "end": local.minutes_now + 360, "average": 8.1}]
+            if not cheap_start:
+                for minute in range(local.minutes_now, local.minutes_now + 60):
+                    local.rate_import[minute] = 8.1
+            local.low_rates = [{"start": local.minutes_now + cheap_start, "end": local.minutes_now + 360, "average": 8.1}]
+            if short:
+                settings["ev_partial_target_authorised"] = False
+                assert not evaluate_car_charging(local, publish=False).get("proposed_ev_windows")
+                settings["ev_partial_target_authorised"] = True
             if priority == "cost":
                 local.car_charging_plan_max_price = [8.0]
                 refused = evaluate_car_charging(local, publish=False)
                 assert not refused.get("proposed_ev_windows"), refused
                 local.car_charging_plan_max_price = [9.0]
             report = evaluate_car_charging(local, publish=False)
-            assert report["status"] == "candidate", report
+            assert report["status"] == ("partial_candidate" if short else "candidate"), report
+            if short:
+                assert report["economic_comparison"]["accepted"] and report["ev_target_shortfall_kwh"] > 0
+                assert report["requested_ev_target_kwh"] == 22 * 0.92
+                assert report["proposed_ev_windows"][-1]["end"] <= local.minutes_now + 150
             assert report["requested_ev_ac_target_kwh"] == 22
             assert set(report["native_checks"]) == {"nominal", "pv10"}
             assert all(check["passed"] and check["peak_import_w"] <= 6000.01 for check in report["native_checks"].values())
             start = report["proposed_ev_windows"][0]["start"]
-            assert start == local.minutes_now if priority == "now" else start >= local.minutes_now + 60
+            assert start == local.minutes_now if priority == "now" or not cheap_start else start >= local.minutes_now + 60
             execute_car_charging_plan(local)
             assert local.car_charging_report["status"] == "applied", local.car_charging_report
-            assert bool(local.car_charging_slots[0]) == (priority == "now")
+            assert bool(local.car_charging_slots[0]) == (priority == "now" or not cheap_start)
             assert local.car_charging_battery_size == local.car_charging_limit == [19.53]
 
 

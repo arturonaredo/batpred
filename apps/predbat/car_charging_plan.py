@@ -2284,9 +2284,23 @@ def evaluate_car_charging(base, publish=True, *, retry_observed=False):
                     report["priority_selection_reason"] = "new_ev_schedule_with_revalidated_battery_controls"
         economic_selected = None
         economic_attempts = []
+        cost_partial_target = None
         if joint_cost_mode:
             stage = "paired_economics"
             economic_selected, economic_attempts = _search_joint_cost_candidates(model_base, options, native_snapshot, configured_candidate, continuous_attempts)
+            if economic_selected is None and options.get("manual_metered") and settings.get("ev_partial_target_authorised") is True and options["grid_charge_support_w"] and not result.actions:
+                # The full target no longer fits. A partial schedule still has
+                # to beat or match its own safe native COST reference.
+                partial, report["partial_search_attempts"] = _best_effort_shadow(model_base, options)
+                if partial:
+                    trial = copy(model_base)
+                    trial.car_charging_limit = list(model_base.car_charging_limit)
+                    trial.car_charging_limit[0] = partial[4]
+                    selected, attempts = _search_joint_cost_candidates(trial, {**options, "forecast_basis": "envelope"}, native_snapshot, partial[:2], [])
+                    economic_attempts.extend(attempts)
+                    if selected and all(partial[4] - 0.002 <= check["final_ev_kwh"] < options["ev_target_kwh"] - 0.002 for check in selected["checks"].values()):
+                        economic_selected = selected
+                        cost_partial_target = partial[4]
             if economic_selected is None:
                 report.update(
                     status="economic_rejected",
@@ -2561,6 +2575,13 @@ def evaluate_car_charging(base, publish=True, *, retry_observed=False):
                         input_fingerprint,
                     )
                     comparison.update(generation_id=generation_id, plan_fingerprint=plan_fingerprint, command_fingerprint=command_hash, input_fingerprint=input_fingerprint, accepted=True, evidence=deepcopy(evidence))
+                    if cost_partial_target is not None:
+                        from car_charging_policy import partial_fingerprint, partial_metadata_valid
+
+                        report.update(status="partial_candidate", planning_ev_target_kwh=cost_partial_target, partial_target_authorised=True)
+                        if not partial_metadata_valid(base, report):
+                            raise ValueError("Inconsistent partial COST evidence")
+                        pending["partial_fingerprint"] = partial_fingerprint(report)
                     pending.update(economic_evidence=deepcopy(evidence), native_reference_snapshot=deepcopy(reference_snapshot))
                     if economic_selected.get("generated_reference_provenance") is not None:
                         pending["generated_reference_provenance"] = deepcopy(economic_selected["generated_reference_provenance"])

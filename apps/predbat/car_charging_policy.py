@@ -94,7 +94,13 @@ def partial_metadata_valid(base, report):
     initial = report.get("ev_initial_state", {}).get("ev_soc_kwh")
     if type(initial) not in (int, float) or not math.isfinite(initial):
         return False
-    if requested != base.car_charging_limit[0] or not 0 <= initial < planning < requested or not planning - 0.002 <= delivered < requested - 0.002:
+    expected = base.car_charging_limit[0]
+    if (settings.get("recurring_session") or {}).get("manual_metered") is True:
+        budget = base.get_arg("car_charging_ac_energy_kwh", 22)
+        if type(budget) not in (int, float) or not 1 <= budget <= 22 or report.get("requested_ev_ac_target_kwh") != budget:
+            return False
+        expected = budget * base.car_charging_loss
+    if requested != expected or not 0 <= initial < planning < requested or not planning - 0.002 <= delivered < requested - 0.002:
         return False
     if report.get("requested_ev_target_met") is not False or report.get("partial_target_authorised") is not True or abs(shortfall - (requested - delivered)) > 0.002:
         return False
