@@ -1034,7 +1034,7 @@ def stage_household_readiness(base, options, slots, unavailable_reason):
         "commands": commands,
         "ev_windows": [],
         "initial_battery_soc_kwh": base.soc_kw,
-        "fingerprint": execution_fingerprint(base),
+        "fingerprint": execution_fingerprint(base, domestic_only=True),
         "command_fingerprint": command_fingerprint(commands),
         "replay_inputs": deepcopy((result, slots, windows)),
     }

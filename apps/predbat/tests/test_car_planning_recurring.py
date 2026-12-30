@@ -264,6 +264,33 @@ def test_manual_metered_accepts_stale_idle_only_with_recorder_corroboration(base
     assert len(histories["sensor.test_voltage"][0]) == 22
     assert len(histories["binary_sensor." + base.prefix + "_car_charging_slot"][0]) == 22
 
+    from car_charging_execute import execution_fingerprint
+
+    with patch("car_charging_recurring.resolve_recurring_session", side_effect=AssertionError("domestic dispatch queried EV telemetry")):
+        domestic = execution_fingerprint(base, domestic_only=True)
+        assert domestic == execution_fingerprint(base, domestic_only=True)
+        with patch.object(base, "reserve", base.reserve + 1):
+            assert domestic != execution_fingerprint(base, domestic_only=True)
+
+    lease = "binary_sensor." + base.prefix + "_car_charging_slot"
+    lagging = deepcopy(histories[lease])
+    lagging[0].pop()
+    reads = []
+
+    def delayed(entity, *args, **kwargs):
+        """Recorder commits the just-published OFF attributes after the first read."""
+        if entity == lease:
+            reads.append(entity)
+            if len(reads) == 1:
+                return lagging
+        return histories[entity]
+
+    with patch.object(base.ha_interface, "get_history_window", side_effect=delayed), patch("time.sleep"):
+        resumed = resolve_recurring_session(base, settings, now=now)
+        assert resumed["status"] == "ready" and len(reads) == 2, resumed
+        histories[lease] = lagging
+        assert resolve_recurring_session(base, settings, now=now)["reason"] == "recurring_measurement_invalid"
+
     candidate = create_predbat()
     settings, _, _ = manual_metered_inputs(candidate)
     now = candidate.now_utc

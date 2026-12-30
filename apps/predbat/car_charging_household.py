@@ -1019,7 +1019,7 @@ def evaluate_household_fallback(base, settings, unavailable_reason):
             "commands": deepcopy(command_steps),
             "ev_windows": [],
             "initial_battery_soc_kwh": base.soc_kw,
-            "fingerprint": execution_fingerprint(base),
+            "fingerprint": execution_fingerprint(base, domestic_only=True),
             "command_fingerprint": command_fingerprint(command_steps),
             "replay_inputs": deepcopy((result, slots, windows)),
         }
@@ -1287,7 +1287,7 @@ def execute_household_candidate(base):
         generated = _parse_entity_timestamp(report.get("generated_at"), "household_candidate_generated_at")
         if not 0 <= (now - generated).total_seconds() <= 300:
             raise HouseholdFallbackBlocked("candidate_stale_or_future")
-        if pending.get("fingerprint") != execution_fingerprint(base):
+        if pending.get("fingerprint") != execution_fingerprint(base, domestic_only=True):
             raise HouseholdFallbackBlocked("configuration_changed")
         commands = pending.get("commands")
         if not isinstance(commands, list) or len(commands) != base.forecast_minutes // 5:
@@ -1347,7 +1347,7 @@ def execute_household_candidate(base):
             raise HouseholdFallbackBlocked("inverter_command_not_observed")
 
         options_after, after, after_minute = execution_evidence(base, settings, pending)
-        if pending.get("fingerprint") != execution_fingerprint(base):
+        if pending.get("fingerprint") != execution_fingerprint(base, domestic_only=True):
             raise HouseholdFallbackBlocked("configuration_changed_during_dispatch")
         if options_after["grid_charge_support_w"] != options["grid_charge_support_w"]:
             raise HouseholdFallbackBlocked("grid_charge_support_changed")
@@ -1361,7 +1361,7 @@ def execute_household_candidate(base):
             "plan_generated_at": report["generated_at"],
             "expires_at": expires.isoformat(),
             "command": deepcopy(command),
-            "fingerprint": execution_fingerprint(base),
+            "fingerprint": execution_fingerprint(base, domestic_only=True),
             "control_fingerprint": _control_fingerprint(base.inverters[0]),
             "observations_match": True,
             "hardware_confirmed": False,
@@ -1394,7 +1394,7 @@ def validate_household_receipt(base, receipt):
     if not isinstance(receipt, dict) or receipt.get("domestic_only") is not True:
         raise HouseholdFallbackBlocked("domestic_receipt_invalid")
     _, now, minute = execution_evidence(base, settings, pending, receipt)
-    if receipt.get("fingerprint") != execution_fingerprint(base):
+    if receipt.get("fingerprint") != execution_fingerprint(base, domestic_only=True):
         raise HouseholdFallbackBlocked("configuration_changed")
     if receipt.get("control_fingerprint") != _control_fingerprint(base.inverters[0]):
         raise HouseholdFallbackBlocked("observed_controls_changed")

@@ -99,7 +99,7 @@ def native_charger_control_conflict(base):
     return False
 
 
-def execution_fingerprint(base):
+def execution_fingerprint(base, *, domestic_only=False):
     """Bind staging to actual configuration, not to the pending object's own copy."""
     names = (
         "num_cars",
@@ -175,7 +175,11 @@ def execution_fingerprint(base):
         payload["solar_conversion"] = {name: getattr(base, name, None) for name in ("inverter_hybrid", "pv_ac_limit")}
     from car_charging_recurring import recurring_enabled, resolve_recurring_session
 
-    if recurring_enabled(payload["settings"]):
+    if domestic_only:
+        # A domestic command cannot grant a slot. Resolving a live EV session
+        # here makes our own OFF publications look like configuration changes.
+        payload["domestic_only"] = True
+    elif recurring_enabled(payload["settings"]):
         resolved = resolve_recurring_session(base)
         # NOW/COST catch-up recalculates its planning horizon from the relay,
         # meter and cycle. Bind the real due date, not this moving estimate.

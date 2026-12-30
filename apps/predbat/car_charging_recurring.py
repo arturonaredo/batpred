@@ -451,6 +451,22 @@ def _silent_breaker_idle(base, settings, config, relay, meter, power, since, now
         live = _read_entity_state(base, lease)
         if not live or live["state"] != "off" or live["last_changed"] > start:
             return False
+        if config.get("manual_metered") and 0 <= (now - live["last_updated"]).total_seconds() <= 10:
+            # Publishing an OFF plan immediately before planning can outrun
+            # Recorder's commit. Re-read the same closed interval, never
+            # substitute a cached state for a missing recorded renewal.
+            import time
+
+            for _ in range(6):
+                if _parse_entity_timestamp(history[0][-1]["last_updated"], "lease_updated") >= live["last_updated"]:
+                    break
+                time.sleep(1)
+                history = base.ha_interface.get_history_window(lease, since, now, significant_changes_only=False)
+                if not history or len(history) != 1 or len(history[0]) < 2:
+                    return False
+                latest = _read_entity_state(base, lease)
+                if not latest or any(latest[key] != live[key] for key in ("state", "last_changed", "last_updated")):
+                    return False
         previous = None
         for row in history[0]:
             changed = _parse_entity_timestamp(row["last_changed"], "lease_changed")
