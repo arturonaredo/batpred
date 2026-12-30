@@ -1,0 +1,50 @@
+.claude/skills/issue-pr/SKILL.md
+  h_620865dbc1d87a 85,125
+.claude/skills/pr-review/SKILL.md
+  h_620865dbc1d87a 32,50
+docs/superpowers/plans/2026-09-06-discovery-coordinator.md
+  h_620865dbc1d87a 22,397,743,812,918,937,1067,1097,1127,1156,1259
+docs/superpowers/plans/2026-09-06-teslemetry-signal-tariff.md
+  h_620865dbc1d87a 710
+docs/superpowers/plans/2026-09-11-discovery-catalogue-v1.md
+  h_620865dbc1d87a 16,885,887,1024,1107,1139,1169,1199,1231,1293
+docs/superpowers/plans/2026-09-18-balance-into-execute.md
+  h_620865dbc1d87a 22,26,1274
+docs/superpowers/plans/2026-09-20-discovery-reporter-rollout.md
+  h_620865dbc1d87a 35
+docs/superpowers/plans/2026-09-21-discovery-reporters-alphaess-solis-deye-sunsynk.md
+  h_620865dbc1d87a 62
+docs/superpowers/plans/2026-09-24-discovery-inverter-record-vocabulary.md
+  h_620865dbc1d87a 19,59,1184,1717,1747,2098,2121,2492,2521,3036,3075,3599,3650,3654,4421,4426,4468,4927,4956,5072,5077
+docs/superpowers/plans/2026-10-05-wallbox-component.md
+  h_620865dbc1d87a 24,1395,1636
+docs/superpowers/plans/2026-10-16-control-failures.md
+  h_620865dbc1d87a 52,981,1409,1635,1879
+docs/superpowers/plans/2026-10-23-hypervolt-component.md
+  h_620865dbc1d87a 25,206,300
+docs/superpowers/plans/2026-10-29-discovery-charger-reporters.md
+  h_620865dbc1d87a 214
+docs/superpowers/plans/2026-11-01-discovery-inverter-reporters.md
+  h_620865dbc1d87a 365
+docs/superpowers/plans/2026-11-02-octopus-billing-history.md
+  h_620865dbc1d87a 17,134,155,202,283
+docs/superpowers/specs/2026-09-18-balance-into-execute-design.md
+  h_620865dbc1d87a 419,423-424
+tools/debug-journal.md
+  h_620865dbc1d87a 961
+tools/test_triage_daemon.py
+  h_620865dbc1d87a 57,1233-1237,1239,1241-1242,1244-1246,1259-1260,1262,1264,1269,1275-1276,1278-1279,1281-1282,1306,1334-1335
+tools/triage_daemon.py
+  h_620865dbc1d87a 89-90,154-156,377,1046,1048-1049,1052-1053,1067,1069
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "698265b8b9f69feb7725b8d9d0af68be6a08ab37",
+  "prompts": {},
+  "humans": {
+    "h_620865dbc1d87a": {
+      "author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
