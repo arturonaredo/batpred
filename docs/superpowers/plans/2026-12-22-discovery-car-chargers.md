@@ -28,7 +28,7 @@ from `main` once that has merged. Pushing a branch and opening a PR need the mai
 
 - Line length 256 (Black), 250 (Flake8). A docstring on every new function and class (`interrogate` 100%).
 - British English (CSpell `en-gb`); new words go in `.cspell/custom-dictionary-workspace.txt`. `lower_case_with_underscores` names.
-- Run GitNexus `impact` (upstream) before editing an existing symbol and `detect_changes` before each commit. Tell the maintainer about a HIGH
+- Check callers before editing an existing symbol and `git diff HEAD` before each commit. Tell the maintainer about a HIGH
   or CRITICAL result before going on.
 - Tests run from `coverage/` with output saved to a file, then read:
   `PATH=<main checkout>/coverage/venv/bin:$PATH python3 ../apps/predbat/unit_test.py --test <name> > <scratch>/<name>.log 2>&1`.

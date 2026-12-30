@@ -21,7 +21,7 @@
 - Component log lines start `Info: wallbox:`, `Warn: wallbox:` or `Error: wallbox:`.
 - Every function and class needs a docstring (`interrogate` enforces 100%). Line length up to 250. British English in docs and comments.
 - Variable names `lower_case_with_underscores`.
-- Before editing an existing symbol (`COMPONENT_LIST`, `APPS_SCHEMA`, `TEST_REGISTRY`) run GitNexus `impact({target: "<symbol>", direction: "upstream"})` and report the blast radius; before each commit run GitNexus `detect_changes()`. This is a repository rule in `CLAUDE.md`.
+- Before editing an existing symbol (`COMPONENT_LIST`, `APPS_SCHEMA`, `TEST_REGISTRY`) check its uses and report the blast radius; review the diff before each commit.
 - Tests are slow. Always write test output to a file and read the file; never pipe a test run straight into `grep`.
 - Work on a branch, not `main`: `git checkout -b feat/wallbox-component` before Task 1.
 
@@ -1392,7 +1392,7 @@ Expected: `ImportError: cannot import name 'WallboxAPI' from 'wallbox'`.
 
 - [ ] **Step 3: Register the component**
 
-Run `impact({target: "COMPONENT_LIST", direction: "upstream"})` and `impact({target: "APPS_SCHEMA", direction: "upstream"})` and report the result before editing; both are additive dict entries.
+Check uses of `COMPONENT_LIST` and `APPS_SCHEMA` and report the result before editing; both are additive dict entries.
 
 In `apps/predbat/components.py`, after the closing `},` of the `"myenergi"` entry:
 
@@ -1633,7 +1633,7 @@ Expected: twelve more `✓` lines. Also run `./run_all --test components > /tmp/
 
 - [ ] **Step 6: Commit**
 
-Run `detect_changes()` and confirm only `wallbox.py`, the test file, `COMPONENT_LIST` and `APPS_SCHEMA` are affected.
+Review the diff and confirm only `wallbox.py`, the test file, `COMPONENT_LIST` and `APPS_SCHEMA` are affected.
 
 ```bash
 git add apps/predbat/wallbox.py apps/predbat/components.py apps/predbat/config.py apps/predbat/tests/test_wallbox.py

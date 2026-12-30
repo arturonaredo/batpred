@@ -142,8 +142,7 @@ model = "sonnet"
 #   with -C, and so are the options that let any git command write a file or run one (--output, -c, --exec).
 # - python3 is allowed, so the common pip spellings are denied; there is no rm or env entry, since no spelling-based
 #   deny catches every recursive rm (-R, --recursive, reordered flags) and env runs whatever follows it.
-# The GitNexus tools that only read the index are allowed for CLAUDE.md's impact analysis; rename, which edits code, is
-# not. test_measure.py checks real commands against both lists, and the shapes were checked under claude -p
+# test_measure.py checks real commands against both lists, and the shapes were checked under claude -p
 # --permission-mode dontAsk.
 allow = [
   "Read(~/predbat/**)",
@@ -220,10 +219,6 @@ allow = [
   "Bash(docker info*)",
   "Bash(docker images*)",
   "Bash(date*)",
-  "mcp__gitnexus__impact",
-  "mcp__gitnexus__context",
-  "mcp__gitnexus__query",
-  "mcp__gitnexus__detect_changes",
 ]
 deny = [
   "Bash(git push*)",
@@ -293,7 +288,7 @@ deny = [
   "Write(~/predbat/batpred/coverage/**)",
   "Edit(~/predbat/batpred/boards/**)",
   "Write(~/predbat/batpred/boards/**)",
-  "mcp__gitnexus__rename",
+  "mcp__*",
   "Bash(python3 -mpip*)",
   "Bash(python -mpip*)",
   "Bash(*/coverage/venv/bin/python3 -mpip*)",

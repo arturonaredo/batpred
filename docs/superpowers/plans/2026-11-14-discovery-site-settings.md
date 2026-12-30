@@ -12,10 +12,10 @@
 
 ## Global Constraints
 
-- Work in `/Users/treforsouthwell/batpred3` on branch `feat/discovery-automatic-config` (PR #6188). The checkout holds the maintainer's own uncommitted changes to `CLAUDE.md`, `AGENTS.md` and four `.claude/skills/gitnexus/*/SKILL.md` files: never stage, commit, revert or edit them. Stage files by name only. Do not push.
+- Work in `/Users/treforsouthwell/batpred3` on branch `feat/discovery-automatic-config` (PR #6188). The checkout holds the maintainer's own uncommitted changes to `CLAUDE.md`, `AGENTS.md` and local skill files: never stage, commit, revert or edit them. Stage files by name only. Do not push.
 - The first commit adds this plan and the addendum spec.
 - Tests from `coverage/`, always to a file: `./run_all --test <name> > out_<name>.txt 2>&1; echo exit=$?`. A pass is exit=0 and a final `**** All tests passed` line; passing runs print `Traceback`/`Error:` lines from failure-path tests.
-- GitNexus `impact` before editing an existing function (report HIGH/CRITICAL; carry on only with the change the task names); `detect_changes` before each commit.
+- Check callers before editing an existing function (report HIGH/CRITICAL; carry on only with the change the task names); `git diff HEAD` before each commit.
 - Every function and class needs a docstring. British English in comments, docs and log text. Line length up to 250. Tests restore any shared state they change.
 - `bindings.py` stays pure and importable on its own; `test_modules_import_standalone` keeps passing.
 - `configure()`, the hybrid rule and the checker never raise and never call `non_fatal_error_occurred()` or `record_status(..., had_errors=True)`.
@@ -209,4 +209,4 @@ def test_invert_not_scanned_for_serials():      # bool values never reach slot_s
 - [ ] **Step 1:** `discovery_review_lines()` gains a "Site settings" section after "Inverter configuration": `inverter_hybrid: on|off|unchanged (<deciding device ids>)` from `hybrid_decision()`. Extend its unit test.
 - [ ] **Step 2:** Docs: `docs/discovery-catalogue.md` - the `hybrid` field and who reports it (the design's table as built), the site rule, that GE Cloud Data takes its serial from discovery and declines behind an EMS, and the invert settings. `docs/components.md` - GE Cloud no longer sets `ge_cloud_serial` or changes `ge_cloud_data`; each component that reports hybrid no longer sets the switch itself. Debug journal: one entry that `inverter_hybrid` is written by the coordinator, scheduled, so a test reading the switch straight after a report must let the scheduled write run.
 - [ ] **Step 3:** From `coverage/`: `./run_pre_commit` (all hooks plus the quick suite), then the full suite once (`./run_all > out_full.txt 2>&1; echo exit=$?`, in the background; about 21 minutes). Expected: both pass.
-- [ ] **Step 4:** `detect_changes({scope: "compare", base_ref: "origin/feat/discovery-automatic-config"})`; list the changed symbols in the report. Commit. `git commit -m "docs(discovery): hybrid, GE Cloud Data serial and invert settings"`
+- [ ] **Step 4:** `git diff origin/feat/discovery-automatic-config...HEAD`; list the changed symbols in the report. Commit. `git commit -m "docs(discovery): hybrid, GE Cloud Data serial and invert settings"`

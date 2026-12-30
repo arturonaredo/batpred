@@ -14,7 +14,7 @@
 
 - Work on a new branch `feat/discovery-automatic-config` cut from `main`. Commit the spec and this plan as the first commit.
 - Run tests from `coverage/`, always to a file, then grep the file: `./run_all --test <name> > out_<name>.txt 2>&1; echo exit=$?` then `grep -n "ERROR\|Traceback\|FAIL" out_<name>.txt`. Never pipe test output straight into grep. A pass is `exit=0` and no matching lines.
-- Before editing any existing function, class or method run GitNexus `impact({target, direction: "upstream"})` and report the blast radius; stop and tell the user on HIGH or CRITICAL. Run `detect_changes()` before each commit.
+- Before editing any existing function, class or method, check its callers and report the blast radius; stop and tell the user on HIGH or CRITICAL. Run `git diff HEAD` before each commit.
 - Every function and class needs a docstring (`interrogate` is at 100%). British English in comments, docs and log text. Line length 250. `lower_case_with_underscores`.
 - New test modules follow the repo pattern: `tests/test_<feature>.py` exporting one entry function taking `my_predbat` and returning 0 on success, registered in `TEST_REGISTRY` as `("name", func, "description", False)`.
 - A test that changes shared state on `my_predbat` (args, module-level dicts such as `INVERTER_DEF`) restores it before returning.
@@ -533,7 +533,7 @@ def test_accept_run_loop_incremental():
 
 - [ ] **Step 5: Write the docs.** `docs/discovery-catalogue.md`: a section on automatic configuration covering the switch, slots (manual first, sticky, four at most), the bindings under `observations.bindings`, the serial takeover and its warning, what happens to a slot with no `inverter_type`, and that only GE Cloud is converted. `docs/components.md`: one paragraph in the GE Cloud section.
 
-- [ ] **Step 6: Full verification.** `./run_all --quick > out_quick.txt 2>&1; echo exit=$?`, then `./run_pre_commit`. Expected: both clean. Run GitNexus `detect_changes({scope: "compare", base_ref: "main"})` and confirm the changed symbols are the ones this plan names.
+- [ ] **Step 6: Full verification.** `./run_all --quick > out_quick.txt 2>&1; echo exit=$?`, then `./run_pre_commit`. Expected: both clean. Run `git diff main...HEAD` and confirm the changed symbols are the ones this plan names.
 
 - [ ] **Step 7: Commit.** `git commit -m "test(discovery): acceptance tests comparing discovery configuration with GE Cloud's old automatic config"`
 

@@ -211,5 +211,5 @@ Decisions:
 - [ ] **Step 5: Final verification, then commit.**
   - Run `./run_all --quick > /tmp/quick.txt 2>&1` and grep for failures. Expected: the suite is green.
   - From the repo root, `git add` everything, then run `./run_pre_commit`. Expected: every hook passes or is auto-fixed. Re-stage after the cspell dictionary sort.
-  - Run `detect_changes({scope: "compare", base_ref: "main"})`. Expected: only the five components, `coordinator.py`, the tests and the docs.
+  - Run `git diff main...HEAD`. Expected: only the five components, `coordinator.py`, the tests and the docs.
   - Commit: `feat(gecloud): report GivEnergy EV chargers to the discovery catalogue`.

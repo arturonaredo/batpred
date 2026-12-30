@@ -25,7 +25,7 @@
   - `fallback_user_settings = SOLIS_FALLBACK_USER_SETTINGS`.
 - Solis inverter types a hand-written slot may carry, casefolded: `gs`, `gs_fb00`, `solis_rc`, `soliscloud`.
 - A single `apps.yaml` value is inverter 0's: no whole-key special case.
-- Commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. The GitNexus index is stale, so use grep for callers before editing a symbol.
+- Commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Use grep for callers before editing a symbol.
 
 ## Review Focus
 

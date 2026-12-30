@@ -1098,7 +1098,7 @@ What a report or log shows, and where to start. Where a symptom belongs to one i
 - **Fork PRs can carry pasted truncation banners**: `grep` the head tree for `truncated output`.
 - **CI runs `--quick` with `PREDBAT_KERNEL_REQUIRED=1`**; its blind spot is the eight `[slow]` tests (`unit_test.py --list`). `run_pre_commit` runs `--quick` too, so marking a test slow drops it from both gates.
 - **interrogate and flake8 run nowhere** (no hook, no CI step), whatever CLAUDE.md says; missing docstrings are not a finding.
-- **GitNexus is indexed from main**: on a PR branch read `detect_changes()` as "which files". An `impact()` with an empty uid can inflate callers (158 for `find_battery_size`, one real); confirm by search.
+- **Check callers on the PR branch**: search the actual checkout for uses of changed symbols rather than relying on counts from `main`.
 - **Re-running `/pr-review` on an unchanged head duplicates the review**; post `comments: []` instead.
 - **A closing keyword before a reference closes it on merge** (`(fix #4756)` in PR #6452's body). Backtick it; the daemon's `defuse_closing_keywords` covers the journal PR only (PR #6460).
 

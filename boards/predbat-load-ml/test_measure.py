@@ -274,7 +274,8 @@ class TestBoardFile(unittest.TestCase):
         deny = self.board["permissions"]["deny"]
         for area in ("apps", "coverage", "boards"):
             self.assertIn("Edit(~/predbat/batpred/{}/**)".format(area), deny)
-        self.assertIn("mcp__gitnexus__rename", deny)
+        self.assertFalse(any(tool.startswith("mcp__") for tool in self.board["permissions"]["allow"]))
+        self.assertIn("mcp__*", deny)
 
     def test_the_rules_forbid_training_less(self):
         """Every way of winning by doing less training is named in the rules."""

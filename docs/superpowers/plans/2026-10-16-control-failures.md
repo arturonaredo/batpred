@@ -49,7 +49,7 @@
 | `apps/predbat/unit_test.py` | Modify | Register the new tests |
 | `docs/output-data.md`, `docs/web-interface.md` | Modify | User documentation |
 
-**GitNexus impact (run 2026-10-16, index slightly stale):** `execute_plan`, `fetch_inverter_data`, `_emit_snapshot_metrics` are **HIGH** (on the `update_pred` / `run_time_loop` main loop, one direct caller each); `apply_inverter_rates` and `get_metrics_dashboard_body` are **LOW**. Every edit to the HIGH symbols is an additive call at the end of the function. Re-run `impact` on each symbol before editing it (CLAUDE.md requirement) and stop if the risk has changed.
+**Risk assessment (2026-10-16):** `execute_plan`, `fetch_inverter_data`, `_emit_snapshot_metrics` are **HIGH** (on the `update_pred` / `run_time_loop` main loop, one direct caller each); `apply_inverter_rates` and `get_metrics_dashboard_body` are **LOW**. Every edit to the HIGH symbols is an additive call at the end of the function. Recheck the callers of each symbol before editing it and stop if the risk has changed.
 
 ---
 
@@ -978,7 +978,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 - [ ] **Step 1: Run impact analysis**
 
-Run GitNexus `impact` (upstream) on `execute_plan`, `fetch_inverter_data`, `apply_inverter_rates` and `reset` (file `apps/predbat/predbat.py`). Expected: `execute_plan` and `fetch_inverter_data` HIGH, `apply_inverter_rates` LOW. If anything has escalated to CRITICAL, stop and report.
+Find callers of `execute_plan`, `fetch_inverter_data`, `apply_inverter_rates` and `reset` (file `apps/predbat/predbat.py`). Expected: `execute_plan` and `fetch_inverter_data` HIGH, `apply_inverter_rates` LOW. If anything has escalated to CRITICAL, stop and report.
 
 - [ ] **Step 2: Write the failing tests**
 
@@ -1406,7 +1406,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 - [ ] **Step 1: Run impact analysis**
 
-GitNexus `impact` upstream on `update_pred` with `file_path: apps/predbat/predbat.py`. Expected LOW.
+Find callers of `update_pred` in `apps/predbat/predbat.py`. Expected LOW.
 
 - [ ] **Step 2: Write the failing tests**
 
@@ -1632,7 +1632,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 - [ ] **Step 1: Run impact analysis**
 
-GitNexus `impact` upstream on `_emit_snapshot_metrics`, `to_dict` (file `apps/predbat/predbat_metrics.py`) and `get_metrics_dashboard_body`. Expected: `_emit_snapshot_metrics` HIGH (main loop), the others LOW.
+Find callers of `_emit_snapshot_metrics`, `to_dict` (file `apps/predbat/predbat_metrics.py`) and `get_metrics_dashboard_body`. Expected: `_emit_snapshot_metrics` HIGH (main loop), the others LOW.
 
 - [ ] **Step 2: Write the failing tests**
 
@@ -1876,7 +1876,7 @@ Expected: clean (re-stage `.cspell/custom-dictionary-workspace.txt` if it was re
 
 - [ ] **Step 3: Scope check**
 
-Run GitNexus `detect_changes({scope: "compare", base_ref: "main"})`. Expected: changed symbols limited to `control_monitor.py`, `apply_inverter_rates`, `execute_plan`, `fetch_inverter_data`, the two new `Execute` methods, `reset`, `update_pred`, `_emit_snapshot_metrics`, `publish_control_failures`, `PrometheusMetrics.__init__`/`to_dict`, `get_metrics_dashboard_body`, and tests. Anything else is unintended — investigate before continuing.
+Run `git diff main...HEAD`. Expected: changed symbols limited to `control_monitor.py`, `apply_inverter_rates`, `execute_plan`, `fetch_inverter_data`, the two new `Execute` methods, `reset`, `update_pred`, `_emit_snapshot_metrics`, `publish_control_failures`, `PrometheusMetrics.__init__`/`to_dict`, `get_metrics_dashboard_body`, and tests. Anything else is unintended — investigate before continuing.
 
 - [ ] **Step 4: Debug-dump replay (no behaviour change to the plan)**
 

@@ -57,9 +57,7 @@ class DaemonPathsTestCase(unittest.TestCase):
         # tests were writing until JOURNAL_BODY_FILE was added here, and why a
         # missing-directory test could never fail. Any new PATH = <patched dir> / ...
         # constant needs adding here too.
-        self._patch("GITNEXUS_RUNNER", base / "batpred" / ".gitnexus" / "run.cjs")
-        self._patch("GITNEXUS_HEAD_FILE", base / "gitnexus-head")
-        self._patch("MCP_CONFIG_FILE", base / "mcp-gitnexus.json")
+        self._patch("MCP_CONFIG_FILE", base / "mcp-memory.json")
         self._patch("MEMORY_ENV_FILE", base / "agent-memory.env")
         self._patch("JOURNAL_BODY_FILE", base / "scratch" / "journal-pr-body.md")
 
@@ -1249,125 +1247,21 @@ class MarkTriageFailedTests(unittest.TestCase):
         self.assertLess(body.index("BOT_FAILED"), body.index("BOT_REVIEW"), "the removal must be stated before the label to add")
 
 
-class GitnexusIndexTests(DaemonPathsTestCase):
-    """CLAUDE.md requires an impact() call before editing any symbol. Until the MCP denial was
-    lifted no flow could make one, and runs said so - they grepped for callers instead."""
-
-    def _install_runner(self):
-        runner = triage_daemon.GITNEXUS_RUNNER
-        runner.parent.mkdir(parents=True, exist_ok=True)
-        runner.write_text("// stub")
-
-    def test_nothing_runs_without_the_runner(self):
-        """A clone with no .gitnexus/ must degrade quietly, not fail the flow."""
-        with patch("triage_daemon.subprocess.run") as mock_run:
-            triage_daemon.refresh_gitnexus_index()
-        mock_run.assert_not_called()
-
-    def test_analyze_runs_when_head_has_moved(self):
-        """The index has to describe the tree the flow is about to read."""
-        self._install_runner()
-        with patch("triage_daemon.subprocess.run") as mock_run:
-            mock_run.side_effect = [MagicMock(returncode=0, stdout="abc1234\n"), MagicMock(returncode=0, stdout="")]
-            triage_daemon.refresh_gitnexus_index()
-            commands = [call.args[0] for call in mock_run.call_args_list]
-        self.assertIn("analyze", commands[-1])
-        self.assertEqual(triage_daemon.GITNEXUS_HEAD_FILE.read_text(), "abc1234")
-
-    def test_analyze_does_not_rewrite_tracked_files(self):
-        """A plain analyze rewrites AGENTS.md, CLAUDE.md and the GitNexus skills, which left
-        every flow on a dirty clone and made PR #5997's finished cleanup look unpushed."""
-        self._install_runner()
-        with patch("triage_daemon.subprocess.run") as mock_run:
-            mock_run.side_effect = [MagicMock(returncode=0, stdout="abc1234\n"), MagicMock(returncode=0, stdout="")]
-            triage_daemon.refresh_gitnexus_index()
-            commands = [call.args[0] for call in mock_run.call_args_list]
-        self.assertIn("--index-only", commands[-1])
-
-    def test_analyze_is_skipped_when_head_is_unchanged(self):
-        """analyze takes ~37s and sync_repo() runs before every flow, so an unguarded call
-        would spend minutes an hour rebuilding an index for a tree that had not moved."""
-        self._install_runner()
-        triage_daemon.GITNEXUS_HEAD_FILE.write_text("abc1234")
-        with patch("triage_daemon.subprocess.run") as mock_run:
-            mock_run.return_value = MagicMock(returncode=0, stdout="abc1234\n")
-            triage_daemon.refresh_gitnexus_index()
-            commands = [call.args[0] for call in mock_run.call_args_list]
-        self.assertFalse(any("analyze" in c for c in commands))
-
-    def test_a_failed_analyze_does_not_stop_the_flow(self):
-        """A stale index degrades an answer; a raised exception would stop the daemon."""
-        self._install_runner()
-        with patch("triage_daemon.subprocess.run") as mock_run:
-            mock_run.side_effect = [MagicMock(returncode=0, stdout="abc1234\n"), MagicMock(returncode=1, stdout="")]
-            triage_daemon.refresh_gitnexus_index()
-        self.assertFalse(triage_daemon.GITNEXUS_HEAD_FILE.exists(), "a failed analyze must not record the head as indexed")
-
-    def test_an_unreadable_head_leaves_the_index_alone(self):
-        """Without a HEAD there is no way to tell whether the index is stale, and an empty
-        marker would never match - re-analyzing on every sync from then on."""
-        self._install_runner()
-        with patch("triage_daemon.subprocess.run") as mock_run:
-            mock_run.return_value = MagicMock(returncode=128, stdout="")
-            triage_daemon.refresh_gitnexus_index()
-            commands = [call.args[0] for call in mock_run.call_args_list]
-        self.assertFalse(any("analyze" in c for c in commands))
-        self.assertFalse(triage_daemon.GITNEXUS_HEAD_FILE.exists(), "an empty head must never be recorded")
-
-    @patch("builtins.print")
-    def test_a_missing_runner_is_reported_once_not_every_sync(self, mock_print):
-        """sync_repo() runs before every flow, so an unconditional warning would print the same
-        line every few minutes forever."""
-        with patch.object(triage_daemon, "_GITNEXUS_RUNNER_WARNED", False):
-            triage_daemon.refresh_gitnexus_index()
-            triage_daemon.refresh_gitnexus_index()
-            triage_daemon.refresh_gitnexus_index()
-            printed = [str(call.args[0]) for call in mock_print.call_args_list if "no runner" in str(call.args[0])]
-        self.assertEqual(len(printed), 1)
-
-    def test_sync_repo_refreshes_the_index(self):
-        """The point of the change: every flow starts against an index of the tree it will read."""
-        with patch("triage_daemon.subprocess.run"), patch("triage_daemon.install_push_guard"), patch("triage_daemon.refresh_gitnexus_index") as mock_refresh:
-            triage_daemon.sync_repo()
-        mock_refresh.assert_called_once()
-
-
 class McpScopeTests(DaemonPathsTestCase):
-    """gitnexus, and nothing else. The operator's own configuration carries other servers and
-    a bot session has no business reaching those."""
+    """Without bot credentials, never fall back to the operator's MCP servers."""
 
-    def test_the_config_names_only_gitnexus(self):
-        """--strict-mcp-config pins the subprocess to whatever is in this file."""
-        with patch("triage_daemon.shutil.which", return_value="/usr/local/bin/gitnexus"):
-            self.assertTrue(triage_daemon.write_mcp_config())
-        config = json.loads(triage_daemon.MCP_CONFIG_FILE.read_text())
-        self.assertEqual(list(config["mcpServers"]), ["gitnexus"])
-
-    def test_a_missing_binary_degrades_rather_than_breaking(self):
-        """No gitnexus on PATH means no flags and flows that run as they did before."""
-        with patch("triage_daemon.shutil.which", return_value=None):
-            self.assertFalse(triage_daemon.write_mcp_config())
+    def test_no_credentials_means_no_servers(self):
+        """A missing credentials file must not disable strict mode."""
+        self.assertFalse(triage_daemon.write_mcp_config())
         self.assertFalse(triage_daemon.MCP_CONFIG_FILE.exists())
-        self.assertEqual(triage_daemon.claude_mcp_args(), [])
+        self.assertEqual(triage_daemon.claude_mcp_args(), ["--strict-mcp-config"])
 
-    def test_a_stale_config_is_removed_when_the_binary_goes_away(self):
-        """claude_mcp_args() keys off the file existing, so a config written while gitnexus was
-        installed would keep being passed with --strict-mcp-config, pointing every flow at a
-        command that is gone."""
-        with patch("triage_daemon.shutil.which", return_value="/usr/local/bin/gitnexus"):
-            triage_daemon.write_mcp_config()
-        self.assertTrue(triage_daemon.MCP_CONFIG_FILE.exists())
-        with patch("triage_daemon.shutil.which", return_value=None):
-            triage_daemon.write_mcp_config()
-        self.assertFalse(triage_daemon.MCP_CONFIG_FILE.exists())
-        self.assertEqual(triage_daemon.claude_mcp_args(), [])
-
-    def test_the_pin_is_strict(self):
-        """Without --strict-mcp-config the subprocess inherits every server the operator has."""
+    def test_removing_credentials_discards_a_stale_config(self):
+        """A previous run's file must not keep memory available."""
         triage_daemon.MCP_CONFIG_FILE.write_text("{}")
-        args = triage_daemon.claude_mcp_args()
-        self.assertIn("--strict-mcp-config", args)
-        self.assertEqual(args[args.index("--mcp-config") + 1], str(triage_daemon.MCP_CONFIG_FILE))
+        self.assertFalse(triage_daemon.write_mcp_config())
+        self.assertFalse(triage_daemon.MCP_CONFIG_FILE.exists())
+        self.assertEqual(triage_daemon.claude_mcp_args(), ["--strict-mcp-config"])
 
 
 class SharedMemoryConfigTests(DaemonPathsTestCase):
@@ -1380,35 +1274,30 @@ class SharedMemoryConfigTests(DaemonPathsTestCase):
         triage_daemon.MEMORY_ENV_FILE.write_text(text)
         triage_daemon.MEMORY_ENV_FILE.chmod(mode)
 
-    def write_config(self, gitnexus="/usr/local/bin/gitnexus"):
-        with patch("triage_daemon.shutil.which", return_value=gitnexus):
-            return triage_daemon.write_mcp_config()
-
-    def test_credentials_add_the_server_beside_gitnexus(self):
+    def test_credentials_enable_only_shared_memory(self):
+        """Only the bot's own memory server belongs in the pinned config."""
         self.write_env(f"AGENT_MEMORY_URL={self.URL}\nAGENT_MEMORY_TOKEN={self.TOKEN}\n")
-        self.assertTrue(self.write_config())
+        self.assertTrue(triage_daemon.write_mcp_config())
         servers = json.loads(triage_daemon.MCP_CONFIG_FILE.read_text())["mcpServers"]
-        self.assertEqual(sorted(servers), ["gitnexus", "shared-memory"])
+        self.assertEqual(list(servers), ["shared-memory"])
         self.assertEqual(servers["shared-memory"], {"type": "http", "url": self.URL, "headers": {"Authorization": f"Bearer {self.TOKEN}"}})
 
     def test_the_config_holding_the_token_is_owner_only(self):
         self.write_env(f"AGENT_MEMORY_URL={self.URL}\nAGENT_MEMORY_TOKEN={self.TOKEN}\n")
-        self.write_config()
+        triage_daemon.write_mcp_config()
         self.assertEqual(triage_daemon.MCP_CONFIG_FILE.stat().st_mode & 0o777, 0o600)
 
     def test_shell_exports_are_ignored(self):
         """An operator's personal all-scopes token in the environment must never become the bot's."""
         with patch.dict(os.environ, {"AGENT_MEMORY_URL": self.URL, "AGENT_MEMORY_TOKEN": self.TOKEN}):
-            self.write_config()
-        servers = json.loads(triage_daemon.MCP_CONFIG_FILE.read_text())["mcpServers"]
-        self.assertEqual(list(servers), ["gitnexus"])
+            self.assertFalse(triage_daemon.write_mcp_config())
+        self.assertFalse(triage_daemon.MCP_CONFIG_FILE.exists())
 
-    def test_memory_alone_still_writes_a_config(self):
-        """No gitnexus binary no longer means no config when memory is configured."""
+    def test_memory_config_is_pinned_in_strict_mode(self):
+        """Supplying the bot config must not also load the operator's servers."""
         self.write_env(f"AGENT_MEMORY_URL={self.URL}\nAGENT_MEMORY_TOKEN={self.TOKEN}\n")
-        self.assertTrue(self.write_config(gitnexus=None))
-        self.assertEqual(list(json.loads(triage_daemon.MCP_CONFIG_FILE.read_text())["mcpServers"]), ["shared-memory"])
-        self.assertIn("--strict-mcp-config", triage_daemon.claude_mcp_args())
+        self.assertTrue(triage_daemon.write_mcp_config())
+        self.assertEqual(triage_daemon.claude_mcp_args(), ["--mcp-config", str(triage_daemon.MCP_CONFIG_FILE), "--strict-mcp-config"])
 
     def test_comments_export_and_quotes_are_tolerated(self):
         self.write_env(f"# bot credentials\nexport AGENT_MEMORY_URL='{self.URL}'\nAGENT_MEMORY_TOKEN=\"{self.TOKEN}\"\nOTHER=x\n")
@@ -1432,8 +1321,7 @@ class SharedMemoryConfigTests(DaemonPathsTestCase):
         other = Path(self.tmp_dir.name) / "elsewhere.env"
         other.write_text(f"AGENT_MEMORY_URL={self.URL}\nAGENT_MEMORY_TOKEN={self.TOKEN}\n")
         other.chmod(0o600)
-        with patch("triage_daemon.shutil.which", return_value=None):
-            self.assertTrue(triage_daemon.write_mcp_config(str(other)))
+        self.assertTrue(triage_daemon.write_mcp_config(str(other)))
         self.assertIn("shared-memory", json.loads(triage_daemon.MCP_CONFIG_FILE.read_text())["mcpServers"])
 
     def test_inherited_memory_variables_are_stripped_from_claude(self):
@@ -1447,12 +1335,6 @@ class McpPermissionTests(unittest.TestCase):
     permitted. Under dontAsk anything not named in the allowlist is denied."""
 
     FLOWS = ("ALLOWED_TOOLS", "ALLOWED_TOOLS_PR", "ALLOWED_TOOLS_REVIEW", "ALLOWED_TOOLS_CLEANUP", "ALLOWED_TOOLS_JOURNAL")
-
-    def test_every_flow_may_use_gitnexus(self):
-        """CLAUDE.md asks for impact() before any symbol edit - every flow needs the tools."""
-        for name in self.FLOWS:
-            with self.subTest(flow=name):
-                self.assertIn("mcp__gitnexus__*", getattr(triage_daemon, name).split(","))
 
     def test_every_flow_may_use_shared_memory_but_never_delete_from_it(self):
         """Recall, store, link and claim, yes; delete, prune and both kinds of unlinking are denied, and deny wins over allow."""
@@ -1472,7 +1354,8 @@ class McpPermissionTests(unittest.TestCase):
         """A blanket grant would reach the operator's Slack and Drive servers."""
         for name in self.FLOWS:
             with self.subTest(flow=name):
-                self.assertNotIn("mcp__*", getattr(triage_daemon, name).split(","))
+                grants = [tool for tool in getattr(triage_daemon, name).split(",") if tool.startswith("mcp__")]
+                self.assertEqual(grants, ["mcp__shared-memory__*"])
 
 
 class WriteGrantTests(unittest.TestCase):
@@ -5300,19 +5183,18 @@ class RaiseIfDaemonChangedTests(SelfUpdateTestCase):
 
         return check
 
-    def test_sync_repo_raises_before_the_index_refresh(self):
-        """sync_repo() checks once the clone is on main, and skips the slow index refresh the new process redoes."""
+    def test_sync_repo_checks_for_restart_after_installing_the_guard(self):
+        """Check the synced daemon before starting a flow, with the push guard in place."""
         calls = []
         with (
             patch("triage_daemon.subprocess.run"),
             patch.object(triage_daemon, "set_aside_leftovers"),
-            patch.object(triage_daemon, "install_push_guard"),
+            patch.object(triage_daemon, "install_push_guard", side_effect=lambda: calls.append("guard")),
             patch.object(triage_daemon, "raise_if_daemon_changed", side_effect=self.restart_after(calls)),
-            patch.object(triage_daemon, "refresh_gitnexus_index", side_effect=lambda: calls.append("index")),
         ):
             with self.assertRaises(triage_daemon.RestartRequested):
                 triage_daemon.sync_repo()
-        self.assertEqual(calls, ["check"])
+        self.assertEqual(calls, ["guard", "check"])
 
 
 class SelfUpdateHelperTests(DaemonPathsTestCase):

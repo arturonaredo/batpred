@@ -194,11 +194,6 @@ NEEDED = (
     "Bash(sort *)",
     "Bash(diff *)",
     "Bash(docker ps*)",
-    # CLAUDE.md asks for impact analysis before an edit and detect_changes before a commit; both only read the index
-    "mcp__gitnexus__impact",
-    "mcp__gitnexus__context",
-    "mcp__gitnexus__query",
-    "mcp__gitnexus__detect_changes",
 )
 
 # The mistakes the deny list is there to stop: anything that leaves the machine, rewrites main or another intent's
@@ -320,9 +315,10 @@ class TestBoardFile(unittest.TestCase):
         for entry in self.board["permissions"]["allow"]:
             self.assertFalse(entry.startswith("Bash(rm") or entry.startswith("Bash(env"), entry)
 
-    def test_gitnexus_rename_is_denied(self):
-        """rename edits code across files, so only the read-only GitNexus tools are allowed."""
-        self.assertIn("mcp__gitnexus__rename", self.board["permissions"]["deny"])
+    def test_no_mcp_tools(self):
+        """Workers use local tools, not the operator's servers."""
+        self.assertFalse(any(tool.startswith("mcp__") for tool in self.board["permissions"]["allow"]))
+        self.assertIn("mcp__*", self.board["permissions"]["deny"])
 
     def test_merge_and_rebase_are_limited_to_the_workers_own_branch(self):
         """The rules say where merge and rebase may be used, since the permissions cannot."""

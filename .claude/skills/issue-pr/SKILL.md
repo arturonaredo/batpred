@@ -84,7 +84,7 @@ Four things the tests cannot catch, in the order they go wrong most often on thi
 
 - **Names that stopped being true.** A variable or function whose meaning you widened but whose name you left behind. On PR #4957 a `location_at_home` flag ended up true for dispatches that were explicitly *not* at home — no test could fail on that, and the next reader would have "fixed" the inconsistency by reintroducing the bug.
 - **Logic you duplicated.** If what you added already exists a few lines up in a different shape, share it or say in the PR body why you deliberately did not. The same review found the same predicate in three unshared copies with three different meanings.
-- **Blast radius.** `CLAUDE.md` requires an `impact()` call before changing any symbol — run it for anything whose signature or behaviour you changed. If the GitNexus tools are not available in your session, say so in the PR body and establish the callers by search instead. Do not skip it silently.
+- **Blast radius.** Search the checkout for callers of anything whose signature or behaviour you changed. Check that they still work and note any uncertainty in the PR body.
 - **Scope and leftovers.** Does the diff do what the ticket asked and only that? Debug prints, a stray file, a refactor you talked yourself into — this is the only point they get caught.
 
 Fix what you find and re-run step 4. If you decide something is not worth fixing, name it in the PR body's Notes section: a reviewer who sees it named reads it as a judgement, and a reviewer who finds it themselves reads it as an oversight.
@@ -124,7 +124,7 @@ Fixes #<issue-number>
 
 ## Notes
 
-<anything step 5 turned up that you decided not to fix, and why; a debug-journal.md reference if one informed the approach; and a line if the GitNexus tools were unavailable so the blast-radius check was done by search. Omit this section if none apply>
+<anything step 5 turned up that you decided not to fix, and why; a debug-journal.md reference if one informed the approach; any callers you could not verify. Omit this section if none apply>
 EOF
 )"
 ```

@@ -362,5 +362,5 @@ Decisions:
 - [ ] **Step 4: Run to verify they pass, then do the final verification:**
   - Run `./run_all --quick > <ws>/quick.txt 2>&1`. Expected: green.
   - From the repo root, `git add` the changes and run `coverage/venv/bin/python3 -m pre_commit run --files` with the branch's changed files (via `xargs`, so zsh splits them). Expected: every applicable hook passes.
-  - Run `detect_changes({scope: "compare", base_ref: "origin/main"})`. Expected: only the five components, `coordinator.py`, `component_base.py`, `config.py` (two `soc_units` values), the tests, the contract helper and the docs.
+  - Run `git diff origin/main...HEAD`. Expected: only the five components, `coordinator.py`, `component_base.py`, `config.py` (two `soc_units` values), the tests, the contract helper and the docs.
 - [ ] **Step 5: Commit.** Message: `feat(gateway): report the EV charger to the discovery catalogue`.

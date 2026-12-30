@@ -19,7 +19,7 @@
 - Nothing from the live system is committed: no entity ids, serials, account numbers, tokens, coordinates or values in git, logs under git or board memories. Committed tests use synthetic names only. The fixture directory is gitignored.
 - The live DB and live `apps.yaml` are opened read-only (SQLite `mode=ro`).
 - `ok` is false on any `Error:` log line, a stale-binary Python fallback, a `SolarAPI: Fetching` line, a missing result, or a skipped cycle; a short named list of Octopus `Warn:` lines is allowed.
-- Repo rules: unit tests for all new code; 100% docstrings (`interrogate`); British English (cspell); line length 250; `lower_case_with_underscores`; any product-code edit starts with a GitNexus `impact` run on the symbol, reported to the maintainer, and `detect_changes()` before each commit.
+- Repo rules: unit tests for all new code; 100% docstrings (`interrogate`); British English (cspell); line length 250; `lower_case_with_underscores`; any product-code edit starts with a check of the symbol’s callers, reported to the maintainer, and `git diff HEAD` before each commit.
 - Run tests as `python3 -m unittest discover -s coverage/memory_benchmark_tools -v > /tmp/claude-501/<name>.log 2>&1` and read the log file. Run pre-commit from the repo root, with the files `git add`ed first (it skips untracked files).
 
 ## Review Focus
@@ -63,12 +63,12 @@
 **Interfaces:**
 - Produces: an optional `totals` mapping in the `dummy_inverter:` apps.yaml block, `{"pv": kWh, "load": kWh, "import": kWh, "export": kWh}`, each defaulting to 0.0, that seeds `self.totals` so the published `*_lifetime` sensors start there. Absent means zero: no behaviour change for existing users.
 
-- [ ] **Step 1: Run GitNexus `impact({target: "DummyInverter.initialize", direction: "upstream"})` and report the blast radius to the maintainer; stop and say so if it is HIGH or CRITICAL.**
+- [ ] **Step 1: Check callers of `DummyInverter.initialize` and report the blast radius to the maintainer; stop and say so if it is HIGH or CRITICAL.**
 - [ ] **Step 2: Write failing tests**: `test_dummy_totals_default_to_zero` (existing behaviour, `dummy.totals["load"] == 0.0`), `test_dummy_totals_seed_the_lifetime_sensors` (config `{"totals": {"load": 12.5, "pv": 3.25}}` gives `totals["load"] == 12.5`, `totals["pv"] == 3.25`, `totals["import"] == 0.0`, and after `dummy.publish()` the `sensor.predbat_dummy_load_lifetime` state is `12.5`), `test_dummy_totals_ignore_bad_values` (a non-numeric or negative entry is ignored, zero used). Register in the file's existing runner the way its neighbours are.
 - [ ] **Step 3: Run `./run_all --test dummy_inverter` from `coverage/` (log to a file) and see them fail.**
 - [ ] **Step 4: Implement** in `initialize`: read `config.get("totals")` if a dict, take each of `pv`, `load`, `import`, `export` as a non-negative float, else 0.0. Document it in the module docstring block.
 - [ ] **Step 5: Run the dummy inverter tests, then `./run_all --quick` (log to a file) and see them pass.**
-- [ ] **Step 6: `detect_changes()`, `git add`, pre-commit from the repo root, commit** `feat(dummy_inverter): optional starting totals for the lifetime sensors`.
+- [ ] **Step 6: `git diff`, `git add`, pre-commit from the repo root, commit** `feat(dummy_inverter): optional starting totals for the lifetime sensors`.
 
 ---
 

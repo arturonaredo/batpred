@@ -28,7 +28,7 @@
 - Repo rules:
   - 100% docstrings (`interrogate`), British English (cspell), line length 250 and `lower_case_with_underscores`.
   - The copyright header comes first in every new file.
-  - Run GitNexus `impact` before editing an existing symbol, and `detect_changes()` before each commit.
+  - Check callers before editing an existing symbol, and `git diff HEAD` before each commit.
   - Pre-commit runs from the repo root, after `git add` (it skips untracked files).
 - Run unit tests as `python3 -m unittest discover -s <dir> -v > <scratch>/<name>.log 2>&1` and read the log. Never pipe test output straight into grep.
 
@@ -97,7 +97,7 @@
   - The CLI gets `--load-ml`. The CLI default `--days` stays 7; the docs and the wrapper message say to pass `--days 28`.
   - The scrub byte scans skip `*.npz` files. `export` checks the npz's `metadata_json` string with `find_leaks`/`personal_data_kinds` logic, through a new `scrub.scan_text(text, secrets, tokens) -> list[str]` (the kinds and leaks found, by kind only).
 
-- [ ] **Step 1: Run GitNexus `impact` upstream on `build_apps_yaml`, `export`, `_export_from`, `find_leaks` and `find_personal_data`.** Report the blast radius.
+- [ ] **Step 1: Check callers of `build_apps_yaml`, `export`, `_export_from`, `find_leaks` and `find_personal_data`.** Report the blast radius.
 - [ ] **Step 2: Write failing tests** (synthetic npz built with `np.savez_compressed` and a metadata dict like the component's).
   - `test_build_apps_yaml_switches_load_ml_on_only_when_asked`: the default keeps `load_ml_enable: False`; `load_ml=True` gives `True`/`True`.
   - `test_copy_ml_history_records_sha_and_saved_time`.
@@ -108,7 +108,7 @@
 - [ ] **Step 3: Run them and confirm they fail.**
 - [ ] **Step 4: Implement.**
 - [ ] **Step 5: Run the whole tools suite and confirm it passes**, so the memory export's behaviour is unchanged.
-- [ ] **Step 6: Run `detect_changes()`, `git add`, run pre-commit, then commit** `feat(boards): export a LoadML training fixture with the live npz history`.
+- [ ] **Step 6: Run `git diff`, `git add`, run pre-commit, then commit** `feat(boards): export a LoadML training fixture with the live npz history`.
 
 ---
 
@@ -225,6 +225,6 @@ Tasks 1-3 must be merged into the branch first. This task changes only benign-wa
 
 ### Task 6: Wrap-up
 
-- [ ] **Step 1: Run `detect_changes({scope: "compare", base_ref: "main"})`.** Confirm that only the files above are changed, and no `apps/predbat` symbol.
+- [ ] **Step 1: Run `git diff main...HEAD`.** Confirm that only the files above are changed, and no `apps/predbat` symbol.
 - [ ] **Step 2: Update the shared-memory status memory `ba87936c`** with the branch head, the baseline figures and the next action: "PR, then the maintainer starts the board". Keep `status:open` until a PR exists.
 - [ ] **Step 3: Report to the maintainer.** Include the baseline (two runs of main), the profile share, the dry-measure output, and whether the stop rule looks likely to fire. Don't push or open a PR unless asked.

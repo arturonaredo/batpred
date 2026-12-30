@@ -19,11 +19,11 @@
 - Run `./run_pre_commit` from `coverage/` before every commit. **`git add` new files first** — pre-commit's `--all-files` covers git-tracked files only, so an unstaged new file is silently skipped.
 - Tests are run from the `coverage/` directory. Always redirect test output to a file and grep the file afterwards; never pipe directly to grep.
 - All work happens on branch `feat/balance-into-execute`, which already exists and contains the spec commit.
-- Run `detect_changes()` before the final commit, per `CLAUDE.md`.
+- Review the staged diff before the final commit.
 
 ## Risk Note
 
-`impact({target: "execute_plan", direction: "upstream"})` reports **HIGH** — 4 execution flows (`update_pred`, `run_time_loop`, `update_time_loop`, `initialize`), all `earliest_broken_step: 1`. Task 2 is the dangerous one. Its acceptance test is that the **entire existing execute suite passes with zero assertion edits**. Do not proceed past Task 2 until that holds.
+Changing `execute_plan` is **high risk** — 4 execution flows (`update_pred`, `run_time_loop`, `update_time_loop`, `initialize`). Task 2 is the dangerous one. Its acceptance test is that the **entire existing execute suite passes with zero assertion edits**. Do not proceed past Task 2 until that holds.
 
 ## File Structure
 
@@ -1271,7 +1271,7 @@ Expected: `exit=0`, `0`, and a final line reporting all tests passed.
 
 - [ ] **Step 5: Check the change scope**
 
-Run `detect_changes({scope: "compare", base_ref: "main"})` and confirm the affected symbols are confined to `execute.py`, `utils.py`, `predbat.py`, `config.py`, `const.py` and the test modules. Anything outside that set needs explaining before the PR leaves draft.
+Run `git diff main...HEAD` and confirm the affected symbols are confined to `execute.py`, `utils.py`, `predbat.py`, `config.py`, `const.py` and the test modules. Anything outside that set needs explaining before the PR leaves draft.
 
 - [ ] **Step 6: Commit and push**
 

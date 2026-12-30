@@ -20,11 +20,11 @@
 - `revert_rate` (a cancelled Intelligent dispatch going back to peak) and `floor_kw` are unchanged.
 - No change to `prediction_kernel.cpp` and no `KERNEL_ABI_VERSION` bump.
 - CLAUDE.md rules:
-  - Run GitNexus `impact` (upstream) before editing a symbol. Run `gitnexus analyze --index_only` first, because the index is stale.
+  - Check callers before editing a symbol.
   - Docstrings on every new function.
   - British English, including in comments and docs.
   - Run tests from `coverage/` with output saved to a file.
-  - Run `detect_changes` before each commit.
+  - Run `git diff HEAD` before each commit.
 
 ## Review Focus
 
@@ -49,9 +49,9 @@
   - `PredBat.car_cancel_slots()` keeps its signature. When the threshold is above 0, it leaves out every non-forced slot for which `max(self.rate_export.get(m, 0) for m in range(slot.start, slot.end, PREDICT_STEP))` is below the threshold.
 - Test helper: `_set_export_rate(my_predbat, value)`, which calls `my_predbat.expose_config("car_charging_cancel_export_rate", value, force=True)`, like `_set_switch`. Every new test saves and restores the setting with try/finally, as the existing tests do for the switch.
 
-- [ ] **Step 1: Refresh the index and run impact analysis**
+- [ ] **Step 1: Check affected callers**
 
-Run: `gitnexus analyze --index_only`, then `impact({target: "car_cancel_slots", direction: "upstream"})`.
+Run `git grep -n car_cancel_slots` and check callers.
 Expected: the callers include `calculate_plan`'s cancel table build, `car_cancelled_for_export_windows`, and `car_cancel_keys`. Report the risk level to the user, and stop if it is HIGH or CRITICAL.
 
 - [ ] **Step 2: Write the failing tests**
@@ -112,7 +112,7 @@ Expected: `car cancel tests passed` and no failures.
 
 - [ ] **Step 6: Commit**
 
-Run `detect_changes()`: only `car_cancel_slots`, `car_cancel_export_rate`, `CONFIG_ITEMS` and the test file should change.
+Run `git diff HEAD`: only `car_cancel_slots`, `car_cancel_export_rate`, `CONFIG_ITEMS` and the test file should change.
 
 ```bash
 git add apps/predbat/config.py apps/predbat/plan.py apps/predbat/tests/test_car_cancel.py
@@ -137,7 +137,7 @@ git commit -m "feat(car): only cancel a car slot when the export rate reaches ca
 
 - [ ] **Step 1: Run impact analysis**
 
-Run: `impact({target: "build_car_cancel_table", direction: "upstream"})`. Report it, and stop on HIGH or CRITICAL.
+Run `git grep -n build_car_cancel_table` and check callers. Report it, and stop on HIGH or CRITICAL.
 
 - [ ] **Step 2: Write the failing tests**
 
@@ -190,7 +190,7 @@ Expected: both pass. Check `./run_all --list` for the parity test's exact name.
 
 - [ ] **Step 6: Commit**
 
-Run `detect_changes()`: expect `build_car_cancel_table` plus the tests.
+Run `git diff HEAD`: expect `build_car_cancel_table` plus the tests.
 
 ```bash
 git add apps/predbat/car_cancel.py apps/predbat/tests/test_car_cancel.py apps/predbat/tests/test_kernel_parity.py
@@ -225,7 +225,7 @@ Expected: every hook Passed or Skipped, and the quick suite passes. Add any word
 
 - [ ] **Step 3: Commit**
 
-Run `detect_changes({scope: "compare", base_ref: "main"})` and confirm only the symbols from Tasks 1 and 2 have changed.
+Run `git diff main...HEAD` and confirm only the symbols from Tasks 1 and 2 have changed.
 
 ```bash
 git add docs/car-charging.md docs/customisation.md docs/components.md .cspell/custom-dictionary-workspace.txt

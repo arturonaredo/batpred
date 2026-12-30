@@ -42,7 +42,7 @@
 **Interfaces:**
 - Produces: `TeslemetryAPI._export_band(window: tuple[int, int] | None, minutes_now: int) -> tuple[int, int] | None` (staticmethod). Module constants `EXPORT_BAND_LOOKAHEAD_MINUTES = 30`, `EXPORT_BAND_STEP_MINUTES = 20`, `BAND_ALIGN_MINUTES = 5`. `_signal_windows(minutes_now)` keeps its signature and returns `(charge_window, export_band)`.
 
-- [ ] **Step 1: Impact check.** Run `node .gitnexus/run.cjs impact "_export_window_active" --direction upstream --repo .` and the same for `_signal_windows`. Expected callers: `_signal_windows`, `sync_tariff`, `evaluate_schedule_tbc` and tests only. Report anything else before editing.
+- [ ] **Step 1: Impact check.** Run `git grep -n _export_window_active` and the same for `_signal_windows`. Expected callers: `_signal_windows`, `sync_tariff`, `evaluate_schedule_tbc` and tests only. Report anything else before editing.
 
 - [ ] **Step 2: Write the failing tests** in `test_teslemetry.py`, replacing `test_teslemetry_export_window_active_bounds_and_wrap`, and register each in `test_teslemetry()`:
 
@@ -135,6 +135,6 @@ Write the docstring around the old GH#5960 reasoning (band only once the window 
 
 - [ ] **Step 4: Run the tests and check they pass.** `./run_all --test teslemetry --test teslemetry_sim > <scratchpad>/t2.txt 2>&1`. Expected: all pass.
 
-- [ ] **Step 5: Full check.** `node .gitnexus/run.cjs detect-changes --scope all --repo .` (not partial or truncated). Then `./run_pre_commit` from the repo root, saving output to a file. Expected: all hooks pass (`git add` new files first; pre-commit skips untracked files).
+- [ ] **Step 5: Full check.** Review `git diff HEAD`. Then `./run_pre_commit` from the repo root, saving output to a file. Expected: all hooks pass (`git add` new files first; pre-commit skips untracked files).
 
 - [ ] **Step 6: Commit.** `fix(teslemetry): export mode follows the rolling band so mode and tariff agree on skewed windows (#4887)`

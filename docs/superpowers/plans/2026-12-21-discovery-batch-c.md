@@ -29,7 +29,7 @@ PRs 2 and 3 need the mixin from PR 1, but not each other. Pushing a branch and o
 - Line length 256 (Black), 250 (Flake8). A docstring on every new function and class (`interrogate` 100%).
 - British English (CSpell `en-gb`); new words go in `.cspell/custom-dictionary-workspace.txt`.
 - `lower_case_with_underscores` names. No bare `git stash`: the stash is shared between worktrees.
-- Run GitNexus `impact` (upstream) before editing any existing symbol and `detect_changes` before each commit. Tell the
+- Check callers before editing any existing symbol and `git diff HEAD` before each commit. Tell the
   maintainer about a HIGH or CRITICAL result before going on.
 - Tests run from `coverage/` with output saved to a file, then read: `./run_all --test <name> > /tmp/<name>.log 2>&1`.
   A worktree has no `coverage/venv` of its own; use the main checkout's.
