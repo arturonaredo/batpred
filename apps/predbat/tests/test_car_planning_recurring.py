@@ -5129,11 +5129,12 @@ def test_manual_metered_delayed_batch(base):
     """Reconcile precisely one proven post-OFF batch without reissuing consent or resetting energy."""
     from unit_test import create_predbat
 
-    for case in ("gap", "fault", "wrong_energy", "drop", "bounce", "lost_lease", "other_stop", "missing", "write", "short", "tiny_amps", "renewed", "active", "retained"):
+    restores = ("restore_gap", "restore_current", "restore_again", "restore_total", "restore_on", "restore_late", "restore_fault", "restore_lease", "restore")
+    for case in ("gap", "fault", "wrong_energy", "drop", "bounce", "lost_lease", "other_stop", "missing", "write", "short", "tiny_amps", "renewed", "active", "retained", *restores):
         local = create_predbat()
         settings, store, token = manual_metered_inputs(local, consent_minutes=None, target_kwh=22)
         start = local.now_utc.replace(microsecond=0)
-        now = start + timedelta(seconds=1800)
+        now = start + timedelta(seconds=3200 if case in restores else 1800)
         history = manual_metered_idle_history(local, settings, now)
         config, witness = settings["recurring_session"], settings["breaker_witness"]
         key = ("car_charging", "manual_metered_session")
@@ -5172,18 +5173,39 @@ def test_manual_metered_delayed_batch(base):
         # HA records the updated plan separately from the OFF state on the same edge.
         history[lease][0][-3]["last_changed"] = history[lease][0][-4]["last_changed"]
         history[lease][0] = history[lease][0][: -1 if case == "renewed" else -2]
+        if case in restores:
+            recovered = 1681 if case == "restore_late" else 1636
+            series(energy, [(90, "1489.85"), (90.06, "1489.88"), (379.57, "1490.32"), (1500, "1490.33" if case == "restore_total" else "1490.32")], "kWh")
+            series(relay, [(90, "on"), (347.89, "off")] + ([(1200, "on")] if case == "restore_on" else []) + [(1500.003, "off")])
+            series(witness["fault_entity"], [(90, "off"), (1500, "on" if case == "restore_fault" else "off")])
+            series(power, [(90, "6.049"), (163, "6.147"), (349.58, "0"), (1500.002, "unknown"), (recovered, "0")] + ([(1760, "0")] if case == "restore_again" else []), "kW")
+            series(witness["current_entity"], [(90, "28.009"), (163, "27.698"), (349.58, "0"), (1490 if case == "restore_gap" else 1500.001, "unknown"), (recovered, "0.1" if case == "restore_current" else "0")], "A")
+            _set_entity(local, lease, "off", attributes={}, last_changed=start + timedelta(seconds=1516), last_updated=start + timedelta(seconds=3100))
+
+        def recorded(entity, since, end, **kwargs):
+            """Keep the original ON interval distinct from the later synchronised idle restart."""
+            if case not in restores or since <= progress:
+                return history.get(entity, [])
+            anchor = since.replace(microsecond=0)
+            if entity == lease:
+                rows = [(anchor, anchor)] + [(start + timedelta(seconds=392 if t < 1516 else 1516), start + timedelta(seconds=t)) for t in (600, 1100, 1490, 1516, 2000, 2400, 2800, 3100)]
+                return [[dict(entity_id=lease, state="on" if case == "restore_lease" and stamp == start + timedelta(seconds=1100) else "off", last_changed=changed.isoformat(), last_updated=stamp.isoformat()) for changed, stamp in rows]]
+            rows = history[entity][0]
+            head = [row for row in rows if row["last_updated"] < anchor.isoformat()][-1]
+            return [[dict(head, last_changed=anchor.isoformat(), last_updated=anchor.isoformat())] + [row for row in rows if row["last_updated"] >= anchor.isoformat()]]
+
         if case == "missing":
             del history[power]
         if case == "write":
             store.fail_save = True
         # The regular, independent 20-minute OFF check is exercised by the idle tests.
         with (
-            patch.object(local.ha_interface, "get_history_window", side_effect=lambda entity, *a, **k: history.get(entity, [])),
+            patch.object(local.ha_interface, "get_history_window", side_effect=recorded),
             patch("car_charging_recurring._silent_breaker_idle", return_value=True),
             patch("car_charging_recurring._recovery_breaker_witness", return_value=True),
         ):
             result = resolve_recurring_session(local, settings, now=now)
-        if case not in ("active", "retained"):
+        if case not in ("active", "retained", "restore"):
             assert result["status"] == "blocked", (case, result)
             if case == "short":
                 assert result["reason"] == "recurring_meter_contradiction"
@@ -5194,8 +5216,12 @@ def test_manual_metered_delayed_batch(base):
         assert abs(result["observation"]["ev_metered_ac_kwh"] - 0.47) < 1e-8
         saved = store.records[key]["session"]
         assert saved["consent_id"] == token and saved["meter_baseline"] == 1489.85 and saved["last_energy"] == 1490.32
-        if case == "retained":
-            assert any(value.get("before") == prior for (module, filename), value in store.records.items() if filename.startswith("manual_metered_batch_"))
+        published = (start + timedelta(seconds=379.57)).isoformat()
+        assert saved["last_energy_progress_at"] == published
+        if case == "restore":
+            assert store.records[key]["meter_cycle"]["publication"] == [(start + timedelta(seconds=1500)).isoformat()] * 2
+        if case != "active":
+            assert any(value.get("before") == prior and value.get("published") == published for (module, filename), value in store.records.items() if filename.startswith("manual_metered_batch_"))
 
 
 def test_manual_metered_meter_gap_stops_once(base):

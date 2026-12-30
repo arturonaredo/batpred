@@ -356,42 +356,77 @@ def _batch_authorised(base, entity, progress, opened):
     return withdrawn is not None
 
 
+def _batch_before_restore(base, settings, relay, meter, power, published, now, stall, faults, amps, watts):
+    """Separate one later idle restart from the measured delivery, without filling a gap with zero."""
+    from car_charging_recurring import _restored_breaker_idle
+
+    restored = relay["last_changed"]
+    recovered = power["last_changed"]
+    if len(faults) != 2 or abs((faults[-1][0] - restored).total_seconds()) > 1:
+        return False
+    for points in (amps, watts):
+        if len(points) < 4:
+            return False
+        (lost, updated, missing), (back, last, live) = points[-2:]
+        if lost != updated or back != last or abs((lost - restored).total_seconds()) > 1 or abs((back - recovered).total_seconds()) > 1:
+            return False
+        if missing["state"] != "unknown" or float(live["state"]) != 0 or now - back <= timedelta(minutes=20):
+            return False
+    # Allow for withdrawal of a final offer after the original relay opened.
+    # From then on require the same total, OFF relay and renewed OFF leases
+    # across the restart, including the independent 180-second recovery limit.
+    since = published + timedelta(seconds=REPORT_SECONDS)
+    return _restored_breaker_idle(base, settings, settings["recurring_session"], relay, meter, power, since, now, stall)
+
+
 def _delayed_batch(base, settings, read, record, relay, power, meter, now, maximum_kw, tolerance, stall):
-    """Prove a single delayed increment from the old publication to a witnessed switch-off."""
+    """Return the original publication only for a proven increment after a witnessed switch-off."""
     from car_charging_plan import _parse_entity_timestamp
     from car_charging_recurring import _now_history
 
     session = record["session"]
     progress = _parse_entity_timestamp(session["last_energy_progress_at"], "progress")
     checked = _parse_entity_timestamp(session["last_checked"], "checked")
-    opened = relay["last_changed"]
-    published = meter["last_changed"]
     increment = meter["state"] - session["last_energy"]
-    if not progress < opened <= checked < published <= now or (published - progress).total_seconds() > stall or (published - opened).total_seconds() > REPORT_SECONDS:
-        return False
-    if power["state"] != 0 or relay["state"] != "off" or (now - published).total_seconds() > 86400:
-        return False
-    if increment <= maximum_kw * (published - checked).total_seconds() / 3600 + tolerance or increment > maximum_kw * (opened - progress).total_seconds() / 3600 + tolerance:
+    if power["state"] != 0 or relay["state"] != "off" or now - progress > timedelta(days=1, seconds=stall):
         return False
     if record["meter_cycle"]["publication"] != [progress.isoformat()] * 2 or record["meter_cycle"]["last_reset"] is not None:
         return False
     config = settings["recurring_session"]
     witness = settings["breaker_witness"]
+    switches = _now_history(base, settings["relay_entity"], relay, progress, now)
+    restored = len(switches) == 3
+    if [row["state"] for _, _, row in switches] != (["on", "off", "off"] if restored else ["on", "off"]):
+        return False
+    opened = switches[1][0]
+    totals = _now_history(base, config["energy_entity"], meter, progress, now, "kWh")
+    publications = [(changed, updated, row["state"]) for changed, updated, row in totals if updated >= progress]
+    if len(publications) != (3 if restored else 2) or publications[0] != (progress, progress, session["last_energy"]):
+        return False
+    published = publications[1][0]
+    if publications[1] != (published, published, meter["state"]) or not progress >= _parse_entity_timestamp(session["started_at"], "started"):
+        return False
+    if not progress < opened <= checked < published <= now or (published - progress).total_seconds() > stall or (published - opened).total_seconds() > REPORT_SECONDS:
+        return False
+    if (now - published).total_seconds() > 86400:
+        return False
+    if increment <= maximum_kw * (published - checked).total_seconds() / 3600 + tolerance or increment > maximum_kw * (opened - progress).total_seconds() / 3600 + tolerance:
+        return False
     lease = "binary_sensor." + base.prefix + "_car_charging_slot"
     if read(lease)["state"] != "off" or not _batch_authorised(base, lease, progress, opened):
         return False
-    switches = _now_history(base, settings["relay_entity"], relay, progress, now)
-    if [row["state"] for _, _, row in switches] != ["on", "off"]:
-        return False
     fault = witness["fault_entity"]
-    if any(row["state"] != "off" for _, _, row in _now_history(base, fault, read(fault), progress, now)):
-        return False
-    totals = _now_history(base, config["energy_entity"], meter, progress, now, "kWh")
-    if [(changed, updated, row["state"]) for changed, updated, row in totals if updated >= progress] != [(progress, progress, session["last_energy"]), (published, published, meter["state"])]:
+    faults = _now_history(base, fault, read(fault), progress, now)
+    if any(row["state"] != "off" for _, _, row in faults):
         return False
     current = witness["current_entity"]
     amps = _now_history(base, current, read(current), progress, now)
-    watts = _now_history(base, config["power_entity"], power, progress, now, "kW")
+    watts = _now_history(base, config["power_entity"], read(config["power_entity"]), progress, now)
+    if restored:
+        if not _batch_before_restore(base, settings, relay, meter, power, published, now, stall, faults, amps, watts):
+            return False
+        amps, watts = amps[:-2], watts[:-2]
+    watts = [(at, updated, normalise_car_meter(base, row, "kW")) for at, updated, row in watts]
     for points in (amps, watts):
         if len(points) < 2 or not opened <= points[-1][0] <= opened + timedelta(seconds=5) or float(points[-1][2]["state"]) != 0:
             return False
@@ -406,14 +441,16 @@ def _delayed_batch(base, settings, read, record, relay, power, meter, now, maxim
             return False
         integral += row["state"] * (min(end, opened) - max(at, progress)).total_seconds() / 3600
     # Apply the same 100–260 V envelope and power factor bounds as the live checks.
-    return 100 * 0.9 * amp_hours / 1000 <= integral <= 260 * 1.02 * amp_hours / 1000 and abs(increment - integral) <= min(0.02, tolerance)
+    if 100 * 0.9 * amp_hours / 1000 <= integral <= 260 * 1.02 * amp_hours / 1000 and abs(increment - integral) <= min(0.02, tolerance):
+        return published
+    return False
 
 
-def _archive_batch(storage, before, meter):
+def _archive_batch(storage, before, published, total):
     """Keep the original stop and matched publication before committing a correction."""
     from ha import run_async
 
-    evidence = {"before": before, "published": meter["last_changed"].isoformat(), "total": meter["state"]}
+    evidence = {"before": before, "published": published.isoformat(), "total": total}
     name = "manual_metered_batch_" + hashlib.sha256(json.dumps(before, sort_keys=True).encode()).hexdigest()
     existing = run_async(storage.load_checked(STORAGE_MODULE, name))
     if existing is None:
@@ -671,7 +708,17 @@ def _resolve(base, settings, now):
     # Exclude time before closure, after opening and beyond the stall bound.
     begin = max(started, progress, relay["last_changed"]) if relay["state"] == "on" else max(started, progress)
     end = meter["last_changed"] if relay["state"] == "on" else min(meter["last_changed"], relay["last_changed"])
-    if relay["state"] == "off" and total - last_energy > tolerance:
+    published = meter["last_changed"]
+    if reconcile:
+        # The proof bounds energy by the original ON interval. A later idle
+        # restart must never extend that interval or count as energy progress.
+        try:
+            published = not record["idle_proof"] and not record["start_grace"] and _delayed_batch(base, settings, read, record, relay, power, meter, now, maximum_kw, tolerance, measurements["meter_stall_seconds"])
+        except Exception:
+            published = None
+        if not published:
+            return _blocked(base, storage, before, before, "recurring_meter_contradiction")
+    elif relay["state"] == "off" and total - last_energy > tolerance:
         # A late batch cannot borrow time from the idle interval before closing.
         since = max(begin, end - timedelta(seconds=measurements["meter_stall_seconds"]))
         try:
@@ -682,15 +729,8 @@ def _resolve(base, settings, now):
             return _blocked(base, storage, before, record, "recurring_meter_contradiction")
         begin = max(begin, edges[-2][0])
     seconds = min((end - begin).total_seconds(), measurements["meter_stall_seconds"])
-    if delivered > maximum_kw * elapsed_hours + tolerance or (progressed and (seconds <= 0 or total - last_energy > maximum_kw * seconds / 3600 + tolerance)):
+    if delivered > maximum_kw * elapsed_hours + tolerance or (progressed and not reconcile and (seconds <= 0 or total - last_energy > maximum_kw * seconds / 3600 + tolerance)):
         return _blocked(base, storage, before, record, "recurring_meter_contradiction")
-    if reconcile:
-        try:
-            proven = not record["idle_proof"] and not record["start_grace"] and _delayed_batch(base, settings, read, record, relay, power, meter, now, maximum_kw, tolerance, measurements["meter_stall_seconds"])
-        except Exception:
-            proven = False
-        if not proven:
-            return _blocked(base, storage, before, before, "recurring_meter_contradiction")
 
     start_deadline = None
     try:
@@ -728,7 +768,7 @@ def _resolve(base, settings, now):
         return _blocked(base, None, None, None, "recurring_measurement_invalid")
 
     if progressed:
-        session["last_energy_progress_at"] = meter["last_changed"].isoformat()
+        session["last_energy_progress_at"] = published.isoformat()
     estimate = min(target, delivered) * efficiency
     complete = delivered >= target
     if not complete and relay["state"] == "on":
@@ -742,7 +782,7 @@ def _resolve(base, settings, now):
     if reconcile:
         if not record["idle_proof"] or not start_deadline or read(settings["relay_entity"]) != relay:
             return _blocked(base, storage, before, before, "recurring_meter_contradiction")
-        _archive_batch(storage, before, meter)
+        _archive_batch(storage, before, published, total)
     session.update(last_energy=total, last_checked=now.isoformat())
     record.update(active=not complete, invalid="recurring_target_met" if complete else "", policy=policy)
     record["meter_cycle"] = {
