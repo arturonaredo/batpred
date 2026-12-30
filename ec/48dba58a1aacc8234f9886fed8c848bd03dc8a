@@ -1,0 +1,88 @@
+.claude/skills/issue-pr/SKILL.md
+  h_620865dbc1d87a 87,127
+.claude/skills/pr-review/SKILL.md
+  h_620865dbc1d87a 32,50
+boards/predbat-load-ml/board.toml
+  h_620865dbc1d87a 80-81,169,314
+boards/predbat-load-ml/test_measure.py
+  h_620865dbc1d87a 277-278
+boards/predbat-memory/board.toml
+  h_620865dbc1d87a 145,291
+boards/predbat-memory/test_measure.py
+  h_620865dbc1d87a 318-321
+docs/superpowers/plans/2026-09-06-discovery-coordinator.md
+  h_620865dbc1d87a 22,397,743,812,918,937,1067,1097,1127,1156,1259
+docs/superpowers/plans/2026-09-06-teslemetry-signal-tariff.md
+  h_620865dbc1d87a 710
+docs/superpowers/plans/2026-09-11-discovery-catalogue-v1.md
+  h_620865dbc1d87a 16,885,887,1024,1107,1139,1169,1199,1231,1293
+docs/superpowers/plans/2026-09-18-balance-into-execute.md
+  h_620865dbc1d87a 22,26,1274
+docs/superpowers/plans/2026-09-20-discovery-reporter-rollout.md
+  h_620865dbc1d87a 35
+docs/superpowers/plans/2026-09-21-discovery-reporters-alphaess-solis-deye-sunsynk.md
+  h_620865dbc1d87a 62
+docs/superpowers/plans/2026-09-24-discovery-inverter-record-vocabulary.md
+  h_620865dbc1d87a 19,59,1184,1717,1747,2098,2121,2492,2521,3036,3075,3599,3650,3654,4421,4426,4468,4927,4956,5072,5077
+docs/superpowers/plans/2026-10-05-wallbox-component.md
+  h_620865dbc1d87a 24,1395,1636
+docs/superpowers/plans/2026-10-16-control-failures.md
+  h_620865dbc1d87a 52,981,1409,1635,1879
+docs/superpowers/plans/2026-10-23-hypervolt-component.md
+  h_620865dbc1d87a 25,206,300
+docs/superpowers/plans/2026-10-29-discovery-charger-reporters.md
+  h_620865dbc1d87a 214
+docs/superpowers/plans/2026-10-31-charger-force-hold.md
+  h_620865dbc1d87a 21
+docs/superpowers/plans/2026-11-01-discovery-inverter-reporters.md
+  h_620865dbc1d87a 365
+docs/superpowers/plans/2026-11-02-octopus-billing-history.md
+  h_620865dbc1d87a 17,134,155,202,283
+docs/superpowers/plans/2026-11-14-discovery-automatic-inverter-config.md
+  h_620865dbc1d87a 17,536
+docs/superpowers/plans/2026-11-14-discovery-site-settings.md
+  h_620865dbc1d87a 15,18,212
+docs/superpowers/plans/2026-11-16-pv-calibration-shrink.md
+  h_620865dbc1d87a 29,389
+docs/superpowers/plans/2026-11-26-memory-benchmark.md
+  h_620865dbc1d87a 22,66,71
+docs/superpowers/plans/2026-11-27-load-ml-benchmark.md
+  h_620865dbc1d87a 31,100,111,228
+docs/superpowers/plans/2026-11-29-powerwall-min-export-band-hold.md
+  h_620865dbc1d87a 22,73,114,144,170
+docs/superpowers/plans/2026-12-04-fox-discovery.md
+  h_620865dbc1d87a 28
+docs/superpowers/plans/2026-12-04-givtcp-discovery-pr1.md
+  h_620865dbc1d87a 27,461
+docs/superpowers/plans/2026-12-04-solis-discovery.md
+  h_620865dbc1d87a 28
+docs/superpowers/plans/2026-12-05-car-cancel-all-chargers.md
+  h_620865dbc1d87a 19,51,79,98,121,143,152,173,202,241
+docs/superpowers/plans/2026-12-05-car-cancel-export-rate.md
+  h_620865dbc1d87a 23,27,52,54,115,140,193,228
+docs/superpowers/plans/2026-12-06-apps-schema-descriptions.md
+  h_620865dbc1d87a 25,182
+docs/superpowers/plans/2026-12-12-tesla-rolling-export-band.md
+  h_620865dbc1d87a 45,138
+docs/superpowers/plans/2026-12-21-discovery-batch-c.md
+  h_620865dbc1d87a 32
+docs/superpowers/specs/2026-09-18-balance-into-execute-design.md
+  h_620865dbc1d87a 431,435-436
+tools/debug-journal.md
+  h_620865dbc1d87a 1073
+tools/test_triage_daemon.py
+  h_620865dbc1d87a 60,1251-1255,1257,1259-1260,1262-1264,1277-1278,1280,1282,1287,1293-1294,1296-1297,1299-1300,1324,1357-1358,5186-5187,5192,5197
+tools/triage_daemon.py
+  h_620865dbc1d87a 101-102,208-210,452,1341,1343-1344,1347-1348,1362,1364
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ec48dba58a1aacc8234f9886fed8c848bd03dc8a",
+  "prompts": {},
+  "humans": {
+    "h_620865dbc1d87a": {
+      "author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
