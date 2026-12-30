@@ -1,0 +1,28 @@
+apps/predbat/car_charging_manual_metered.py
+  s_33b8f88a89d827::t_2e4854ffaf6c70 299-306
+  s_33b8f88a89d827::t_ac6742ec96b8a3 143-179
+  s_33b8f88a89d827::t_fb30bc7cdd927e 365
+  s_33b8f88a89d827::t_0d62bde1ce44bc 270,272-281
+apps/predbat/car_charging_recurring.py
+  s_33b8f88a89d827::t_4fd4083c69d3d3 236-239,241
+  s_33b8f88a89d827::t_a305c029e5ac56 209,215-220
+  s_33b8f88a89d827::t_7c87971b62b723 193-197
+apps/predbat/tests/test_car_planning_recurring.py
+  s_33b8f88a89d827::t_d7b0ba26db1607 4552-4553,4680-4738
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f6d6d0650f94f4c3daefd74a4007110918be2003",
+  "prompts": {},
+  "sessions": {
+    "s_33b8f88a89d827": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7a2135f5fferGrptn5OzRBmYy",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
