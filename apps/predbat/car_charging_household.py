@@ -706,6 +706,31 @@ def _generate_low_rates_native_reference(base, options, fixed_ev_schedule, candi
             failure_reasons.add("generated_reference_replay_failed")
             evaluated[levels] = None
             return None
+        # Try the same bounded peak support as the household planner only
+        # after even the full cheap-band reference fails. Never move an EV
+        # reservation or count an unsafe baseline as an economic comparison.
+        precharge = None
+        if not safe_references and levels and min(levels) == 100 and shared_support and options.get("manual_metered") and getattr(result, "power_readiness", {}).get("active") and not _paired_passed(checks, horizon):
+            from power_readiness import _bounded_peak_precharge_window, _peak_precharge_candidate
+            from car_charging_plan import _candidate_commands
+
+            traces = sum(not check["passed"] for check in checks.values())
+            if paired_evaluations + traces + 2 <= GENERATED_REFERENCE_MAX_PAIRED_EVALUATIONS and all(set(c["reasons"]) == {"site_import_exceeded"} for c in checks.values() if not c["passed"]):
+                rescue = _bounded_peak_precharge_window(base, options, native_slots, checks, result, windows, fixed_ev_reference=True)
+                if rescue:
+                    paired_evaluations += traces
+                    first_peak, precharge = rescue
+                    supported = _peak_precharge_candidate(base, result, native_slots, precharge)
+                    if supported is not None and _fixed_ev_action_schedule(supported, native_slots) == schedule:
+                        proposed = supported.native_policy_windows
+                        commands = _candidate_commands(base, supported, native_slots, proposed)
+                        if commands_respect_windows(commands, minimum_window, options.get("initial_window_mode"), options.get("initial_window_remaining_minutes", 0)):
+                            result, windows = supported, proposed
+                            precharge["first_peak_minute"] = first_peak
+                            for name, scenario in (("nominal", 0), ("pv10", 1)):
+                                checks[name] = _replay(base, options, result, native_slots, windows, scenario)
+                                checks[name].pop("_charge_peak_kwh", None)
+                                paired_evaluations += 1
         if not _paired_passed(checks, horizon):
             failure_reasons.add("generated_reference_unsafe_or_incomplete")
             for check in checks.values():
@@ -738,6 +763,8 @@ def _generate_low_rates_native_reference(base, options, fixed_ev_schedule, candi
             evaluated[levels] = None
             return None
         record = {"result": result, "slots": native_slots, "windows": windows, "checks": checks, "costs": costs, "levels": levels}
+        if precharge:
+            record["peak_precharge"] = precharge
         # Memoise the proposal identity, not every full 48-hour preview/check
         # payload. Only the bounded best-safe set needs to retain those objects.
         evaluated[levels] = None
@@ -798,6 +825,8 @@ def _generate_low_rates_native_reference(base, options, fixed_ev_schedule, candi
         "rejected_proposal_reasons": sorted(failure_reasons),
         "search_scope": "up_to_three_native_windows_coarse_levels_then_two_whole_percent_coordinate_passes_best_safe_within_budget",
     }
+    if "peak_precharge" in selected:
+        provenance["peak_precharge"] = selected["peak_precharge"]
     return {"status": "paired_safe", "reason": None, **selected, "provenance": provenance}
 
 

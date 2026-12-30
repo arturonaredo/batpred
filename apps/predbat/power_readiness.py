@@ -555,11 +555,11 @@ def continuous_charge_windows(base, options, result, slots, windows):
     }
 
 
-def _bounded_peak_precharge_window(base, options, slots, checks, result, windows):
+def _bounded_peak_precharge_window(base, options, slots, checks, result, windows, *, fixed_ev_reference=False):
     """Find the residual import peak and a bounded, published support interval."""
     from car_charging_plan import _number, _replay
 
-    if options.get("house_only") is not True or not slots or set(checks) != {"nominal", "pv10"}:
+    if (options.get("house_only") is not True and not fixed_ev_reference) or not slots or set(checks) != {"nominal", "pv10"}:
         return None
     ceiling = readiness_settings(base)["peak_precharge_price_ceiling"]
     if ceiling is None:

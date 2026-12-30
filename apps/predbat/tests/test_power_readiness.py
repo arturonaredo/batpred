@@ -918,6 +918,31 @@ def test_real_solver_and_generated_reference_keep_the_same_readiness_service(bas
         assert first >= base.soc_max * 0.35
     assert all(action.battery_mode == "charge" for action in reference["result"].actions[:72])
 
+    from car_charging_plan import build_native_slots
+
+    base.args["battery_power_readiness"].update(peak_precharge_price_ceiling=15, maximum_soc_percent=70, cheap_price_ceiling=10)
+    base.low_rates[0]["end"] = base.minutes_now + 360
+    base.soc_max = 20
+    base.soc_kw = base.reserve = options["terminal_min"] = 2
+    options.update(manual_metered=True, house_only=False)
+    for offset in range(360, base.forecast_minutes, 5):
+        load = 9 if offset == 650 else 2 if 615 <= offset < 650 else 6
+        base.load_minutes_step[offset] = base.load_minutes_step10[offset] = load / 12
+        base.pv_forecast_minute_step[offset] = base.pv_forecast_minute10_step[offset] = 0
+    for offset in range(615, 655):
+        base.rate_import[base.minutes_now + offset] = 11.2
+    base.rate_import_base = dict(base.rate_import)
+    base.rate_import_replicated = {}
+    base.rate_import_base_replicated = {}
+    slots = build_native_slots(base, options)
+    reference = _generate_low_rates_native_reference(base, options, schedule, checks, slots)
+    assert reference["status"] == "paired_safe", reference.get("provenance")
+    assert reference["provenance"]["peak_precharge"]["start"] == base.minutes_now + 620
+    assert tuple((a.slot_index, a.ev_action) for a in reference["result"].actions) == schedule
+    assert all(c["passed"] and c["peak_import_w"] <= 6000.01 for c in reference["checks"].values())
+    base.rate_import_base_replicated[base.minutes_now + 622] = "copy"
+    assert _generate_low_rates_native_reference(base, options, schedule, checks, slots)["status"] == "unsafe"
+
 
 def test_buffer_is_spendable_for_ten_kw_burst_and_recovers(base):
     """A 35% target supplies a 10 kW burst above 6 kW and replenishes without raising reserve."""
