@@ -1,0 +1,24 @@
+apps/predbat/car_charging_household.py
+  s_33b8f88a89d827::t_06c8f41aa8a1db 709-733,766-767,828-829
+apps/predbat/tests/test_power_readiness.py
+  s_33b8f88a89d827::t_4e89b87bac2c6a 921-922,927-945
+  s_33b8f88a89d827::t_a538da12223d58 923-926
+apps/predbat/power_readiness.py
+  s_33b8f88a89d827::t_06c8f41aa8a1db 558,562
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3476491e7f273f9d4c2e24d62b292cacd98e2413",
+  "prompts": {},
+  "sessions": {
+    "s_33b8f88a89d827": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7a2135f5fferGrptn5OzRBmYy",
+        "model": "gpt-6.3-astra-fast"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
