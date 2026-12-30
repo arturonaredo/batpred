@@ -651,7 +651,7 @@ def test_manual_metered_ac_target_default_boundaries_and_completion(base):
     delivered_at = start + timedelta(minutes=10)
     _set_entity(base, settings["relay_entity"], "on", last_changed=relay_on, last_updated=relay_on)
     _set_entity(base, settings["recurring_session"]["power_entity"], "6.77", attributes={"unit_of_measurement": "kW"}, last_changed=delivered_at, last_updated=delivered_at)
-    _set_entity(base, settings["recurring_session"]["energy_entity"], "101", attributes={"unit_of_measurement": "kWh"}, last_changed=delivered_at, last_updated=delivered_at)
+    _breaker_event(base, settings["recurring_session"]["energy_entity"], "101", delivered_at)
     completed = resolve_recurring_session(base, now=delivered_at)
     assert completed["status"] == "ready" and completed["observation"]["session_complete"] is True, completed
     assert completed["observation"]["ev_metered_ac_kwh"] == 1
@@ -4608,6 +4608,7 @@ def run_car_planning_recurring_tests(base):
         test_manual_metered_start_waits_briefly_for_change_only_power,
         test_manual_metered_start_requires_real_edges,
         test_manual_metered_meter_gap_stops_once,
+        test_manual_metered_live_counter_requires_continuity,
         test_manual_metered_ac_target_default_boundaries_and_completion,
         test_manual_metered_staged_lease_dies_with_consent,
         test_now_soc_clock_boundary,
@@ -4886,6 +4887,55 @@ def test_manual_metered_meter_gap_stops_once(base):
             assert len(notices) == 1 and "meter" in notices[0] and "continuity" in notices[0], notices
 
 
+def test_manual_metered_live_counter_requires_continuity(base):
+    """Only a linked counter can advance an active manual session ahead of Recorder."""
+    start = base.now_utc
+    attributes = {"unit_of_measurement": "kWh"}
+
+    async def notify(message):
+        """Capture the first cause even when the displayed total stays the same."""
+        notices.append(message)
+
+    for case in ("linked", "cold_flat", "cold_increase", "lost_then_linked", "unknown", "drop", "truncated", "no_history", "missing_endpoint"):
+        settings, store, _ = manual_metered_inputs(base, consent_minutes=None)
+        notices = []
+        base.async_call_notify = notify
+        energy = settings["recurring_session"]["energy_entity"]
+        _set_entity(base, energy, "100", attributes=attributes, last_changed=start, last_updated=start)
+        first = resolve_recurring_session(base, settings, now=start)
+        assert first["status"] == "ready", first
+        closed = start + timedelta(seconds=1)
+        _set_entity(base, settings["relay_entity"], "on", last_changed=closed, last_updated=closed)
+        _breaker_event(base, settings["recurring_session"]["power_entity"], "6.77", start + timedelta(seconds=3))
+        if case in ("lost_then_linked", "unknown", "drop"):
+            middle = {"lost_then_linked": "100.01", "unknown": "unknown", "drop": "0"}[case]
+            _breaker_event(base, energy, middle, start + timedelta(seconds=10), linked=case != "lost_then_linked")
+        now = start + timedelta(seconds=20)
+        _breaker_event(base, energy, "100" if case == "cold_flat" else "100.02", now, linked=not case.startswith("cold_"))
+        raw = base.ha_interface.dummy_items[energy]
+        if case == "no_history":
+            raw.pop("value_history")
+        if case == "truncated":
+            raw["value_history"].pop(0)
+        if case == "missing_endpoint":
+            raw["value_history"].pop()
+        with patch.object(base.ha_interface, "get_history_window", side_effect=AssertionError("unexpected Recorder wait")) as history:
+            result = resolve_recurring_session(base, settings, now=now)
+            history.assert_not_called()
+        if case == "linked":
+            assert result["status"] == "ready" and abs(result["observation"]["ev_metered_ac_kwh"] - 0.02) < 1e-8, result
+            assert not notices
+            continue
+        reason = "recurring_meter_contradiction" if case == "drop" else "recurring_meter_cycle_unproven"
+        assert result["reason"] == reason, (case, result)
+        assert resolve_recurring_session(base, settings, now=now)["reason"] == reason
+        record = store.records[("car_charging", "manual_metered_session")]
+        assert not record["active"] and record["invalid"] == reason and record["session"]["last_energy"] == 100
+        assert record["session"]["identity"] == first["identity"]
+        if case != "drop":
+            assert len(notices) == 1 and "continuity" in notices[0], (case, notices)
+
+
 def run_car_charging_manual_metered_tests(base):
     """Run focused AC-only recurring tests against fresh native fixtures."""
     from unit_test import create_predbat
@@ -4904,6 +4954,7 @@ def run_car_charging_manual_metered_tests(base):
         test_manual_metered_start_waits_briefly_for_change_only_power,
         test_manual_metered_start_requires_real_edges,
         test_manual_metered_meter_gap_stops_once,
+        test_manual_metered_live_counter_requires_continuity,
         test_manual_metered_ac_target_default_boundaries_and_completion,
         test_manual_metered_staged_lease_dies_with_consent,
     )

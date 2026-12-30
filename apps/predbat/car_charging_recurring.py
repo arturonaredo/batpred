@@ -162,7 +162,7 @@ def _meter_epoch(attributes, updated):
     return epoch.isoformat()
 
 
-def _live_meter_cycle(base, meter, publication, last_energy, total):
+def _live_meter_cycle(base, meter, publication, last_energy, total, *, require_chain=False):
     """Check a running counter against its saved sample and any intervening live HA transitions."""
     from car_charging_plan import _parse_entity_timestamp
 
@@ -172,20 +172,28 @@ def _live_meter_cycle(base, meter, publication, last_energy, total):
         return None
 
     # The cache can expose a drop followed by a rebound between lease checks.
-    # Its bounded list need not cover the interval; never wait for Recorder to catch up.
+    # HA drops the chain on a cold snapshot. For a manual AC budget without
+    # a reset marker we need both endpoints, even if the total looks unchanged.
     previous, previous_at = last_energy, updated
+    anchored = False
     try:
         for row in meter.get("value_history") or ():
             stamp = _parse_entity_timestamp(row["at"], "meter_transition")
             if stamp <= updated and previous_at == updated:
+                if require_chain and stamp >= changed:
+                    if anchored or stamp != changed or normalise_car_meter(base, {"state": row["state"], "attributes": meter["attributes"]}, "kWh")["state"] != last_energy:
+                        return None
+                    anchored = True
                 continue
-            if not previous_at < stamp <= meter["last_changed"]:
+            if (require_chain and not anchored) or not previous_at < stamp <= meter["last_changed"]:
                 return None
             value = normalise_car_meter(base, {"state": row["state"], "attributes": meter["attributes"]}, "kWh")["state"]
             if value < previous:
                 return False
             previous, previous_at = value, stamp
     except (KeyError, TypeError, ValueError):
+        return None
+    if require_chain and (not anchored or previous_at == updated or previous_at != meter["last_changed"] or previous != total):
         return None
     return total >= previous
 

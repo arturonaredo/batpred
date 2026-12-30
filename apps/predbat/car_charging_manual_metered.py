@@ -418,7 +418,7 @@ def _resolve(base, settings, now):
             if meter_epoch is not None:
                 consistent = total >= previous_energy
             elif relay["state"] == "on":
-                consistent = _live_meter_cycle(base, raw_meter, previous_publication, previous_energy, total)
+                consistent = _live_meter_cycle(base, raw_meter, previous_publication, previous_energy, total, require_chain=True)
             else:
                 consistent = _legacy_meter_cycle(base, config["energy_entity"], session, meter, now, previous_publication)
             if consistent is None:
