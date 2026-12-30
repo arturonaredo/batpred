@@ -1,0 +1,95 @@
+docs/superpowers/plans/2026-09-24-discovery-inverter-record-vocabulary.md
+  s_57e3002f3c3544::t_66508970bc123f 19,59,1184,1717,1747,2098,2121,2492,2521,3036,3075,3599,3650,3654,4421,4426,4468,4927,4956,5072,5077
+docs/superpowers/plans/2026-09-06-discovery-coordinator.md
+  s_57e3002f3c3544::t_66508970bc123f 22,397,743,812,918,937,1067,1097,1127,1156,1259
+docs/superpowers/plans/2026-11-01-discovery-inverter-reporters.md
+  s_57e3002f3c3544::t_66508970bc123f 365
+docs/superpowers/plans/2026-10-16-control-failures.md
+  s_57e3002f3c3544::t_66508970bc123f 52,981,1409,1635,1879
+docs/superpowers/plans/2026-09-11-discovery-catalogue-v1.md
+  s_57e3002f3c3544::t_66508970bc123f 16,885,887,1024,1107,1139,1169,1199,1231,1293
+docs/superpowers/plans/2026-12-06-apps-schema-descriptions.md
+  s_57e3002f3c3544::t_66508970bc123f 25,182
+docs/superpowers/specs/2026-09-18-balance-into-execute-design.md
+  s_57e3002f3c3544::t_66508970bc123f 431,435-436
+tools/triage_daemon.py
+  s_57e3002f3c3544::t_7038f31abf4420 101-102,208-210,452,1341,1343-1344,1347-1348,1362,1364
+docs/superpowers/plans/2026-09-18-balance-into-execute.md
+  s_57e3002f3c3544::t_66508970bc123f 22,26,1274
+docs/superpowers/plans/2026-09-20-discovery-reporter-rollout.md
+  s_57e3002f3c3544::t_66508970bc123f 35
+docs/superpowers/plans/2026-09-21-discovery-reporters-alphaess-solis-deye-sunsynk.md
+  s_57e3002f3c3544::t_66508970bc123f 62
+boards/predbat-memory/test_measure.py
+  s_57e3002f3c3544::t_6d8ec7e7f1d231 318-321
+docs/superpowers/plans/2026-12-05-car-cancel-export-rate.md
+  s_57e3002f3c3544::t_66508970bc123f 23,27,52,54,115,140,193,228
+docs/superpowers/plans/2026-11-26-memory-benchmark.md
+  s_57e3002f3c3544::t_66508970bc123f 22,66,71
+tools/test_triage_daemon.py
+  s_57e3002f3c3544::t_6d8ec7e7f1d231 60,1251-1255,1257,1259-1260,1262-1264,1277-1278,1280,1282,1287,1293-1294,1296-1297,1299-1300,1324,1357-1358,5186-5187,5192,5197
+tools/debug-journal.md
+  s_57e3002f3c3544::t_66508970bc123f 1101
+docs/superpowers/plans/2026-10-29-discovery-charger-reporters.md
+  s_57e3002f3c3544::t_66508970bc123f 214
+docs/superpowers/plans/2026-10-05-wallbox-component.md
+  s_57e3002f3c3544::t_66508970bc123f 24,1395,1636
+boards/predbat-load-ml/board.toml
+  s_57e3002f3c3544::t_7038f31abf4420 80-81,169,314
+docs/superpowers/plans/2026-12-22-discovery-car-chargers.md
+  s_57e3002f3c3544::t_66508970bc123f 31
+boards/predbat-load-ml/test_measure.py
+  s_57e3002f3c3544::t_6d8ec7e7f1d231 277-278
+.claude/skills/pr-review/SKILL.md
+  s_57e3002f3c3544::t_66508970bc123f 32,50
+docs/superpowers/plans/2026-11-14-discovery-site-settings.md
+  s_57e3002f3c3544::t_66508970bc123f 15,18,212
+docs/superpowers/plans/2026-10-23-hypervolt-component.md
+  s_57e3002f3c3544::t_66508970bc123f 25,206,300
+docs/superpowers/plans/2026-11-02-octopus-billing-history.md
+  s_57e3002f3c3544::t_66508970bc123f 17,134,155,202,283
+docs/superpowers/plans/2026-11-14-discovery-automatic-inverter-config.md
+  s_57e3002f3c3544::t_66508970bc123f 17,536
+docs/superpowers/plans/2026-11-27-load-ml-benchmark.md
+  s_57e3002f3c3544::t_66508970bc123f 31,100,111,228
+docs/superpowers/plans/2026-11-29-powerwall-min-export-band-hold.md
+  s_57e3002f3c3544::t_66508970bc123f 22,73,114,144,170
+docs/superpowers/plans/2026-12-12-tesla-rolling-export-band.md
+  s_57e3002f3c3544::t_66508970bc123f 45,138
+docs/superpowers/plans/2026-12-21-discovery-batch-c.md
+  s_57e3002f3c3544::t_66508970bc123f 32
+docs/superpowers/plans/2026-09-06-teslemetry-signal-tariff.md
+  s_57e3002f3c3544::t_66508970bc123f 710
+docs/superpowers/plans/2026-10-31-charger-force-hold.md
+  s_57e3002f3c3544::t_66508970bc123f 21
+docs/superpowers/plans/2026-12-04-fox-discovery.md
+  s_57e3002f3c3544::t_66508970bc123f 28
+boards/predbat-memory/board.toml
+  s_57e3002f3c3544::t_7038f31abf4420 145,291
+docs/superpowers/plans/2026-12-04-givtcp-discovery-pr1.md
+  s_57e3002f3c3544::t_66508970bc123f 27,461
+docs/superpowers/plans/2026-12-04-solis-discovery.md
+  s_57e3002f3c3544::t_66508970bc123f 28
+docs/superpowers/plans/2026-11-16-pv-calibration-shrink.md
+  s_57e3002f3c3544::t_66508970bc123f 29,389
+docs/superpowers/plans/2026-12-05-car-cancel-all-chargers.md
+  s_57e3002f3c3544::t_66508970bc123f 19,51,79,98,121,143,152,173,202,241
+.claude/skills/issue-pr/SKILL.md
+  s_57e3002f3c3544::t_66508970bc123f 87,127
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c2f7974cc77dfac311e3b71081a1b165dd4bc384",
+  "prompts": {},
+  "sessions": {
+    "s_57e3002f3c3544": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d39d0810cffecdClymCbswrytA",
+        "model": "gpt-6.3-astra-fast"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
