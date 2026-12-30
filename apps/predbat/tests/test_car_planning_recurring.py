@@ -404,9 +404,45 @@ def test_manual_metered_cost_and_now_keep_their_schedule_semantics(base):
             assert all(check["passed"] and check["peak_import_w"] <= 6000.01 for check in report["native_checks"].values())
             start = report["proposed_ev_windows"][0]["start"]
             assert start == local.minutes_now if priority == "now" or not cheap_start else start >= local.minutes_now + 60
-            execute_car_charging_plan(local)
+            lease = "binary_sensor." + local.prefix + "_car_charging_slot"
+            dashboard = local.dashboard_item
+
+            def publish(entity, state, attributes):
+                """Mirror ON publications back into HA without changing the state edge on renewal."""
+                old = local.ha_interface.dummy_items[lease].copy()
+                dashboard(entity, state=state, attributes=attributes)
+                if entity == lease and state == "on":
+                    stamp = datetime.fromisoformat(attributes["valid_from"]) + timedelta(milliseconds=40)
+                    changed = stamp if old["state"] == "off" else old["last_changed"]
+                    _set_entity(local, entity, state, attributes=attributes, last_changed=changed, last_updated=stamp)
+
+            with patch.object(local, "dashboard_item", side_effect=publish):
+                execute_car_charging_plan(local)
             assert local.car_charging_report["status"] == "applied", local.car_charging_report
             assert bool(local.car_charging_slots[0]) == (priority == "now" or not cheap_start)
+            if local.car_charging_slots[0]:
+                from car_charging_execute import refresh_car_charging_lease
+
+                slot = local.car_charging_slots[0][0]
+                assert 0 < slot["end"] - slot["start"] <= 0.5, slot
+                origin = local.now_utc
+                cutoff = origin + timedelta(seconds=30)
+                _breaker_event(local, settings["relay_entity"], "on", origin + timedelta(milliseconds=415))
+                with patch.object(local, "dashboard_item", side_effect=publish), patch("car_charging_plan._observation_clock", return_value=origin + timedelta(seconds=1.7)):
+                    refresh_car_charging_lease(local)
+                assert local.dashboard_values[lease]["state"] == "on", local.car_charging_report.get("execution_reason")
+                assert local.dashboard_values[lease]["attributes"]["valid_until"] == cutoff.isoformat()
+                if priority == "now":
+                    _breaker_event(local, settings["breaker_witness"]["current_entity"], "0.037", origin + timedelta(seconds=2.68))
+                    _breaker_event(local, settings["recurring_session"]["power_entity"], "0.003", origin + timedelta(seconds=2.69))
+                    with patch("car_charging_plan._observation_clock", return_value=origin + timedelta(seconds=15)):
+                        refresh_car_charging_lease(local)
+                    assert local.dashboard_values[lease]["state"] == "on", local.car_charging_report.get("execution_reason")
+                    assert datetime.fromisoformat(local.dashboard_values[lease]["attributes"]["valid_until"]) > cutoff
+                else:
+                    with patch("car_charging_plan._observation_clock", return_value=cutoff):
+                        refresh_car_charging_lease(local)
+                    assert local.dashboard_values[lease]["state"] == "off" and not local.car_charging_slots[0]
             assert local.car_charging_battery_size == local.car_charging_limit == [19.53]
 
 
@@ -546,6 +582,7 @@ def test_manual_metered_restart_expiry_and_stall_notification(base):
 
 def test_persistent_manual_metered_session_plans_past_scheduled_departure(base):
     """A permanent manual grant plans past departure but stops at an expensive COST minute."""
+    from car_charging_execute import execution_fingerprint
     from car_charging_recurring import next_departure
     from car_charging_plan import evaluate_car_charging
     from tests.test_car_planning_combined import _template_inputs
@@ -582,6 +619,25 @@ def test_persistent_manual_metered_session_plans_past_scheduled_departure(base):
     assert all(check["passed"] and check["peak_import_w"] <= 6000.01 for check in report["native_checks"].values())
     assert report["requested_ev_ac_target_kwh"] == 22
     assert store.records[("car_charging", "manual_metered_session")]["session"]["departure"] == expected_departure.isoformat()
+
+    # Advancing the five-minute forecast clock must not invalidate an unchanged
+    # grant. A different ready time, grant or forecast length must still do so.
+    for priority in ("now", "cost"):
+        local = create_predbat()
+        settings, _, _ = manual_metered_inputs(local, consent_minutes=None)
+        settings["ev_charging_priority"] = priority
+        with patch("car_charging_plan._observation_clock", side_effect=lambda: local.now_utc):
+            original = execution_fingerprint(local)
+            local.now_utc += timedelta(minutes=5)
+            _set_entity(local, settings["recurring_session"]["power_entity"], "0", attributes={"unit_of_measurement": "kW"}, last_changed=local.now_utc, last_updated=local.now_utc)
+            assert resolve_recurring_session(local)["status"] == "ready"
+            assert execution_fingerprint(local) == original, priority
+            with patch.object(local, "car_charging_plan_time", ["01:23:00"]):
+                assert execution_fingerprint(local) != original
+            with patch.object(local, "forecast_minutes", local.forecast_minutes + 5):
+                assert execution_fingerprint(local) != original
+            grant_manual_consent(local, None, now=local.now_utc)
+            assert execution_fingerprint(local) != original
 
 
 def test_manual_metered_ac_target_default_boundaries_and_completion(base):
@@ -4550,7 +4606,8 @@ def run_car_planning_recurring_tests(base):
         test_persistent_manual_metered_session_plans_past_scheduled_departure,
         test_manual_metered_restart_expiry_and_stall_notification,
         test_manual_metered_start_waits_briefly_for_change_only_power,
-        test_manual_metered_session_survives_meter_gap_without_energy,
+        test_manual_metered_start_requires_real_edges,
+        test_manual_metered_meter_gap_stops_once,
         test_manual_metered_ac_target_default_boundaries_and_completion,
         test_manual_metered_staged_lease_dies_with_consent,
         test_now_soc_clock_boundary,
@@ -4677,47 +4734,136 @@ def run_car_planning_recurring_tests(base):
     return False
 
 
-def test_manual_metered_start_waits_briefly_for_change_only_power(base):
-    """A just-closed relay may precede its first power sample, but only for a verified session and a bounded time."""
-    from car_charging_config import measurement_policy
+def _manual_start(base):
+    """Reproduce the silent breaker and the first authorised slot, with a REST lease readback."""
+    from car_charging_execute import _publish_ev
 
     settings, store, _ = manual_metered_inputs(base, consent_minutes=None)
     start = base.now_utc
     histories = manual_metered_idle_history(base, settings, start)
-    power = settings["recurring_session"]["power_entity"]
-    fault = settings["breaker_witness"]["fault_entity"]
-    old = start - timedelta(hours=2)
-    limit = measurement_policy(base)["soc_recent_seconds"]
-    relay_on = start + timedelta(seconds=1)
-    key = ("car_charging", "manual_metered_session")
-
+    lease = "binary_sensor." + base.prefix + "_car_charging_slot"
     with patch.object(base.ha_interface, "get_history_window", side_effect=lambda entity, *args, **kwargs: histories.get(entity, [])):
         first = resolve_recurring_session(base, settings, now=start)
         assert first["status"] == "ready", first
-        saved = deepcopy(store.records[key])
-        _set_entity(base, settings["relay_entity"], "on", last_changed=relay_on, last_updated=relay_on)
-        for seconds in (1, limit):
-            starting = resolve_recurring_session(base, settings, now=relay_on + timedelta(seconds=seconds))
-            assert starting["status"] == "ready" and starting["identity"] == first["identity"], starting
-        assert resolve_recurring_session(base, settings, now=relay_on + timedelta(seconds=limit + 1))["reason"] == "recurring_measurement_invalid"
 
-        now = relay_on + timedelta(seconds=2)
-        for change in ("fault", "power", "session", "unverified"):
-            store.records[key] = deepcopy(saved)
-            _set_entity(base, fault, "on" if change == "fault" else "off", last_changed=old, last_updated=old)
-            _set_entity(base, power, "0.5" if change == "power" else "0", attributes={"unit_of_measurement": "kW"}, last_changed=old, last_updated=old)
-            if change == "session":
-                del store.records[key]
-            if change == "unverified":
-                store.records[key]["session"]["started_at"] = store.records[key]["session"]["last_checked"] = (start - timedelta(hours=1)).isoformat()
-                store.records[key]["session"]["last_energy_progress_at"] = (start - timedelta(hours=1)).isoformat()
-            assert resolve_recurring_session(base, settings, now=now)["reason"] == "recurring_measurement_invalid", change
+    def publish(entity, state, attributes):
+        """Return the lease with the HA server's state change time."""
+        if entity == lease:
+            stamp = start + timedelta(milliseconds=40)
+            _set_entity(base, entity, state, attributes=attributes, last_changed=stamp, last_updated=stamp)
+
+    # Dispatch captures its clock before the final fingerprint rechecks idle.
+    # HA records the real grant after both, even with a slightly earlier valid_from.
+    issued = start - timedelta(milliseconds=20)
+    with patch.object(base, "dashboard_item", side_effect=publish):
+        _publish_ev(base, {"ev_on": True}, issued, issued + timedelta(seconds=30))
+    return settings, store, first, lease
 
 
-def test_manual_metered_session_survives_meter_gap_without_energy(base):
-    """A brief unavailable counter keeps the session only when its lifetime total returns unchanged."""
-    for state, total, reason in (("unknown", "100", None), ("unavailable", "100", None), ("unknown", "100.02", "recurring_meter_cycle_unproven"), ("unknown", "99", "recurring_meter_contradiction"), ("broken", "100", "recurring_meter_cycle_unproven")):
+def _breaker_event(base, entity, state, stamp, linked=True):
+    """Feed the actual HA transition tracker an adjacent event or a cold snapshot."""
+    sink = cache_sink()
+    old = deepcopy(base.ha_interface.dummy_items[entity])
+    for key in ("last_changed", "last_updated"):
+        if isinstance(old[key], datetime):
+            old[key] = old[key].isoformat()
+    sink.state_data[entity] = old
+    item = {"state": state, "last_changed": stamp.isoformat(), "last_updated": stamp.isoformat(), "attributes": old["attributes"]}
+    sink.update_state_item(item, entity, True, old_state=old if linked else None)
+    base.ha_interface.dummy_items[entity] = sink.state_data[entity]
+
+
+def test_manual_metered_start_waits_briefly_for_change_only_power(base):
+    """Resolve between grant and closure, then accept the real 3 W and 37 mA transition."""
+    settings, store, first, lease = _manual_start(base)
+    start = base.now_utc
+    key = ("car_charging", "manual_metered_session")
+    pending = resolve_recurring_session(base, settings, now=start + timedelta(milliseconds=100))
+    assert pending["status"] == "ready" and pending["identity"] == first["identity"], pending
+    assert store.records[key]["idle_proof"]["at"] == start.isoformat()
+    _breaker_event(base, settings["relay_entity"], "on", start + timedelta(milliseconds=415))
+    for seconds in (1.7, 2):
+        result = resolve_recurring_session(base, settings, now=start + timedelta(seconds=seconds))
+        assert result["status"] == "ready" and result["identity"] == first["identity"], result
+        assert result["observation"]["start_deadline"] == (start + timedelta(seconds=29.98)).isoformat()
+    grace = deepcopy(store.records[key]["start_grace"])
+    assert grace["closed_at"] == (start + timedelta(milliseconds=415)).isoformat()
+    _breaker_event(base, settings["breaker_witness"]["current_entity"], "0.037", start + timedelta(seconds=2.68))
+    _breaker_event(base, settings["recurring_session"]["power_entity"], "0.003", start + timedelta(seconds=2.69))
+    live = resolve_recurring_session(base, settings, now=start + timedelta(seconds=3))
+    assert live["status"] == "ready" and live["observation"]["ev_power_kw"] == 0.003, live
+    assert store.records[key]["start_grace"] is None and store.records[key]["idle_proof"] is None
+    assert not live["observation"].get("start_deadline")
+
+
+def test_manual_metered_start_requires_real_edges(base):
+    """No migration, restart, re-stamp or relay bounce can manufacture another start."""
+    from car_charging_manual_metered import _load_record
+    from unit_test import create_predbat
+
+    key = ("car_charging", "manual_metered_session")
+    for case in ("legacy", "bad_record", "no_lease", "restored_lease", "order", "cold_relay", "fault", "stale_voltage", "bad_current", "old_current", "power_stamp", "zero_again", "bounce", "expired", "write"):
+        local = create_predbat()
+        settings, store, _, lease = _manual_start(local)
+        start = local.now_utc
+        relay = settings["relay_entity"]
+        power = settings["recurring_session"]["power_entity"]
+        items = local.ha_interface.dummy_items
+        witness = settings["breaker_witness"]
+        record = store.records[key]
+        if case == "legacy":
+            record["version"] = 1
+            record.pop("idle_proof", None)
+            record.pop("start_grace", None)
+            migrated = _load_record(store, start)
+            assert migrated.get("idle_proof", False) is None and migrated.get("start_grace", False) is None
+        if case == "bad_record":
+            record["start_grace"] = {"closed_at": start.isoformat(), "deadline": (start + timedelta(hours=1)).isoformat()}
+        if case == "no_lease":
+            items[lease]["state"] = "off"
+        if case == "restored_lease":
+            items[lease]["last_changed"] = items[lease]["last_updated"] = start + timedelta(milliseconds=120)
+        if case == "fault":
+            items[witness["fault_entity"]]["state"] = "on"
+        if case == "stale_voltage":
+            items[witness["voltage_entity"]]["last_changed"] = start - timedelta(minutes=3)
+        if case == "bad_current":
+            items[witness["current_entity"]]["state"] = "nan"
+        if case == "write":
+            store.fail_save = True
+        _breaker_event(local, relay, "on", start + timedelta(milliseconds=10 if case == "order" else 415), linked=case != "cold_relay")
+        now = start + timedelta(seconds=2)
+        if case in ("old_current", "power_stamp", "zero_again", "bounce", "expired"):
+            assert resolve_recurring_session(local, settings, now=now)["status"] == "ready", case
+            now = start + timedelta(seconds=5)
+            if case == "old_current":
+                _breaker_event(local, power, "0.003", now)
+            if case == "power_stamp":
+                items[power]["last_updated"] = now
+                now = start + timedelta(seconds=30)
+            if case == "zero_again":
+                _breaker_event(local, power, "0.0", now)
+            if case == "bounce":
+                _breaker_event(local, relay, "off", start + timedelta(seconds=3))
+                _breaker_event(local, relay, "on", start + timedelta(seconds=4))
+            if case == "expired":
+                now = start + timedelta(seconds=30)
+                items[lease]["attributes"]["valid_until"] = (start + timedelta(seconds=90)).isoformat()
+        result = resolve_recurring_session(local, settings, now=now)
+        assert result["status"] == "blocked", (case, result)
+
+
+def test_manual_metered_meter_gap_stops_once(base):
+    """A gap can hide a reset even at the same total; retain the cause across later checks."""
+    for state, total in (("unknown", "100"), ("unavailable", "100"), ("unknown", "100.02"), ("unknown", "99"), ("broken", "100"), ("unknown", "unknown")):
         settings, store, _ = manual_metered_inputs(base, consent_minutes=None)
+        notices = []
+
+        async def notify(message):
+            """Record only notifications sent by the session resolver."""
+            notices.append(message)
+
+        base.async_call_notify = notify
         start = base.now_utc
         energy = settings["recurring_session"]["energy_entity"]
         attributes = {"unit_of_measurement": "kWh"}
@@ -4730,10 +4876,14 @@ def test_manual_metered_session_survives_meter_gap_without_energy(base):
         rows = [{"entity_id": energy, "state": value, "attributes": attributes, "last_changed": stamp.isoformat(), "last_updated": stamp.isoformat()} for value, stamp in (("100", start), (state, lost), (total, back))]
         with patch.object(base.ha_interface, "get_history_window", return_value=[rows]):
             result = resolve_recurring_session(base, settings, now=now)
+        reason = "recurring_meter_contradiction" if total == "99" else "recurring_meter_cycle_unproven"
         assert result["reason"] == reason, (state, total, result)
-        assert store.records[("car_charging", "manual_metered_session")]["active"] is (reason is None)
-        if reason is None:
-            assert result["identity"] == first["identity"] and result["observation"]["ev_metered_ac_kwh"] == 0
+        assert resolve_recurring_session(base, settings, now=now)["status"] == "blocked"
+        record = store.records[("car_charging", "manual_metered_session")]
+        assert not record["active"] and record["invalid"] == reason, record
+        assert record["session"]["identity"] == first["identity"] and record["session"]["last_energy"] == 100
+        if total != "99":
+            assert len(notices) == 1 and "meter" in notices[0] and "continuity" in notices[0], notices
 
 
 def run_car_charging_manual_metered_tests(base):
@@ -4751,6 +4901,9 @@ def run_car_charging_manual_metered_tests(base):
         test_manual_metered_revokes_for_permission_fault_and_meter_reset,
         test_persistent_manual_metered_session_plans_past_scheduled_departure,
         test_manual_metered_restart_expiry_and_stall_notification,
+        test_manual_metered_start_waits_briefly_for_change_only_power,
+        test_manual_metered_start_requires_real_edges,
+        test_manual_metered_meter_gap_stops_once,
         test_manual_metered_ac_target_default_boundaries_and_completion,
         test_manual_metered_staged_lease_dies_with_consent,
     )

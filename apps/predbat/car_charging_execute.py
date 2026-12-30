@@ -186,6 +186,11 @@ def execution_fingerprint(base, *, domestic_only=False):
         departure = resolved.get("session", {}).get("departure")
         if payload["ev_charging_priority"] in ("now", "cost") and resolved.get("status") == "ready":
             departure = resolved["ready_at"]
+        if payload.get("manual_grant") and consent.get("expires_at") is None and resolved.get("status") == "ready":
+            # The persistent planning horizon moves with every forecast. Keep
+            # its length stable in the fingerprint; the receipt still expires
+            # at the original session, price and command boundaries.
+            departure = {"forecast_minutes": base.forecast_minutes}
         payload["recurring_session"] = {"identity": resolved.get("identity"), "departure": departure, "reason": resolved.get("reason")}
         payload["recurring_ready_time"] = base.car_charging_plan_time
         payload["recurring_timezone"] = base.args.get("timezone")
@@ -692,6 +697,7 @@ def _candidate(base, pending, inverter, now, minute, current_options=None):
 
 def _publish_ev(base, command=None, now=None, expires=None):
     """Publish only a currently authorised EV interval, without switching the relay."""
+    from car_charging_plan import _read_entity_state
     from car_charging_publish import car_plan_attributes
 
     windows = []
@@ -703,8 +709,12 @@ def _publish_ev(base, command=None, now=None, expires=None):
             energy = base.car_charging_rate[0] * (end - start) / 60
             windows = [{"start": start, "end": end, "kwh": energy, "average": rate, "cost": rate * energy, "octopus": False}]
     base.car_charging_slots = [windows] + [[] for _ in range(PREDBAT_MAX_CARS - 1)]
+    entity = "binary_sensor." + base.prefix + "_car_charging_slot"
+    prior = _read_entity_state(base, entity) if windows else None
+    if not prior or prior["state"] != "on":
+        base._car_metered_start = None
     base.dashboard_item(
-        "binary_sensor." + base.prefix + "_car_charging_slot",
+        entity,
         state="on" if windows else "off",
         attributes={
             **car_plan_attributes(getattr(base, "car_charging_report", None)),
@@ -717,6 +727,13 @@ def _publish_ev(base, command=None, now=None, expires=None):
             "valid_until": expires.isoformat() if windows else None,
         },
     )
+    if prior and prior["state"] == "off":
+        # HA's REST readback can replace the local event chain. Bind the real
+        # OFF -> ON to this process's own publication, never to a restored ON.
+        live = _read_entity_state(base, entity)
+        if live and live["state"] == "on" and prior["last_changed"] <= prior["last_updated"] < live["last_changed"] and now <= live["last_changed"] < expires:
+            if live["attributes"].get("valid_from") == now.isoformat() and live["attributes"].get("valid_until") == expires.isoformat():
+                base._car_metered_start = {"off": prior["last_changed"], "on": live["last_changed"], "issued": now, "deadline": expires}
     base.dashboard_item(
         base.prefix + ".car_charging_start",
         state=now.strftime("%H:%M:%S") if windows else "",
@@ -1049,6 +1066,10 @@ def execute_car_charging_plan(base):
             session_end = _price_deadline(base, options, now, session_end)
             _require(now < session_end, "session_phase_changed")
             expires = min(expires, session_end)
+            start_deadline = (options.get("confirmed_observation") or {}).get("start_deadline")
+            if start_deadline:
+                expires = min(expires, _stamp(start_deadline))
+                _require(now < expires, "command_authority_expired")
         if solar:
             expires = min(expires, now + timedelta(seconds=SOLAR_RECEIPT_SECONDS), _stamp(solar["observed_at"]) + timedelta(seconds=SOLAR_OBSERVATION_SECONDS))
         base.car_charging_execution = {
@@ -1133,6 +1154,9 @@ def publish_car_charging_slot(base, renew=False):
             # original session authority. Honour a shorter live bound too.
             authority_end = min(authority_end, _stamp(receipt["session_authority_until"]), _stamp(options["settings"]["session"]["departure"]))
             authority_end = _price_deadline(base, options, now, authority_end)
+            start_deadline = (options.get("confirmed_observation") or {}).get("start_deadline")
+            if start_deadline:
+                authority_end = min(authority_end, _stamp(start_deadline))
             expires = min(expires, authority_end)
         start = _stamp(receipt["dispatch_midnight"]) + timedelta(minutes=command["start"])
         _require(start <= now < authority_end, "command_authority_expired")

@@ -190,11 +190,8 @@ def _live_meter_cycle(base, meter, publication, last_energy, total):
     return total >= previous
 
 
-def _legacy_meter_cycle(base, entity, session, meter, now, publication=None, tolerate_gaps=False):
-    """Check all recorded totals from an accepted sample (or the legacy session start) to cache.
-
-    With tolerate_gaps an integration dropout is accepted only when the total is identical on both sides.
-    """
+def _legacy_meter_cycle(base, entity, session, meter, now, publication=None):
+    """Check all recorded totals from an accepted sample (or the legacy session start) to cache."""
     from car_charging_plan import _parse_entity_timestamp
 
     since = _parse_entity_timestamp(publication[1] if publication else session["started_at"], "history_start")
@@ -206,18 +203,11 @@ def _legacy_meter_cycle(base, entity, session, meter, now, publication=None, tol
         previous = None
         cache_epoch = _meter_epoch(meter["attributes"], meter["last_updated"])
         anchored = False
-        gap = False
         for row in history[0]:
             if row["entity_id"] != entity:
                 return None
             changed = _parse_entity_timestamp(row["last_changed"], "meter_history_changed")
             updated = _parse_entity_timestamp(row["last_updated"], "meter_history_updated")
-            if tolerate_gaps and anchored and row["state"] in ("unknown", "unavailable"):
-                if changed > updated or updated > now or changed < previous[0] or updated < previous[1]:
-                    return None
-                previous = (changed, updated, previous[2])
-                gap = True
-                continue
             total = normalise_car_meter(base, row, "kWh")["state"]
             if changed > updated or updated > now or (previous and (changed < previous[0] or updated < previous[1])):
                 return None
@@ -233,12 +223,8 @@ def _legacy_meter_cycle(base, entity, session, meter, now, publication=None, tol
             anchored = True
             if _meter_epoch(row["attributes"], updated) != cache_epoch or (previous and total < previous[2]):
                 return False
-            if gap and total != previous[2]:
-                # Energy that appeared while the meter was unreadable cannot be attributed.
-                return None
-            gap = False
             previous = (changed, updated, total)
-        if gap or not anchored or previous != (meter["last_changed"], meter["last_updated"], meter["state"]) or previous[1] < since:
+        if not anchored or previous != (meter["last_changed"], meter["last_updated"], meter["state"]) or previous[1] < since:
             return None
         return True
     except Exception:
