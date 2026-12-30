@@ -707,6 +707,6 @@ git commit -m "fix(plan): don't plan a manual freeze export on an inverter that 
 - [ ] Run both touched test modules and confirm they pass:
   `tools/triage_test.sh teslemetry /tmp/tesla-test.log` then `tools/triage_test.sh manual_overrides /tmp/manual-test.log`
 - [ ] Run `./run_pre_commit` from the repo root and confirm a clean pass.
-- [ ] Run `detect_changes({scope: "compare", base_ref: "main"})` via the GitNexus MCP tool and confirm the affected symbols are only those this plan names — `build_signal_tariff`, `_signal_layout`, `_window_intervals`, `_charge_window`, `evaluate_schedule_tbc`, `evaluate_schedule`, `sync_tariff` and `optimise_charge_windows_manual`.
+- [ ] Run `git diff main...HEAD` and confirm the affected symbols are only those this plan names — `build_signal_tariff`, `_signal_layout`, `_window_intervals`, `_charge_window`, `evaluate_schedule_tbc`, `evaluate_schedule`, `sync_tariff` and `optimise_charge_windows_manual`.
 - [ ] Confirm by inspection that with `teslemetry_tbc_control` unset, `sync_tariff` and `evaluate_schedule` take exactly the paths they took before this work.
 - [ ] State plainly in the PR description that the hardware behaviour is unverified, and list the five questions from the spec's "Hardware questions the trial must answer" section as what the trial needs to establish — in particular whether reserve 100 with grid charging disabled genuinely avoids importing, because the hold depends on it.

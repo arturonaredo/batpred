@@ -391,7 +391,6 @@ getrusage
 gettempdir
 Ginlong
 githubusercontent
-gitnexus
 giv
 GivEnergy
 givtcp

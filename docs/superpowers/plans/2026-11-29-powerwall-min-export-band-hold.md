@@ -19,7 +19,7 @@
 - Fleet flag is True when **any** inverter has `inv_reserve_full_only_above_80`; fleet minimum is the **max** over inverters.
 - Kernel change bumps `KERNEL_ABI_VERSION`/`PK_ABI_VERSION` (14 -> 15, struct grows) and `KERNEL_PARITY_REVISION`/`PK_PARITY_REVISION` (24 -> 25).
 - No apps.yaml/config item; `high_rate_export_*` sensors and `fetch.scan_export_windows` untouched.
-- `$SCRATCH` is the session scratchpad directory. Repo rules: 100% docstrings, British spelling (cspell), `impact` before editing each symbol, `detect_changes` before each commit, tests saved to a file then grepped.
+- `$SCRATCH` is the session scratchpad directory. Repo rules: 100% docstrings, British spelling (cspell), check callers before editing each symbol, `git diff HEAD` before each commit, tests saved to a file then grepped.
 
 ## Review Focus
 
@@ -70,7 +70,7 @@
   `./run_all --test min_export_length --test export_gate_nominal --test export_commitment --test coordinator --test teslemetry > $SCRATCH/t1.txt 2>&1; grep -n "FAIL\|Error\|passed\|failed" $SCRATCH/t1.txt`
   Expected: all pass. (Check `./run_all --list` for the exact coordinator/teslemetry test names.)
 
-- [ ] **Step 5: Commit** (after `detect_changes`): `feat(plan): minimum export window length per inverter type, 10 minutes for Powerwall (#6434)`
+- [ ] **Step 5: Commit** (after `git diff HEAD`): `feat(plan): minimum export window length per inverter type, 10 minutes for Powerwall (#6434)`
 
 ---
 
@@ -111,7 +111,7 @@
   `./run_all --test band_hold_penalty > $SCRATCH/band.txt 2>&1; grep -n "FAIL\|Error\|passed\|failed" $SCRATCH/band.txt`
   Expected: PASS. Kernel parity will now fail when the flag is True - expected until Task 3; Task 2 tests run with the kernel disabled.
 
-- [ ] **Step 5: Commit** (after `detect_changes`): `feat(prediction): cost a Powerwall 81-96% hold's grid top-up losses in metric_keep (#6423)`
+- [ ] **Step 5: Commit** (after `git diff HEAD`): `feat(prediction): cost a Powerwall 81-96% hold's grid top-up losses in metric_keep (#6423)`
 
 ---
 
@@ -141,7 +141,7 @@
   `./run_all --test kernel_parity --test band_hold_penalty > $SCRATCH/parity.txt 2>&1; grep -n "FAIL\|mismatch\|Error\|passed\|failed" $SCRATCH/parity.txt`
   Expected: PASS.
 
-- [ ] **Step 5: Commit** (after `detect_changes`): `feat(kernel): mirror the band-hold penalty in the C++ prediction kernel (#6423)`
+- [ ] **Step 5: Commit** (after `git diff HEAD`): `feat(kernel): mirror the band-hold penalty in the C++ prediction kernel (#6423)`
 
 ---
 
@@ -167,4 +167,4 @@
   `./run_all --quick > $SCRATCH/quick.txt 2>&1; grep -n "FAIL\|Error\|passed\|failed" $SCRATCH/quick.txt` then `./run_pre_commit` from the repo root (and `git add` new files first - pre-commit skips untracked files).
   Expected: all pass, including `debug_cases` goldens (no Tesla case should exist; if one does and moves, inspect the diff before accepting).
 
-- [ ] **Step 5: Commit** (after `detect_changes({scope: "compare", base_ref: "main"})`): `test: optimiser rejects a marginal Powerwall band hold; docs (#6423, #6434)`
+- [ ] **Step 5: Commit** (after `git diff main...HEAD`): `test: optimiser rejects a marginal Powerwall band hold; docs (#6423, #6434)`

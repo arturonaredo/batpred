@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - Branch `feat/discovery-coordinator` already exists and is checked out; both spec documents are committed on it. Do not create a new branch.
-- CLAUDE.md mandates: run `impact({target: "<symbol>", direction: "upstream"})` before modifying any existing function/method named in a task, and `detect_changes()` before every commit; warn on HIGH/CRITICAL. The GitNexus index is stale — run `node .gitnexus/run.cjs analyze` once before Task 4, the first task that touches existing symbols.
+- Check callers before editing existing functions and flag high-risk changes. Review the diff before each commit.
 - Tests run from `coverage/` (`source setup.csh` first time). **Always** redirect output to a log file and grep it: `./run_all --test coordinator > test_coordinator.log 2>&1; grep -E "PASS|FAIL|Error" test_coordinator.log`. Never commit `.log` files.
 - `./run_pre_commit` lives in `coverage/`, not the repo root. It runs the hooks **and** the full test suite. `git add` new files before running it (pre-commit skips untracked files).
 - 100% docstring coverage (`interrogate`): every function, class and method needs one. British English (`en-gb`) for CSpell; new words go in `.cspell/custom-dictionary-workspace.txt`, which is auto-sorted, so re-stage after.
@@ -882,13 +882,9 @@ Add `self.salt = None` to `__init__`.
 - `PredBat.initialize()` calls `self.components.coordinator.assemble()` after the phase-1 start block and again after phase 2, then `publish()`.
 - `create_debug_yaml()` gains `debug["discovery"] = self.components.coordinator.catalogue()` guarded for a missing coordinator.
 
-- [ ] **Step 1: Refresh the index and run impact analysis**
+- [ ] **Step 1: Check affected callers**
 
-```bash
-node .gitnexus/run.cjs analyze
-```
-
-Then `impact` upstream on `Components.__init__`, `ComponentBase.__init__`, `PredBat.initialize` and `create_debug_yaml`. Report the blast radius. Expect HIGH on the first two — state that every change is strictly additive (new attributes and a new method; no signature or behaviour change).
+Find callers of `Components.__init__`, `ComponentBase.__init__`, `PredBat.initialize` and `create_debug_yaml`. Report the blast radius. Expect HIGH on the first two — state that every change is strictly additive (new attributes and a new method; no signature or behaviour change).
 
 - [ ] **Step 2: Write the failing tests**
 
@@ -1025,7 +1021,7 @@ Wrapped because an observer must never be able to break startup.
 
 Run: `cd coverage && ./run_all --test coordinator --test debug_yaml_scope --test components --test component_base > test_task4.log 2>&1; grep -cE "^PASS" test_task4.log; grep -E "FAIL|Error|Traceback" test_task4.log`
 
-- [ ] **Step 6: detect_changes, pre-commit, commit**
+- [ ] **Step 6: review the diff, pre-commit, commit**
 
 ```bash
 ./run_pre_commit && git add -u apps/predbat && git commit -m "feat(coordinator): wire the catalogue into startup, the debug dump and an entity"
@@ -1108,7 +1104,7 @@ with `self.reported_for = []` added in `initialize`. Reporting is deliberately i
 
 - [ ] **Step 5: Run the module's suites, verify pass**: `cd coverage && ./run_all --test givtcp_component --test givtcp_rest > test_givtcp.log 2>&1; grep -cE "^PASS" test_givtcp.log; grep -E "FAIL|Error" test_givtcp.log`
 
-- [ ] **Step 6: detect_changes, pre-commit, commit**
+- [ ] **Step 6: review the diff, pre-commit, commit**
 
 ```bash
 ./run_pre_commit && git add -u apps/predbat && git commit -m "feat(givtcp): report discovered inverters to the catalogue"
@@ -1140,7 +1136,7 @@ with `self.reported_for = []` added in `initialize`. Reporting is deliberately i
 
 - [ ] **Step 5: Run, verify pass**: `cd coverage && ./run_all --test ge_cloud > test_gecloud.log 2>&1; grep -cE "^PASS" test_gecloud.log; grep -E "FAIL|Error" test_gecloud.log`
 
-- [ ] **Step 6: detect_changes, pre-commit, commit**
+- [ ] **Step 6: review the diff, pre-commit, commit**
 
 ```bash
 ./run_pre_commit && git add -u apps/predbat && git commit -m "feat(gecloud): report inverters, PV-only devices and meters to the catalogue"
@@ -1170,7 +1166,7 @@ with `self.reported_for = []` added in `initialize`. Reporting is deliberately i
 
 - [ ] **Step 5: Run, verify pass**: `cd coverage && ./run_all -k octopus_ > test_octopus.log 2>&1; grep -cE "^PASS" test_octopus.log; grep -E "FAIL|Error" test_octopus.log`
 
-- [ ] **Step 6: detect_changes, pre-commit, commit**
+- [ ] **Step 6: review the diff, pre-commit, commit**
 
 ```bash
 ./run_pre_commit && git add -u apps/predbat && git commit -m "feat(octopus): report meters, tariffs and intelligent-device cars to the catalogue"
@@ -1200,7 +1196,7 @@ with `self.reported_for = []` added in `initialize`. Reporting is deliberately i
 
 - [ ] **Step 5: Run, verify pass**: `cd coverage && ./run_all --test ohme > test_ohme.log 2>&1; grep -cE "^PASS" test_ohme.log; grep -E "FAIL|Error" test_ohme.log`
 
-- [ ] **Step 6: detect_changes, pre-commit, commit**
+- [ ] **Step 6: review the diff, pre-commit, commit**
 
 ```bash
 ./run_pre_commit && git add -u apps/predbat && git commit -m "feat(ohme): report the charger and its car separately to the catalogue"
@@ -1232,7 +1228,7 @@ with `self.reported_for = []` added in `initialize`. Reporting is deliberately i
 
 - [ ] **Step 5: Run, verify pass**: `cd coverage && ./run_all --test solcast --test solar_model > test_solcast.log 2>&1; grep -cE "^PASS" test_solcast.log; grep -E "FAIL|Error" test_solcast.log`
 
-- [ ] **Step 6: detect_changes, pre-commit, commit**
+- [ ] **Step 6: review the diff, pre-commit, commit**
 
 ```bash
 ./run_pre_commit && git add -u apps/predbat && git commit -m "feat(solcast): report solar forecast providers to the catalogue"
@@ -1294,7 +1290,7 @@ Expected: no new failures against `main`. Any failure in an untouched area means
 
 Verify: `mkdocs build > docs_build.log 2>&1; grep -iE "error|warning" docs_build.log`
 
-- [ ] **Step 7: detect_changes, pre-commit, commit**
+- [ ] **Step 7: review the diff, pre-commit, commit**
 
 ```bash
 git add apps/predbat/tests/test_discovery_catalogue.py docs/discovery-catalogue.md

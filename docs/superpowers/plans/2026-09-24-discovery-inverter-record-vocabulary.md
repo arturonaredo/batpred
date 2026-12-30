@@ -16,7 +16,7 @@
 - **Observe-only:** no change to any `automatic_config()`, to `inverter.py`, or to anything that writes to an inverter. Only `build_discovery()` and the discovery helpers change. The one `INVERTER_DEF` change is spec D13: GEC and GEE `soc_units` become `"%"` (Task 8) - `inv_soc_units` is never read, so no behaviour changes.
 - **Tests:** run from `coverage/` and always save output to a file, then grep it: `./run_all --test <name> > /tmp/<name>.log 2>&1; grep -n "FAIL\|Error\|Traceback" /tmp/<name>.log`. Never pipe `run_all` straight into grep.
 - **Every new function and class needs a docstring** (interrogate is 100%). Line length 256 (black) / 250 (flake8). British English in prose and identifiers (cspell `en-gb`); add real new words to `.cspell/custom-dictionary-workspace.txt`.
-- **GitNexus:** run `impact({target: "<symbol>", direction: "upstream"})` before editing any existing function, and report HIGH/CRITICAL risk before proceeding. Run `detect_changes()` before each commit.
+- Check callers before editing existing functions and flag high-risk changes. Review the diff before each commit.
 - **Shared fixture:** tests share one `PredBat`/HA fixture. A test that sets args or attributes on a shared object must restore them (see issue #5079); prefer test-local component instances.
 - **Capabilities are literal constants in each component module**, never read back from `INVERTER_DEF` - reading the row would make the completeness test prove nothing.
 - **A setting `inverter.py` replaces with a dummy entity is left out of `entities`**: any setting whose presence flag is False in the reporter's row (`PRESENCE_FLAGS` in `coordinator.py`), and `inverter_mode` when both `has_ge_inverter_mode` and `has_ge_eco_toggle` are False.
@@ -56,7 +56,7 @@
 
 - [ ] **Step 1: Run impact analysis**
 
-Run `impact` upstream on `_clean_descriptor`, `_validate_container`, `Redactor._walk` and `inverter_record`. Expected: callers are `validate_report`/`_validate_record`/`Coordinator.catalogue` and the reporters; report the risk level before editing.
+Find callers of `_clean_descriptor`, `_validate_container`, `Redactor._walk` and `inverter_record`. Expected: callers are `validate_report`/`_validate_record`/`Coordinator.catalogue` and the reporters; report the risk level before editing.
 
 - [ ] **Step 2: Write the failing tests**
 
@@ -1181,7 +1181,7 @@ How the spec decisions land for Sunsynk (each is pinned by a test below):
 
 - [ ] **Step 1: Run impact analysis**
 
-Run `impact({target: "build_discovery", direction: "upstream", file_path: "apps/predbat/sunsynk.py"})`. Expected: callers are `ComponentBase.refresh_discovery` (via `run()`) and the Sunsynk catalogue tests - LOW risk, observe-only. (If the index predates PR #5206 the symbol is not found; confirm by `grep -rn "build_discovery()" apps/predbat/sunsynk.py apps/predbat/component_base.py apps/predbat/tests/test_sunsynk_config.py`.) `automatic_config`, `publish_data` and every write path are not edited.
+Find callers of `build_discovery` in `sunsynk.py`. Expected: callers are `ComponentBase.refresh_discovery` (via `run()`) and the Sunsynk catalogue tests - LOW risk, observe-only. Confirm with `grep -rn "build_discovery()" apps/predbat/sunsynk.py apps/predbat/component_base.py apps/predbat/tests/test_sunsynk_config.py`. `automatic_config`, `publish_data` and every write path are not edited.
 
 - [ ] **Step 2: Write the failing tests**
 
@@ -1714,7 +1714,7 @@ Pre-commit on the changed files: `pre-commit run --files apps/predbat/sunsynk.py
 
 - [ ] **Step 6: Commit**
 
-Run `detect_changes()` first: expected changed symbols are `build_discovery` and the three new `_discovery_*` helpers, the two `_discovery_*` attributes in `initialize()` and `MockSunsynk.__init__`. `automatic_config` must NOT appear as modified (a stale index can flag it by line offset - confirm with `git diff -U0 apps/predbat/sunsynk.py | grep "^@@"` that no hunk falls inside it).
+Review the diff first: expected changed symbols are `build_discovery` and the three new `_discovery_*` helpers, the two `_discovery_*` attributes in `initialize()` and `MockSunsynk.__init__`. `automatic_config` must NOT appear as modified (confirm with `git diff -U0 apps/predbat/sunsynk.py | grep "^@@"` that no hunk falls inside it).
 
 ```bash
 git add apps/predbat/sunsynk.py apps/predbat/tests/test_sunsynk_config.py apps/predbat/tests/test_sunsynk_api.py
@@ -1744,7 +1744,7 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 
 - [ ] **Step 1: Run impact analysis**
 
-Run `impact({target: "build_discovery", direction: "upstream", file_path: "apps/predbat/deye.py"})`. Expected: `ComponentBase.refresh_discovery()` (the generic reporting loop) and the Deye tests only. LOW risk. `automatic_config()` is not edited. If the index predates PR #5206, `build_discovery` is not found; fall back to `grep -rn "build_discovery()" apps/predbat --include='*.py'`.
+Find callers of `build_discovery` in `deye.py`. Expected: `ComponentBase.refresh_discovery()` (the generic reporting loop) and the Deye tests only. LOW risk. `automatic_config()` is not edited. Confirm with `grep -rn "build_discovery()" apps/predbat --include='*.py'`.
 
 - [ ] **Step 2: Write the failing tests**
 
@@ -2095,7 +2095,7 @@ Then `./run_pre_commit` (or `pre-commit run --files apps/predbat/deye.py apps/pr
 
 - [ ] **Step 6: Commit**
 
-Run `detect_changes()` first. Expected: only `deye.py`'s discovery helpers and `build_discovery`, and the test file. `automatic_config` must not appear as modified. A stale index can mis-map shifted line numbers onto neighbouring methods, so confirm with `git diff -U0 apps/predbat/deye.py | grep "^@@"` that no hunk touches the `automatic_config()` body.
+Review the diff first. Expected: only `deye.py`'s discovery helpers and `build_discovery`, and the test file. `automatic_config` must not appear as modified. Confirm with `git diff -U0 apps/predbat/deye.py | grep "^@@"` that no hunk touches the `automatic_config()` body.
 
 ```bash
 git add apps/predbat/deye.py apps/predbat/tests/test_deye_api.py
@@ -2118,7 +2118,7 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 
 - [ ] **Step 1: Run impact analysis**
 
-Run `impact({target: "build_discovery", direction: "upstream", file_path: "apps/predbat/alphaess.py"})`. Expected: its only caller is `ComponentBase.refresh_discovery()` (plus the AlphaESS tests); risk LOW. `_discovery_entities` and `ALPHAESS_CAPABILITIES` are new. (If the index predates PR #5206 the symbol is not found; confirm with `grep -rn "build_discovery()" apps/predbat --include=*.py` that nothing outside `component_base.py` and the tests calls it.)
+Find callers of `build_discovery` in `alphaess.py`. Expected: its only caller is `ComponentBase.refresh_discovery()` (plus the AlphaESS tests); risk LOW. `_discovery_entities` and `ALPHAESS_CAPABILITIES` are new. Confirm with `grep -rn "build_discovery()" apps/predbat --include=*.py` that nothing outside `component_base.py` and the tests calls it.
 
 - [ ] **Step 2: Write the failing tests**
 
@@ -2489,7 +2489,7 @@ Then run `./run_pre_commit` (or `pre-commit run --files apps/predbat/alphaess.py
 
 - [ ] **Step 6: Commit**
 
-Run `detect_changes()` first; expected: only `alphaess.py` and `tests/test_alphaess_api.py`, risk low.
+Review the diff first; expected: only `alphaess.py` and `tests/test_alphaess_api.py`, risk low.
 
 ```bash
 git add apps/predbat/alphaess.py apps/predbat/tests/test_alphaess_api.py
@@ -2518,7 +2518,7 @@ Fox binds no setting `inverter.py` dummies for `FoxCloud` (`has_idle_time`, `has
 
 - [ ] **Step 1: Run impact analysis**
 
-Run `impact({target: "build_discovery", direction: "upstream", file_path: "apps/predbat/fox.py"})`. Expected: LOW - its only production caller is `ComponentBase.refresh_discovery()` (looked up by name), plus the discovery tests in `test_fox_api.py`. `automatic_config()` is not touched. (If the index predates `build_discovery`, the tool reports "not found"; confirm by `grep -n "build_discovery()" apps/predbat/*.py`.)
+Find callers of `build_discovery` in `fox.py`. Expected: LOW - its only production caller is `ComponentBase.refresh_discovery()` (looked up by name), plus the discovery tests in `test_fox_api.py`. `automatic_config()` is not touched. Confirm with `grep -n "build_discovery()" apps/predbat/*.py`.
 
 - [ ] **Step 2: Write the failing tests**
 
@@ -3033,7 +3033,7 @@ Expected: no FAIL/Traceback lines; `**** All tests passed ****`. Then `pre-commi
 
 - [ ] **Step 6: Commit**
 
-Run `detect_changes()` first: expected changes are `build_discovery`, the five new helpers and `FOX_CAPABILITIES` in `fox.py`, plus the Fox discovery tests - `automatic_config` must not appear.
+Review the diff first: expected changes are `build_discovery`, the five new helpers and `FOX_CAPABILITIES` in `fox.py`, plus the Fox discovery tests - `automatic_config` must not appear.
 
 ```bash
 git add apps/predbat/fox.py apps/predbat/tests/test_fox_api.py
@@ -3072,7 +3072,7 @@ SolisCloud's specifics, settled by the spec or confirmed against the code:
 
 - [ ] **Step 1: Run impact analysis**
 
-Run `impact({target: "build_discovery", direction: "upstream", file_path: "apps/predbat/solis.py"})`. Expected: the only caller is `ComponentBase.refresh_discovery()` (via `getattr`), plus the Solis tests - LOW risk. (If the index predates PR #5206 the symbol is not found; `grep -rn "build_discovery()" apps/predbat/*.py` shows the same.) The three `_discovery_*` helpers are new.
+Find callers of `build_discovery` in `solis.py`. Expected: the only caller is `ComponentBase.refresh_discovery()` (via `getattr`), plus the Solis tests - LOW risk. The three `_discovery_*` helpers are new.
 
 - [ ] **Step 2: Write the failing tests**
 
@@ -3596,7 +3596,7 @@ Then `pre-commit run --files apps/predbat/solis.py apps/predbat/tests/test_solis
 
 - [ ] **Step 6: Commit**
 
-Run `detect_changes()` first: the diff must touch only `SOLIS_CLOUD_CAPABILITIES`, the three `_discovery_*` helpers, `build_discovery` and the Solis tests.
+Review the diff first: the diff must touch only `SOLIS_CLOUD_CAPABILITIES`, the three `_discovery_*` helpers, `build_discovery` and the Solis tests.
 
 ```bash
 git add apps/predbat/solis.py apps/predbat/tests/test_solis.py
@@ -3647,11 +3647,11 @@ The completeness tests carry one named exception, `clock_time_format` (D13). The
 
 - [ ] **Step 1: Run impact analysis**
 
-Run `impact` upstream on `build_discovery`, `_device_info_and_ratings` and `_device_capabilities` in `apps/predbat/gecloud.py`. Expected: the only production caller is `ComponentBase.refresh_discovery()`, via `GECloudDirect.run()`. `_device_capabilities` and `_device_info_and_ratings` are called only from `build_discovery`. Risk LOW.
+Find callers of `build_discovery`, `_device_info_and_ratings` and `_device_capabilities` in `apps/predbat/gecloud.py`. Expected: the only production caller is `ComponentBase.refresh_discovery()`, via `GECloudDirect.run()`. `_device_capabilities` and `_device_info_and_ratings` are called only from `build_discovery`. Risk LOW.
 
 For `INVERTER_DEF`'s `soc_units`, run `git grep -n "soc_units" -- 'apps/predbat/*.py'`. Expected: the only reader is `inverter.py:416`, which sets `inv_soc_units`, and nothing reads that attribute. Changing GEC/GEE therefore changes no behaviour.
 
-(If the index is stale and a symbol is not found, `git grep -n "build_discovery\|_device_capabilities\|_device_info_and_ratings" -- apps/predbat` gives the same answer.)
+Check with `git grep -n "build_discovery\|_device_capabilities\|_device_info_and_ratings" -- apps/predbat`.
 
 - [ ] **Step 2: Write the failing tests**
 
@@ -4418,12 +4418,12 @@ Expected: `RESULTS: 117 passed, 0 failed out of 117 tests`.
 Run: `cd coverage && ./run_all --test coordinator --test discovery_contract --test web_discovery --test discovery_catalogue --test components --test ge_cloud --test inverter --test inverter_config_sensor > /tmp/task8.log 2>&1; grep -n "FAILED\|Traceback\|All tests passed" /tmp/task8.log | head`
 Expected: `**** All tests passed ****`, no FAILED/Traceback.
 
-- [ ] **Step 6: Pre-commit, detect_changes, commit**
+- [ ] **Step 6: Pre-commit, review the diff, commit**
 
 Run: `coverage/venv/bin/pre-commit run --files apps/predbat/gecloud.py apps/predbat/config.py apps/predbat/tests/test_ge_cloud.py`
 Expected: all hooks pass. `coverage/venv/bin/interrogate -v apps/predbat/gecloud.py` reports 100%.
 
-Run `detect_changes()`. Expected changes:
+Review the diff. Expected changes:
 - `gecloud.py`: the constants, `GECloudDirect`'s class attribute, and the discovery helpers from `_register_features` to `build_discovery`
 - `config.py`: the two `soc_units` lines
 - `tests/test_ge_cloud.py`
@@ -4465,7 +4465,7 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 
 - [ ] **Step 1: Run impact analysis**
 
-Run `impact({target: "build_discovery", direction: "upstream", file_path: "apps/predbat/givtcp.py"})` and the same for `_discovery_descriptor`. Expected: LOW. `build_discovery` is reached only through `ComponentBase.refresh_discovery()` from `run()`, and its failures are already contained there (`test_report_discovery_failure_does_not_degrade_component_health`). `_discovery_descriptor` has no callers outside `givtcp.py` and is left unchanged. `automatic_config()`, `publish_data()` and the write path are not touched.
+Find callers of `build_discovery` and `_discovery_descriptor` in `givtcp.py`. Expected: LOW. `build_discovery` is reached only through `ComponentBase.refresh_discovery()` from `run()`, and its failures are already contained there (`test_report_discovery_failure_does_not_degrade_component_health`). `_discovery_descriptor` has no callers outside `givtcp.py` and is left unchanged. `automatic_config()`, `publish_data()` and the write path are not touched.
 
 - [ ] **Step 2: Write the failing tests**
 
@@ -4924,7 +4924,7 @@ Expected: `RESULTS: 115 passed, 0 failed out of 115 tests` for `givtcp_component
 
 - [ ] **Step 6: Commit**
 
-Run `detect_changes()` first. Expected: only `build_discovery`, the new `_record_entities`, the new module constants and the GivTCP tests. pre-commit's ruff removes any import the tests no longer use, so re-stage after it runs.
+Review the diff first. Expected: only `build_discovery`, the new `_record_entities`, the new module constants and the GivTCP tests. pre-commit's ruff removes any import the tests no longer use, so re-stage after it runs.
 
 ```bash
 git add apps/predbat/givtcp.py apps/predbat/tests/test_givtcp_component.py
@@ -4953,7 +4953,7 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 Run: `git grep -n "capabilities=\[\|capabilities = \[\|\"capabilities\": \[" -- 'apps/predbat/*.py' ':!apps/predbat/tests/*'`
 Expected: no output. If any reporter still builds a list, stop - its task is unfinished.
 
-Run `impact` upstream on `_validate_container` and `Redactor._walk`; report the risk level.
+Find callers of `_validate_container` and `Redactor._walk`; report the risk level.
 
 - [ ] **Step 2: Write the failing test**
 
@@ -5069,12 +5069,12 @@ In `docs/superpowers/specs/2026-09-10-discovery-catalogue-design.md`, replace th
 | `capabilities` | dict of bool | Superseded on 24 Sep 2026: the seven `INVERTER_DEF` behaviour keys as `True`/`False`, not tokens - see `2026-09-24-discovery-inverter-record-vocabulary-design.md` |
 ```
 
-- [ ] **Step 8: Pre-commit, detect_changes, commit**
+- [ ] **Step 8: Pre-commit, review the diff, commit**
 
 Run: `coverage/venv/bin/pre-commit run --files apps/predbat/coordinator.py apps/predbat/tests/test_coordinator.py apps/predbat/tests/test_web_discovery.py docs/discovery-catalogue.md docs/superpowers/specs/2026-09-10-discovery-catalogue-design.md`
 Expected: all hooks pass (re-stage `.cspell/custom-dictionary-workspace.txt` if the sort hook rewrote it).
 
-Run `detect_changes()`; expected: only the files above.
+Review the diff; expected: only the files above.
 
 ```bash
 git add apps/predbat/coordinator.py apps/predbat/tests/test_coordinator.py apps/predbat/tests/test_web_discovery.py docs/discovery-catalogue.md docs/superpowers/specs/2026-09-10-discovery-catalogue-design.md

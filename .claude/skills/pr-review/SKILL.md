@@ -29,7 +29,7 @@ Run each command from the clone as written. A form like `git -C <path> fetch` do
 - If the PR body describes changes that `<scratch>/pr.diff` does not contain, check whether they have already reached `main`, for example through another PR for the same issue. If so, the PR may now be superseded, and the review should say so.
 - Read code from the working tree from now on. It is the PR's version, so `Read` and `Grep` show what the PR actually ships. To see what `main` had, use `git show origin/main:<path>`.
 - Read `<scratch>/pr.diff` for the diff. It is the diff GitHub anchors review comments on, so later steps check anchors against it.
-- The GitNexus index describes `main`, not this checkout. Use it for callers and blast radius of symbols that already exist on `main`, and use `Grep` for anything the PR adds.
+- Search the PR checkout, not just `main`, so the review includes callers and symbols added by the PR.
 - Never run the PR's code: no tests, no `run_all`, no `python3` on its files. A PR from a fork can contain anything, and this session holds a credential that can post to the repo. The review is a reading exercise.
 
 `sync_repo()` puts the clone back on `main` before the next flow, so leaving it detached here is fine. Do not edit any file in the clone.
@@ -47,7 +47,7 @@ Work through each angle below in turn, on the whole diff. Read the enclosing fun
 
 - **Line by line.** For each changed line, ask what input, state or timing makes it wrong. Look for inverted conditions, off-by-one errors, `None` dereferences, falsy-zero checks (`if value:` where `0` is valid), wrong-variable copy-paste, and swallowed exceptions.
 - **Removed behaviour.** For each deleted or replaced line, name the guard, error path or invariant it enforced, and find where the new code re-establishes it. If you cannot find it, that is a candidate.
-- **Callers and callees.** For each changed function, find its callers (GitNexus `impact`/`context`, or `Grep`) and check whether the change breaks one: a new precondition, a changed return shape, a new exception, a new ordering dependency.
+- **Callers and callees.** For each changed function, find its callers with `Grep` and check whether the change breaks one: a new precondition, a changed return shape, a new exception, a new ordering dependency.
 - **Python pitfalls.** Mutable default arguments, late-binding closures, dict mutation during iteration, float equality, naive and aware `datetime` mixed together, timezone and DST handling, integer division.
 - **Time of day.** Predbat works in minutes since midnight (`minutes_now`) over a 48-hour horizon. Check windows that cross midnight, the last slot of the day, and DST changeover days. A test that sets `minutes_now = 0` cannot catch an off-by-one in `tod <= minutes_now`.
 - **Maintainer rules.** These are the project maintainer's rules for every change. Apply them to the lines the PR adds or changes, not to code it leaves alone: much existing code predates them, and a review that lists every old instance buries the new one.

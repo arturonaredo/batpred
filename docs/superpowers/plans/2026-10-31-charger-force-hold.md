@@ -18,7 +18,7 @@
 - Variable names: `lower_case_with_underscores`.
 - Tests run from `coverage/`. Always save the output to a file, then grep it: `./run_all --test <name> > /tmp/t.txt 2>&1; grep -E "FAIL|ERROR|PASS|✓" /tmp/t.txt`.
 - `./run_pre_commit` passes before every commit.
-- Run `gitnexus impact` on every existing symbol before editing it, and report the blast radius. Run `detect_changes` before every commit.
+- Run `git grep` to find uses of each existing symbol before editing it, and report the blast radius. Run `git diff HEAD` before every commit.
 - Tests share one `PredBat` fixture: restore every field a test changes.
 - With the switch `car_charging_cancel_for_export` off, behaviour is unchanged. No hold ever starts, and no extra API calls are made.
 - The OCPP password is never logged, never put in an exception message, and never saved to storage.

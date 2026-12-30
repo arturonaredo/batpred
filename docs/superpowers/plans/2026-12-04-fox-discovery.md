@@ -25,7 +25,7 @@
   - `include_pv_only=True`.
 - When no Fox device qualifies as a battery inverter, Fox logs a Warn line and raises nothing.
 - Commit messages end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
-- Before editing a symbol, run GitNexus `impact`, falling back to grep for callers when the index is stale. Run `detect_changes` before each commit.
+- Before editing a symbol, search for callers with grep. Run `git diff HEAD` before each commit.
 
 ## Review Focus
 

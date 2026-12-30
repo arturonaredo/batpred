@@ -16,7 +16,7 @@
 ## Global Constraints
 
 - The branch `feat/car-cancel-all-chargers` is stacked on `feat/car-cancel-export-rate` (PR #6538). The PR targets that branch until #6538 merges.
-- Run GitNexus `impact` before editing each symbol. Warn on HIGH or CRITICAL. Run `detect_changes` before each commit.
+- Check callers before editing each symbol. Warn on HIGH or CRITICAL. Run `git diff HEAD` before each commit.
 - Docstrings on every new function, British English, line length 250.
 - Run tests from `coverage/` with the main checkout's venv, `source ../../../coverage/venv/bin/activate`, saving output to a file and grepping it.
 - Every hook keeps the contract in `car_charger_control.py:910-935`:
@@ -48,7 +48,7 @@
   - `base.car_charging_guest: dict[int, str]`, mapping a car to the component name while its guest charging is on.
   - `Plan.car_cancellable_cars() -> set[int]`: `{0..num_cars-1} - set(car_charging_guest)` with the switch on, else `set()`.
 
-- [ ] **Step 1: Impact analysis.** `impact` on `car_cancellable_cars` and `charger_control_publish_holdable` (upstream). Report both.
+- [ ] **Step 1: Impact analysis.** Check callers of `car_cancellable_cars` and `charger_control_publish_holdable`. Report both.
 - [ ] **Step 2: Write the failing tests.**
 
 ```python
@@ -76,7 +76,7 @@ def test_guest_car_not_cancellable(my_predbat):
   - In `charger_control_publish_holdable(wanted, chargers, car_count)`, maintain `base.car_charging_guest` alongside `car_force_holdable` under the same lock. For each served car, set it to this component's name when `self.charger_control_guest` is true, otherwise delete it if this component owns it. Drop this component's cars that are no longer served. Tolerate a base without the attribute, as the existing code does for `car_force_holdable`.
   - Update the `car_cancellable_cars` docstring.
 - [ ] **Step 5: Run the tests and see them pass.** Same command. Expected: both pass. Also run `--test wallbox`, which publishes holdable.
-- [ ] **Step 6: Commit.** Run `detect_changes`, then commit `feat(car): every car's slots may be cancelled for an export, except a guest's`.
+- [ ] **Step 6: Commit.** Run `git diff HEAD`, then commit `feat(car): every car's slots may be cancelled for an export, except a guest's`.
 
 ---
 
@@ -95,7 +95,7 @@ def test_guest_car_not_cancellable(my_predbat):
     - `friendly_name`: `"Predbat car charging cancelled" + postfix`;
     - `icon`: `"mdi:car-off"`.
 
-- [ ] **Step 1: Impact analysis.** `impact` on `publish_car_plan` (upstream). Report it.
+- [ ] **Step 1: Impact analysis.** Check callers of `publish_car_plan`. Report it.
 - [ ] **Step 2: Write the failing tests.**
 
 ```python
@@ -118,7 +118,7 @@ def test_cancelled_sensor_per_car(my_predbat):
 - [ ] **Step 3: Run the tests and see them fail.** `--test car_cancel`. Expected: a `KeyError` on the new entity.
 - [ ] **Step 4: Implement.** In the per-car loop, after the slot sensor is published, publish the new sensor in both branches (with live slots and without). Build the windows from `self.car_cancelled_for_export.get(car_n, [])`, using the matching slot's `start_orig` for display as `cancelled_for_export` does.
 - [ ] **Step 5: Run the tests and see them pass.** `--test car_cancel --test output` (check `--list` for any output/publish test names). Expected: pass.
-- [ ] **Step 6: Commit.** Run `detect_changes`, then commit `feat(car): binary_sensor.predbat_car_charging_cancelled for automations`.
+- [ ] **Step 6: Commit.** Run `git diff HEAD`, then commit `feat(car): binary_sensor.predbat_car_charging_cancelled for automations`.
 
 ---
 
@@ -140,7 +140,7 @@ def test_cancelled_sensor_per_car(my_predbat):
 | `force_resume(client, saved)` | If `saved.get("was_paused") is False` and the mode is PAUSED: `async_resume_charge()` |
 | `force_handed_back(client, saved)` | `saved.get("was_paused") is not False or charger_mode() is not ChargerMode.PAUSED` |
 
-- [ ] **Step 1: Impact analysis.** `impact` on the `OhmeAPI` class, or whichever class holds `charger_control_send`.
+- [ ] **Step 1: Impact analysis.** Check callers of the `OhmeAPI` class, or whichever class holds `charger_control_send`.
 - [ ] **Step 2: Write the failing tests.**
   - `test_ohme_force_hold_pauses_then_resumes`: the first call sends nothing; the second sends `pause_charge`; stopped once the mode is PAUSED; resume sends `resume_charge`; handed back once it is not paused.
   - `test_ohme_force_hold_leaves_a_user_stop_alone`: `was_paused` True, so resume sends nothing and it is handed back at once.
@@ -149,7 +149,7 @@ def test_cancelled_sensor_per_car(my_predbat):
 - [ ] **Step 3: Run the tests and see them fail.** `--test ohme`. Expected: the base hook's default of no pause fails the assertions.
 - [ ] **Step 4: Implement the hooks per the table.**
 - [ ] **Step 5: Run the tests and see them pass.** `--test ohme --test car_charger_control`.
-- [ ] **Step 6: Commit.** Run `detect_changes`, then commit `feat(ohme): hold the charger off for a slot cancelled for an export`.
+- [ ] **Step 6: Commit.** Run `git diff HEAD`, then commit `feat(ohme): hold the charger off for a slot cancelled for an export`.
 
 ---
 
@@ -170,7 +170,7 @@ def test_cancelled_sensor_per_car(my_predbat):
 | `force_resume(charger, saved)` | If `saved.get("release_state") == "default"` and the charger is now `"released"`: `send_command(charger, release_command(True))`. Stale raises `ChargerControlDeferred`. |
 | `force_handed_back(charger, saved)` | `saved.get("release_state") != "default" or charger.release_state == "default"` |
 
-- [ ] **Step 1: Impact analysis.** `impact` on `charger_control_send` in hypervolt.py, for context.
+- [ ] **Step 1: Impact analysis.** Check callers of `charger_control_send` in hypervolt.py, for context.
 - [ ] **Step 2: Write the failing tests.**
   - `test_hypervolt_force_hold_stops_then_releases`
   - `test_hypervolt_force_hold_leaves_a_user_stop_alone`: `release_state` was `"released"` before, so no release goes out after.
@@ -199,7 +199,7 @@ def test_cancelled_sensor_per_car(my_predbat):
 | `force_resume(device, saved)` | The target is `saved["mode"]`. If it is not in `ZAPPI_MODE_TO_CLOUD`, or is `ZAPPI_MODE_CHARGING` (Fast), use `ZAPPI_MODE_RELEASE`. If `saved.get("mode") == ZAPPI_MODE_STOPPED`, do nothing. If the device's mode differs from the target: `set_mode(device, target)`. Not read this poll raises `ChargerControlDeferred`. |
 | `force_handed_back(device, saved)` | `saved.get("mode") in (None, ZAPPI_MODE_STOPPED) or device.mode != ZAPPI_MODE_STOPPED` |
 
-- [ ] **Step 1: Impact analysis.** `impact` on `charger_control_send` in myenergi.py.
+- [ ] **Step 1: Impact analysis.** Check callers of `charger_control_send` in myenergi.py.
 - [ ] **Step 2: Write the failing tests.**
   - `test_zappi_force_hold_stops_then_restores_mode` (Eco+ before, Eco+ after)
   - `test_zappi_force_hold_never_restores_fast` (Fast before, Eco+ after)
@@ -238,4 +238,4 @@ def test_cancelled_sensor_per_car(my_predbat):
   - State what happens with the switch on and no automation: the car charges anyway while the battery exports. Say that this is a change for existing users, who must add the automation or turn the switch off.
   - `components.md`: one short "Holding the charger off for an export" note per charger, linking to the car-charging section.
 - [ ] **Step 2: Run the checks.** `source ../../coverage/venv/bin/activate && python3 -m pre_commit run --all-files`, run from the worktree root. Expected: every hook Passed. Then run `python3 ../apps/predbat/unit_test.py --jobs auto --quick` from `coverage/`. Expected: all pass.
-- [ ] **Step 3: Commit.** Run `detect_changes` against `feat/car-cancel-export-rate`, then commit `docs(car): cancel for every charger, the cancelled sensor, and what is untested`.
+- [ ] **Step 3: Commit.** Run `git diff feat/car-cancel-export-rate...HEAD`, then commit `docs(car): cancel for every charger, the cancelled sensor, and what is untested`.

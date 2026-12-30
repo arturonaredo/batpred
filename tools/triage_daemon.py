@@ -98,7 +98,8 @@ anything not explicitly listed in ALLOWED_TOOLS: gh, git history and
 re-sync, running one targeted test, downloading and grepping issue
 attachments (logs are routinely far larger than WebFetch will return),
 and editing files inside the clone or the scratch directory.
-DISALLOWED_TOOLS blocks all MCP tools plus the git/gh commands that
+Only the optional shared-memory MCP server is loaded. DISALLOWED_TOOLS
+blocks destructive memory operations and the git/gh commands that
 would publish something, and --max-turns/--max-budget-usd cap a single
 invocation from running away.
 
@@ -204,23 +205,9 @@ VERDICT_LINE_RE = re.compile(r"\*\*Verdict: \S+ (Green|Amber|Red) - ")
 PENDING_REVIEW_LABEL = "BOT_REVIEW_PENDING"
 PENDING_REVIEW_LABEL_STYLE = ("c5def5", "New commits pushed: triage bot re-reviews once the PR has had no push for an hour")
 REVIEW_QUIET_SECONDS = 3600
-# CLAUDE.md requires an impact() call before editing any symbol, and no flow could make one:
-# mcp__* was denied outright, so the tools it names were never available and runs fell back
-# to grepping for callers by hand and saying so in their reports. The index lives under
-# .gitnexus/, which the clone's .git/info/exclude lists, so `git clean -fd` leaves it alone.
-GITNEXUS_RUNNER = CLONE_DIR / ".gitnexus" / "run.cjs"
-# The commit the index was last built from. analyze takes ~37s on this repo and sync_repo()
-# runs before every flow, so re-analyzing unconditionally would spend minutes an hour
-# rebuilding an index for a tree that had not moved. HEAD is the only input that changes it.
-GITNEXUS_HEAD_FILE = BASE_DIR / "gitnexus-head"
-# Set once refresh_gitnexus_index() has reported a missing runner, so it says so per process
-# rather than on every sync.
-_GITNEXUS_RUNNER_WARNED = False
-# A dedicated MCP config, passed with --strict-mcp-config. The operator's own configuration
-# carries unrelated servers and a bot session has no business reaching those; scoping the
-# subprocess to this one server is what makes lifting the blanket mcp__* denial safe.
-MCP_CONFIG_FILE = BASE_DIR / "mcp-gitnexus.json"
-# The shared team memory (agent-memory-supabase), added to that same config when credentials are
+# Keep the operator's MCP servers out of bot sessions, even when memory is disabled.
+MCP_CONFIG_FILE = BASE_DIR / "mcp-memory.json"
+# The shared team memory (agent-memory-supabase), added to the config when credentials are
 # present. Read from this file only - outside the clone, because sync_repo() resets and cleans it
 # - and never from the daemon's own environment, so a personal all-scopes token exported in the
 # operator's shell cannot reach a bot session. Overridden by --memory_env.
@@ -398,10 +385,6 @@ _ALLOWED_TOOLS_NON_GH = [
     # Every flow may leave a journal finding behind. In the shared base list rather than
     # added per flow, so a new flow inherits it instead of silently losing its findings.
     f"Edit({QUEUE_SCOPE})",
-    # Only this server's tools, never a blanket mcp__*. Two independent layers keep the
-    # operator's other MCP servers out of a bot session: --strict-mcp-config stops them being
-    # loaded at all, and under dontAsk anything not named here is denied even if one were.
-    "mcp__gitnexus__*",
     # The shared team memory: recall what earlier runs and maintainers learnt, store what this
     # run learns. Named server, not mcp__*. delete and prune are carved back out in
     # _DISALLOWED_TOOLS_BASE - a bot run should add to the memory, never remove from it.
@@ -466,9 +449,7 @@ _DISALLOWED_TOOLS_BASE = [
 DISALLOWED_TOOLS = ",".join(_DISALLOWED_TOOLS_BASE)
 # The PR flow needs to push its branch and open the PR - carve those three back out of
 # the base denial list. Everything else (merge, close, repo/release/workflow/auth/secret/
-# api admin) stays denied. MCP is no longer denied wholesale: the allowlist names
-# mcp__gitnexus__* specifically, so every other server's tools are denied by omission under
-# dontAsk, and --strict-mcp-config stops them being loaded in the first place.
+# api admin) stays denied. Only the shared memory server is allowed under dontAsk.
 _PR_REMOVED_DENIALS = {"Bash(git push*)", "Bash(git commit*)", "Bash(gh pr create*)"}
 # Even though the PR flow can push, force-push variants stay denied - defense in depth
 # against a prompt-injected instruction attempting to rewrite history. Prefix-glob
@@ -1357,29 +1338,14 @@ def read_memory_env(path=None):
 
 
 def write_mcp_config(memory_env_path=None):
-    """Write the MCP config every flow is pinned to: gitnexus, plus shared memory when configured.
-
-    Generated rather than checked in: the gitnexus executable is wherever this machine put it,
-    and the memory token is a secret. Each server is optional; with neither, the file is
-    absent, the flags unset, and the flows running exactly as they did before - degraded, not
-    broken. The file holds the bot's memory token, so it is written owner-only.
-    """
-    servers = {}
-    executable = shutil.which("gitnexus")
-    if executable:
-        servers["gitnexus"] = {"command": executable, "args": ["mcp"]}
-    else:
-        print("[triage] gitnexus not on PATH - flows will run without the MCP tools CLAUDE.md expects", flush=True)
+    """Write an owner-only config for the bot's shared memory, or remove it when disabled."""
     memory = read_memory_env(memory_env_path)
-    if memory:
-        servers[MEMORY_SERVER] = {"type": "http", "url": memory["AGENT_MEMORY_URL"], "headers": {"Authorization": f"Bearer {memory['AGENT_MEMORY_TOKEN']}"}}
-        print(f"[triage] shared memory enabled ({memory['AGENT_MEMORY_URL']})", flush=True)
-    if not servers:
-        # Delete rather than merely decline to write: claude_mcp_args() keys off the file
-        # existing, so a config left over from when a server was available would keep being
-        # passed with --strict-mcp-config, pointing every flow at servers that are gone.
+    if not memory:
+        # claude_mcp_args() selects the config by existence. Never reuse stale credentials.
         MCP_CONFIG_FILE.unlink(missing_ok=True)
         return False
+    servers = {MEMORY_SERVER: {"type": "http", "url": memory["AGENT_MEMORY_URL"], "headers": {"Authorization": f"Bearer {memory['AGENT_MEMORY_TOKEN']}"}}}
+    print(f"[triage] shared memory enabled ({memory['AGENT_MEMORY_URL']})", flush=True)
     BASE_DIR.mkdir(parents=True, exist_ok=True)
     # Create owner-only from the start and replace atomically: never a moment where the token
     # sits in a world-readable file, nor a half-written config a flow could start against.
@@ -1393,56 +1359,10 @@ def write_mcp_config(memory_env_path=None):
 
 
 def claude_mcp_args():
-    """Pin a claude invocation to the daemon's own servers (gitnexus, shared memory) and nothing else.
-
-    --strict-mcp-config is the load-bearing half: without it the subprocess inherits every
-    server in the operator's own configuration, which for a bot session is far too much.
-    """
+    """Load only the bot's shared memory, never the operator's MCP servers."""
     if not MCP_CONFIG_FILE.exists():
-        return []
+        return ["--strict-mcp-config"]
     return ["--mcp-config", str(MCP_CONFIG_FILE), "--strict-mcp-config"]
-
-
-def refresh_gitnexus_index():
-    """Re-analyze the clone when HEAD has moved since the last index build.
-
-    Guarded on HEAD rather than run unconditionally: analyze takes about 37 seconds on this
-    repo and sync_repo() runs before every flow, so an unguarded call would spend minutes an
-    hour rebuilding an index for a tree that had not changed. Failures are reported and
-    ignored - a stale index degrades a flow's answers, a raised exception would stop the
-    daemon, and check=False keeps this from becoming the latter.
-
-    --index-only, because a plain analyze also rewrites tracked files - the GitNexus section
-    of AGENTS.md and CLAUDE.md, and the skills under .claude/skills/gitnexus/ - undoing the
-    markdownlint fixes main carries. That left every flow starting on a dirty clone, and
-    unfinished_cleanup_reason() took those six files for unpushed fixes: PR #5997's cleanup
-    pushed its commit on 2026-11-06 and was still marked BOT_FAILED.
-    """
-    global _GITNEXUS_RUNNER_WARNED
-    if not GITNEXUS_RUNNER.exists():
-        # Once per process, not once per sync: this runs before every flow, and a clone that
-        # has never been analyzed would otherwise print the same line every few minutes.
-        if not _GITNEXUS_RUNNER_WARNED:
-            print(f"[triage] gitnexus: no runner at {GITNEXUS_RUNNER} - flows will run without an index", flush=True)
-            _GITNEXUS_RUNNER_WARNED = True
-        return
-    head = subprocess.run(["git", "-C", str(CLONE_DIR), "rev-parse", "HEAD"], capture_output=True, text=True, check=False).stdout.strip()
-    if not head:
-        # Without a HEAD there is no way to tell whether the index is stale, and no marker
-        # worth writing afterwards - an empty one would never match and would re-analyze on
-        # every sync from then on. sync_repo()'s own git calls use check=True, so reaching
-        # here at all means git is unwell; leave the existing index alone.
-        print("[triage] gitnexus: could not read HEAD - leaving the existing index alone", flush=True)
-        return
-    if GITNEXUS_HEAD_FILE.exists() and GITNEXUS_HEAD_FILE.read_text().strip() == head:
-        return
-    print(f"[triage] gitnexus: re-analyzing at {head[:8] or 'unknown'}", flush=True)
-    result = subprocess.run(["node", str(GITNEXUS_RUNNER), "analyze", "--index-only"], cwd=str(CLONE_DIR), capture_output=True, text=True, check=False)
-    if result.returncode == 0:
-        BASE_DIR.mkdir(parents=True, exist_ok=True)
-        GITNEXUS_HEAD_FILE.write_text(head)
-    else:
-        print(f"[triage] gitnexus: analyze failed ({result.returncode}) - flows will use the previous index", flush=True)
 
 
 def set_aside_leftovers():
@@ -1486,10 +1406,7 @@ def sync_repo():
     # coverage/venv/ is gitignored and expensive to rebuild every issue.
     subprocess.run(["git", "-C", str(CLONE_DIR), "clean", "-fd"], check=True)
     install_push_guard()
-    # Before the index refresh: a restart is about to happen, and the new process's first sync
-    # does that refresh itself.
     raise_if_daemon_changed()
-    refresh_gitnexus_index()
 
 
 def reset_scratch():

@@ -22,7 +22,7 @@
 - **Docstrings:** 100% coverage. Every new function and test gets one.
 - **Line length:** black 256 and flake8 250. A long description stays on one line.
 - **Out of scope:** `CONFIG_ITEMS` descriptions, the six AppDaemon and file-level keys in `web.py` (`module`, `class`, `dependencies`, `prefix`, `timezone`, `template`), and the stored `/ui/` preference.
-- **Before editing a symbol:** run GitNexus `impact` on it. Before committing, run `detect_changes`. The index predates #5393, so `build_apps_json_schema` may be missing from it. If so, say so and use `grep` for callers.
+- **Before editing a symbol:** check its callers. Before committing, run `git diff HEAD`.
 
 ## Review focus
 
@@ -179,7 +179,7 @@ Each key's spec is below. Check every one against the code that reads the key be
   Expected: every hook passes. Re-stage anything the dictionary sorter reorders.
 
 - [ ] **Step 3: Check the scope**
-  Run `detect_changes`, comparing against `main`. The affected symbols should be only `APPS_SCHEMA`, `build_apps_json_schema` and the removed helpers.
+  Run `git diff main...HEAD`. The affected symbols should be only `APPS_SCHEMA`, `build_apps_json_schema` and the removed helpers.
 
 - [ ] **Step 4: Push and open the PR**
   - Push with `git push -u origin feat/apps-schema-descriptions`.

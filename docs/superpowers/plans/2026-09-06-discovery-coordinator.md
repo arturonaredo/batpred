@@ -19,7 +19,7 @@
 ## Global Constraints
 
 - Work on a new branch `feat/discovery-coordinator` created from `main`.
-- CLAUDE.md mandates: run `impact({target: "<symbol>", direction: "upstream"})` before modifying any existing function/method listed in a task, and `detect_changes()` before every commit; warn on HIGH/CRITICAL.
+- Check callers before editing existing functions and flag high-risk changes. Review the diff before each commit.
 - Tests: run from `coverage/` (`source setup.csh` first time). ALWAYS redirect output to a log file and grep it, e.g. `./run_all --test coordinator > test_coordinator.log 2>&1; grep -E "PASS|FAIL|Error|Traceback" test_coordinator.log`. Never commit `.log` files.
 - 100% docstring coverage (`interrogate`) — every new function, class and method needs a docstring. British English spelling (CSpell, `en-gb`); add genuinely new words to `.cspell/custom-dictionary-workspace.txt` and re-stage after pre-commit sorts it.
 - Line length: 256 (Black) / 250 (Flake8). Variable naming: `lower_case_with_underscores`.
@@ -394,7 +394,7 @@ git add apps/predbat/coordinator.py apps/predbat/tests/test_coordinator.py apps/
 git commit -m "feat(coordinator): discovery catalogue and deterministic inverter slot allocation"
 ```
 
-(Per CLAUDE.md run `detect_changes()` first — expected scope: new symbols only.)
+(Review the diff first — expected scope: new symbols only.)
 
 ---
 
@@ -740,7 +740,7 @@ cd .. && ./run_pre_commit && git add -u && git commit -m "feat(coordinator): per
   - `Coordinator.allocate_and_apply(wait=True, timeout=60)` — loads persistence (first call only), allocates, writes `num_inverters`/`inverter_type` (only when at least one automatic inverter record exists) and `num_cars` (only when it grows) via `set_arg_auto_base`, saves persistence, publishes `sensor.predbat_coordinator`, posts each reporting component's Assignment to `component.pending_assignment`, and (when `wait`) polls every 0.1 s until all `assignment_applied` or timeout. Sets `self.started = True`; a later `report()` with `self.started` re-runs `allocate_and_apply(wait=False)` so re-discovery re-applies without deadlocking the reporting thread.
 - Consumes: `Assignment`, `Coordinator` from Tasks 1–4; `COMPONENT_LIST` ordering.
 
-- [ ] **Step 1: Impact analysis** on `ComponentBase.start`, `ComponentBase.set_arg`, `ComponentBase.set_arg_auto`, `Components.initialize`, `PredBat.initialize`, and `set_arg` in `userinterface.py` (`impact({target: ..., direction: "upstream"})`); report blast radius before editing. These are wide-fan-in symbols — expect HIGH; the changes are strictly additive (new optional parameter, new attributes, new loop branch), state that when warning.
+- [ ] **Step 1: Impact analysis** on `ComponentBase.start`, `ComponentBase.set_arg`, `ComponentBase.set_arg_auto`, `Components.initialize`, `PredBat.initialize`, and `set_arg` in `userinterface.py`; report blast radius before editing. These are wide-fan-in symbols — expect HIGH; the changes are strictly additive (new optional parameter, new attributes, new loop branch), state that when warning.
 
 - [ ] **Step 2: Write the failing tests**
 
@@ -809,7 +809,7 @@ Run: `cd coverage && ./run_all --test coordinator --test component_base > test_t
 `component_base.py`:
 - Extract `set_arg_auto` body into module function `set_arg_auto_base(base, arg, value, overwrite=True)` (docstring: shared by ComponentBase and the Coordinator); the method delegates: `return set_arg_auto_base(self.base, arg, value, overwrite=overwrite)`.
 - `__init__` additions before `self.initialize(**kwargs)`: `self.component_name = self.__class__.__name__`, `self.pending_assignment = None`, `self.assignment_applied = False`.
-- `set_arg(self, arg, value, index=None)` → `return self.base.set_arg(arg, value, index=index)`. In `userinterface.py`'s `set_arg`, the `value is None` delete branch runs before the index handling — change it so a `None` value with an index sets the list element to `None` (pad as usual) and only a `None` value **without** an index deletes the key. Run `impact` on it first; grep for callers passing both `None` and `index` (expected: none today).
+- `set_arg(self, arg, value, index=None)` → `return self.base.set_arg(arg, value, index=index)`. In `userinterface.py`'s `set_arg`, the `value is None` delete branch runs before the index handling — change it so a `None` value with an index sets the list element to `None` (pad as usual) and only a `None` value **without** an index deletes the key. Before editing, grep for callers passing both `None` and `index` (expected: none today).
 - New default method:
 
 ```python
@@ -915,7 +915,7 @@ And at the end of `report()` (outside the lock): `if self.started: self.allocate
 Run: `cd coverage && ./run_all --test coordinator --test component_base --test components > test_task5.log 2>&1; grep -cE "^PASS" test_task5.log && grep -E "FAIL|Error|Traceback" test_task5.log`
 Expected: all pass (the `components` suite guards the registry import of `coordinator`).
 
-- [ ] **Step 6: detect_changes, pre-commit, commit**
+- [ ] **Step 6: review the diff, pre-commit, commit**
 
 ```bash
 ./run_pre_commit && git add -u apps/predbat && git commit -m "feat(coordinator): component assignment hand-off and startup barrier"
@@ -934,7 +934,7 @@ Expected: all pass (the `components` suite guards the registry import of `coordi
 - Consumes: `self.coordinator` property, `apply_assignment` hand-off (Task 5).
 - Device key: `_device_key(self, n)` = `"givtcp:{}".format(getattr(self.rest[n], "serial_number", None) or self.rest[n].inverter.rest_api)` — serial when GivTCP reports one, REST URL as the stable fallback. The inverter records also carry `serial`, `firmware` and `givtcp_version` (from the values `run()` logs at line 440) as catalogue extras.
 
-- [ ] **Step 1: Impact analysis** on `GivTCPComponent.run` and `GivTCPComponent.automatic_config` (`impact` upstream); report.
+- [ ] **Step 1: Impact analysis** on `GivTCPComponent.run` and `GivTCPComponent.automatic_config`; report.
 
 - [ ] **Step 2: Write the failing tests** (append to `test_givtcp_component.py`, registered via the module's existing runner `test_givtcp_component`). The fixtures give no serial, so device keys use the URL fallback — assert that rather than guessing how `serial_number` is derived from the blob:
 
@@ -1064,7 +1064,7 @@ In `givtcp.py`:
 
 Run: `cd coverage && ./run_all --test givtcp_component --test givtcp_rest > test_givtcp.log 2>&1; grep -cE "^PASS" test_givtcp.log && grep -E "FAIL|Error|Traceback" test_givtcp.log`
 
-- [ ] **Step 6: detect_changes, pre-commit, commit**
+- [ ] **Step 6: review the diff, pre-commit, commit**
 
 ```bash
 ./run_pre_commit && git add -u apps/predbat && git commit -m "feat(givtcp): report discovery and auto-configure at coordinator-assigned slots"
@@ -1094,7 +1094,7 @@ Run: `cd coverage && ./run_all --test givtcp_component --test givtcp_rest > test
 
 - [ ] **Step 5: Run the full GECloud suite, verify pass**: `cd coverage && ./run_all --test ge_cloud > test_gecloud.log 2>&1; grep -cE "^PASS" test_gecloud.log && grep -E "FAIL|Error|Traceback" test_gecloud.log`
 
-- [ ] **Step 6: detect_changes, pre-commit, commit**
+- [ ] **Step 6: review the diff, pre-commit, commit**
 
 ```bash
 ./run_pre_commit && git add -u apps/predbat && git commit -m "feat(gecloud): report discovery and auto-configure at coordinator-assigned slots"
@@ -1124,7 +1124,7 @@ Run: `cd coverage && ./run_all --test givtcp_component --test givtcp_rest > test
 
 - [ ] **Step 5: Run the whole octopus keyword suite, verify pass**: `cd coverage && ./run_all -k octopus_ > test_octopus.log 2>&1; grep -cE "^PASS" test_octopus.log && grep -E "FAIL|Error|Traceback" test_octopus.log`
 
-- [ ] **Step 6: detect_changes, pre-commit, commit**
+- [ ] **Step 6: review the diff, pre-commit, commit**
 
 ```bash
 ./run_pre_commit && git add -u apps/predbat && git commit -m "feat(octopus): report car and tariff discovery, wire cars at assigned indices"
@@ -1153,7 +1153,7 @@ Run: `cd coverage && ./run_all --test givtcp_component --test givtcp_rest > test
 
 - [ ] **Step 5: Run, verify pass**: `cd coverage && ./run_all --test ohme > test_ohme.log 2>&1; grep -cE "^PASS" test_ohme.log && grep -E "FAIL|Error|Traceback" test_ohme.log`
 
-- [ ] **Step 6: detect_changes, pre-commit, commit**
+- [ ] **Step 6: review the diff, pre-commit, commit**
 
 ```bash
 ./run_pre_commit && git add -u apps/predbat && git commit -m "feat(ohme): register the charger at its coordinator-assigned car index"
@@ -1256,7 +1256,7 @@ Expected: PASS. Any failure here is an integration bug in Tasks 5–7 — fix th
 Run: `cd coverage && ./run_all --quick > test_full.log 2>&1; grep -E "FAIL|Error:" test_full.log | head -50`
 Expected: no new failures versus main (compare against a fresh `main` run if anything looks pre-existing).
 
-- [ ] **Step 5: detect_changes, pre-commit, commit**
+- [ ] **Step 5: review the diff, pre-commit, commit**
 
 ```bash
 ./run_pre_commit && git add apps/predbat/tests/test_discovery_multi_inverter.py && git add -u && git commit -m "test(coordinator): two-vendor automatic multi-inverter headline test"

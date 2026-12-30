@@ -428,13 +428,12 @@ is the first thing to run and the main safety argument for a HIGH-risk change to
 `debug_cases` is **not** applicable — it replays to a recalculated plan and does not exercise
 `execute_plan`.
 
-Full `./run_all` before the PR, and `detect_changes()` before committing.
+Full `./run_all` before the PR, and review the staged diff before committing.
 
 ## Risk
 
-`impact({target: "execute_plan", direction: "upstream"})` reports **HIGH**: 4 execution flows
-affected (`update_pred`, `run_time_loop`, `update_time_loop`, `initialize`), all with
-`earliest_broken_step: 1`. It is the single write path for every inverter.
+Changing `execute_plan` is **high risk**: 4 execution flows
+affected (`update_pred`, `run_time_loop`, `update_time_loop`, `initialize`). It is the single write path for every inverter.
 
 The mitigation is that risk concentrates in the *refactor* being behaviour-preserving rather than
 in new behaviour switching itself on: the only change reaching existing installs is the poll rate.

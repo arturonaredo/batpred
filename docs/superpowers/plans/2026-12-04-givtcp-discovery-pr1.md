@@ -24,7 +24,7 @@
 - The coordinator never writes `givtcp_rest`.
 - A `direct` record never stands in for an `ems` or `gateway` record. Composition rank: `ems` 2, `gateway` 1, anything else 0.
 - Log line texts given in this plan are exact; tests assert them.
-- Before editing any existing function run GitNexus `impact` on it (CLAUDE.md); before each commit run `detect_changes`. GitNexus is stale on this branch: run `gitnexus analyze --index_only` once at setup.
+- Before editing any existing function, check its callers; before each commit run `git diff HEAD`.
 - Commit messages end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 
 ## Review Focus
@@ -458,6 +458,6 @@ def test_manual_slot_other_url_untouched():
 
 - [ ] **Step 3: Pre-commit.** `git add -A` the new files first (pre-commit skips untracked files), then from the worktree root `cd coverage && ./run_pre_commit > "$LOG" 2>&1; grep -v Passed "$LOG" | head -30`. Expected: every hook Passed. Re-stage `.cspell/custom-dictionary-workspace.txt` if it was re-sorted.
 
-- [ ] **Step 4: `detect_changes({scope: "compare", base_ref: "feat/discovery-automatic-config"})`** and check only the expected symbols moved.
+- [ ] **Step 4: `git diff feat/discovery-automatic-config...HEAD`** and check only the expected symbols moved.
 
 - [ ] **Step 5: Commit** `docs: GivTCP through discovery`.

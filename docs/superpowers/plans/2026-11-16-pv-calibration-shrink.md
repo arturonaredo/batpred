@@ -26,7 +26,7 @@
   - British English (CSpell). Add new words to `.cspell/custom-dictionary-workspace.txt`.
   - Names are `lower_case_with_underscores`.
 - **Tests:** they run from `coverage/` (`./run_all --test <name>`); always save output to a file, then grep it. Each new test module exports `run_<name>_tests(my_predbat)` and is registered in `TEST_REGISTRY` in `apps/predbat/unit_test.py`.
-- **GitNexus:** run `impact` before editing any existing symbol and report HIGH/CRITICAL; run `detect_changes` before each commit.
+- **Review:** check callers before editing any existing symbol and report HIGH/CRITICAL; run `git diff HEAD` before each commit.
 - **Git:** never `git add .` or `-A`; add explicit paths.
 - **Defaults** (`const.py`), exactly:
   - `PV_CALIBRATION_HISTORY_DAYS = 28`
@@ -386,7 +386,7 @@ git commit -m "feat(web): PV Calibration page replaces PVAccuracy"
 - [ ] **Step 2: Run pre-commit**
   - Run: `cd coverage && ./run_pre_commit > /tmp/pvc6pc.log 2>&1; tail -20 /tmp/pvc6pc.log`
   - Expected: all hooks pass. Re-stage whatever the hooks rewrite (the dictionary is auto-sorted).
-- [ ] **Step 3: Check the blast radius.** Run `detect_changes({scope: "compare", base_ref: "main"})` and confirm the changed symbols are limited to:
+- [ ] **Step 3: Check the blast radius.** Run `git diff main...HEAD` and confirm the changed symbols are limited to:
   - `solcast.py` `SolarAPI.*calibration*`, `pv_forecast_history`, `fetch_pv_forecast`;
   - `fetch.py` `minute_data_import_export`;
   - `web.py` `get_chart`, `html_charts`, `get_pv_calibration_chart`;

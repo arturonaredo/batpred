@@ -14,7 +14,7 @@
 
 - Line length 256 (Black) / 250 (Flake8); 100% docstrings (`interrogate`); British English (CSpell, add new words to `.cspell/custom-dictionary-workspace.txt`); `lower_case_with_underscores` names.
 - Components read config via `get_arg`, never `self.base.<attr>` / `getattr(self.base, ...)`. File access goes through the Storage component (`self.storage.load/save`).
-- **Run GitNexus `impact` (upstream) on every existing symbol before editing it, and report the blast radius.** Warn the user on HIGH/CRITICAL. Run `detect_changes()` before every commit.
+- **Check callers of every existing symbol before editing it, and report the blast radius.** Warn the user on HIGH/CRITICAL. Run `git diff HEAD` before every commit.
 - Tests: new tests go in `apps/predbat/tests/test_billing.py` (and the modules named per task). Each exported runner returns `failed` (bool) and is registered in `TEST_REGISTRY` in `apps/predbat/unit_test.py`. Run from `coverage/`: `./run_all --test <name> > /tmp/... 2>&1`, then grep the saved file. Never pipe straight to grep.
 - Bucket labels are never matched by name. Store whatever labels arrive.
 - **Bad data is worse than no data.** If a figure cannot be trusted, hide it.
@@ -131,7 +131,7 @@ Nothing else is built until this is done. It settles the facts the parser depend
   - `test_octopus_run_publishes_billing`: drive `OctopusAPI.run()` with the test infra's mocked GraphQL (as the existing Octopus tests do) returning the Task 1 fixture. Assert `predbat.billing` was published, and that the import query used `tariffs["import"]["mpan"]` and no other MPAN.
 - [ ] **Step 2: Run** `./run_all --test billing > /tmp/billing.txt 2>&1` and grep. Expected: the new tests FAIL.
 - [ ] **Step 3: Implement `BillingReader`.** Query one local day per request (`first` = 50), using `billing.BILLING_MEASUREMENTS_QUERY` (the `MEASUREMENTS_QUERY` shape plus `readingDirection: {direction}`; `CONSUMPTION` for import, `GENERATION` for export — Task 1 found the export MPAN returns nothing without it). Store under Storage `(storage_app, storage_name)` with a 14-day expiry, saving `{"slots": ..., "legs": ..., "fetched_at": ISO}`.
-- [ ] **Step 4: Wire it into `OctopusAPI`.** Run `impact` on `OctopusAPI.run` first. Construct the reader in `initialize` with `storage_app="octopus_user"` and `storage_name="billing"`, and `await load()` inside the `if first:` block. After the tariff block, `if self.billing.due(now)`: call `refresh` with a `query_fn` that wraps `self.async_graphql_query(query, context)` and returns `None` whenever the raw response carried `errors`. Then publish the sensor whenever it refreshed, and on `first`. Skip the whole block when `"import"` is not in `self.tariffs` or has no `mpan`.
+- [ ] **Step 4: Wire it into `OctopusAPI`.** Check callers of `OctopusAPI.run` first. Construct the reader in `initialize` with `storage_app="octopus_user"` and `storage_name="billing"`, and `await load()` inside the `if first:` block. After the tariff block, `if self.billing.due(now)`: call `refresh` with a `query_fn` that wraps `self.async_graphql_query(query, context)` and returns `None` whenever the raw response carried `errors`. Then publish the sensor whenever it refreshed, and on `first`. Skip the whole block when `"import"` is not in `self.tariffs` or has no `mpan`.
 - [ ] **Step 5: Run the tests**, plus `./run_all -k octopus_ > /tmp/oct.txt 2>&1`. Expected: all pass, and no existing Octopus test changes.
 - [ ] **Step 6: Commit** `git commit -m "feat(octopus): publish half-hourly billing as predbat.billing"`
 
@@ -152,7 +152,7 @@ Nothing else is built until this is done. It settles the facts the parser depend
   - `test_kraken_export_uses_export_account`: with `export_account_id="A-EXP"` and `export_mpan="X"`, the export query contains `accountNumber: "A-EXP"` and `marketSupplyPointId: "X"`.
   - `test_kraken_no_mpan_skips`: with `import_mpan=None`, no measurements query is sent and nothing is published.
 - [ ] **Step 2: Run** them. Expected: FAIL.
-- [ ] **Step 3: Implement.** Run `impact` on `KrakenAPI.run`. Storage is `("kraken", f"billing_{self.account_id}")`. `query_fn` is `self.async_graphql_query` directly. The billing block goes after the rates block and does not touch the existing `save_kraken_cache` condition.
+- [ ] **Step 3: Implement.** Check callers of `KrakenAPI.run`. Storage is `("kraken", f"billing_{self.account_id}")`. `query_fn` is `self.async_graphql_query` directly. The billing block goes after the rates block and does not touch the existing `save_kraken_cache` condition.
 - [ ] **Step 4: Run** `./run_all --test billing --test kraken > /tmp/kr.txt 2>&1`. Expected: all pass.
 - [ ] **Step 5: Commit** `git commit -m "feat(kraken): publish half-hourly billing as predbat.billing"`
 
@@ -199,7 +199,7 @@ Nothing else is built until this is done. It settles the facts the parser depend
 **Interfaces:**
 - Produces: `Output.replay_history_day(self, end_record: int, pv_step: dict, load_step: dict, soc_array: dict, cost_array: dict, status_data: list | None, rates_import: dict, rates_export: dict) -> dict`. It returns the plan JSON for the replay, and saves and restores every attribute it fakes, exactly as the current code does.
 
-- [ ] **Step 1: Run `impact` upstream** on `calculate_yesterday` and `publish_html_plan`, and report the blast radius to the user. Expect HIGH: it feeds the savings sensors. Warn and get the go-ahead before editing.
+- [ ] **Step 1: Check callers** of `calculate_yesterday` and `publish_html_plan`, and report the blast radius to the user. Expect HIGH: it feeds the savings sensors. Warn and get the go-ahead before editing.
 - [ ] **Step 2: Write the guard test** `test_replay_matches_calculate_yesterday`. Using `test_calculate_yesterday.py`'s helpers (`_make_constant_history`, `_make_mock_step_data`), run `calculate_yesterday()` and capture the `json` attribute of `predbat.cost_yesterday`. Then call `replay_history_day` with the same inputs, and assert the `rows` are equal apart from `timestamp`.
 - [ ] **Step 3: Run** it. Expected: FAIL (method missing).
 - [ ] **Step 4: Extract** the block into `replay_history_day`, and have `calculate_yesterday()` call it with its existing arrays.
@@ -280,5 +280,5 @@ Nothing else is built until this is done. It settles the facts the parser depend
 - [ ] **Step 1: Write the docs.**
 - [ ] **Step 2: Run** `cd coverage && ./run_all --quick > /tmp/quick.txt 2>&1; grep -n "FAIL\|ERROR\|passed\|failed" /tmp/quick.txt`. Expected: no failures.
 - [ ] **Step 3: Run** `./run_pre_commit > /tmp/pc.txt 2>&1` and grep for `Failed`. Re-stage the auto-sorted dictionary, then re-run until clean.
-- [ ] **Step 4: Run** `detect_changes({scope: "compare", base_ref: "main"})`. Expected: changes limited to `billing.py`, `OctopusAPI.run`/`initialize`, `KrakenAPI.run`/`initialize`, `calculate_yesterday`/`replay_history_day`/`calculate_history_days`, the web handlers and the plan renderer JS.
+- [ ] **Step 4: Run** `git diff main...HEAD`. Expected: changes limited to `billing.py`, `OctopusAPI.run`/`initialize`, `KrakenAPI.run`/`initialize`, `calculate_yesterday`/`replay_history_day`/`calculate_history_days`, the web handlers and the plan renderer JS.
 - [ ] **Step 5: Commit** the docs, push the branch, and open the PR (ask the user before pushing).

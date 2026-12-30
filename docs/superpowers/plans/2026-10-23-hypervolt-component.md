@@ -22,7 +22,7 @@
 - The access token never appears in a log line or in `--raw` output.
 - Log lines start `Info: hypervolt:`, `Warn: hypervolt:` or `Error: hypervolt:`.
 - Every function and class needs a docstring (`interrogate` 100%). Line length up to 250. British English. `lower_case_with_underscores`.
-- Before editing an existing symbol (`COMPONENT_LIST`, `APPS_SCHEMA`, `TEST_REGISTRY`) run GitNexus `impact({target: "<symbol>", direction: "upstream"})` and report the blast radius; before each commit run GitNexus `detect_changes()` (repository rule in `CLAUDE.md`).
+- Before editing an existing symbol (`COMPONENT_LIST`, `APPS_SCHEMA`, `TEST_REGISTRY`) check its uses and report the blast radius; review the diff before each commit.
 - Tests are slow: write test output to a file, then read the file. Never pipe a test run into `grep`.
 - New test files are untracked until added, and pre-commit skips untracked files: `git add` the test file before running `./run_pre_commit`.
 - Work on a branch from `main`: `git checkout main && git pull && git checkout -b feat/hypervolt-component` before Task 1.
@@ -203,7 +203,7 @@ Test double, in the test file: `FakeSocket` with `queue(msg_dict_or_str)`, `asyn
 - `test_final_closes_transport`: `final()` calls `transport.close()`.
 
 - [ ] **Step 2: Run and confirm failure.**
-- [ ] **Step 3: Implement**, following Wallbox `run()` / `publish_data()` / `charger_attributes()`. The `hypervolt_attribute_table` mirrors Wallbox's with the spec-5 keys; the `max_charging_current` entry has `min` 6, `max` 32, `step` 1; the `charge_mode` entry's `options` come from `charge_mode_options(charger)`. Run GitNexus `impact` on `COMPONENT_LIST` and `APPS_SCHEMA` before editing them.
+- [ ] **Step 3: Implement**, following Wallbox `run()` / `publish_data()` / `charger_attributes()`. The `hypervolt_attribute_table` mirrors Wallbox's with the spec-5 keys; the `max_charging_current` entry has `min` 6, `max` 32, `step` 1; the `charge_mode` entry's `options` come from `charge_mode_options(charger)`. Check uses of `COMPONENT_LIST` and `APPS_SCHEMA` before editing them.
 - [ ] **Step 4: Run** `./run_all --test hypervolt --test components > /tmp/hv_test.log 2>&1` **and confirm pass** (`components` imports every registered class).
 - [ ] **Step 5: Commit** — `feat(hypervolt): component registration, run loop and publishing`.
 
@@ -297,7 +297,7 @@ Test double, in the test file: `FakeSocket` with `queue(msg_dict_or_str)`, `asyn
 ### Task 11: Full verification and live check (needs a real charger)
 
 - [ ] **Step 1:** `./run_all --quick > /tmp/hv_quick.log 2>&1`; confirm no failures. Run `./run_shuffle --hunt --quick > /tmp/hv_shuffle.log 2>&1` once to check the new tests do not leak state into others.
-- [ ] **Step 2:** GitNexus `detect_changes({scope: "compare", base_ref: "main"})`; confirm only `hypervolt.py`, the test file, the three registry symbols and docs changed.
+- [ ] **Step 2:** `git diff main...HEAD`; confirm only `hypervolt.py`, the test file, the three registry symbols and docs changed.
 - [ ] **Step 3: Live**, with `hypervolt_control: True` on the maintainer's system, record in the PR description: entities appear with sensible values; `switch.<p>_charging` off then on stops and restarts a charge; plug in outside a planned window → stopped within one minute; inside a window → starts; turning the control switch off releases a charger Predbat stopped; restart Predbat with the car plugged in and note what `_connected` shows before the cable moves.
 - [ ] **Step 4:** Update spec section 13 with what the live check settled, and add a `tools/debug-journal.md` entry for Hypervolt (API quirks, pilot status behaviour, release across unplug).
 - [ ] **Step 5: Commit**, push and open a draft PR referencing the spec.
