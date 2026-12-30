@@ -1,0 +1,23 @@
+apps/predbat/tests/test_car_planning_now.py
+  s_33b8f88a89d827::t_cee8bed78fbebc 711
+  s_33b8f88a89d827::t_8a971a3c4a592d 655-710,712-717,792-793
+apps/predbat/car_charging_plan.py
+  s_33b8f88a89d827::t_cee8bed78fbebc 1022-1026
+  s_33b8f88a89d827::t_0a2eaaaf64c331 2374,2413-2425,2428,2431-2436,2590
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "08789cbcb1e74cf4ad77760cd06b31e34e65028c",
+  "prompts": {},
+  "sessions": {
+    "s_33b8f88a89d827": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d7a2135f5fferGrptn5OzRBmYy",
+        "model": "gpt-6.3-astra-fast"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
