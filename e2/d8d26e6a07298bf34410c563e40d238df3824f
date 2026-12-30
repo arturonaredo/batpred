@@ -1,0 +1,50 @@
+tools/triage_daemon.py
+  s_57e3002f3c3544::t_fb5e57cacc3d78 324,342,913-914
+tools/debug-journal.md
+  s_57e3002f3c3544::t_b748793748e9c0 89,102,179,288
+docs/superpowers/plans/2026-09-24-discovery-inverter-record-vocabulary.md
+  s_57e3002f3c3544::t_b748793748e9c0 19,59,1184,1717,1747,2098,2121,2492,2521,3036,3075,3599,3650,3654,4421,4426,4468,4927,4956,5072,5077
+docs/superpowers/plans/2026-09-18-balance-into-execute.md
+  s_57e3002f3c3544::t_b748793748e9c0 22,26,1274
+docs/superpowers/plans/2026-09-20-discovery-reporter-rollout.md
+  s_57e3002f3c3544::t_b748793748e9c0 35
+.claude/skills/issue-pr/SKILL.md
+  s_57e3002f3c3544::t_d8cbfcd8d19e7c 84,124
+docs/superpowers/plans/2026-10-23-hypervolt-component.md
+  s_57e3002f3c3544::t_b748793748e9c0 25,206,300
+docs/superpowers/specs/2026-09-18-balance-into-execute-design.md
+  s_57e3002f3c3544::t_b748793748e9c0 419,423-424
+docs/superpowers/plans/2026-10-05-wallbox-component.md
+  s_57e3002f3c3544::t_b748793748e9c0 24,1395,1636
+docs/superpowers/plans/2026-09-06-teslemetry-signal-tariff.md
+  s_57e3002f3c3544::t_b748793748e9c0 710
+docs/superpowers/plans/2026-09-11-discovery-catalogue-v1.md
+  s_57e3002f3c3544::t_b748793748e9c0 16,885,887,1024,1107,1139,1169,1199,1231,1293
+tools/test_triage_daemon.py
+  s_57e3002f3c3544::t_5857080314898c 1135-1148,1152-1157
+  s_57e3002f3c3544::t_fb5e57cacc3d78 1149-1151
+docs/superpowers/plans/2026-10-16-control-failures.md
+  s_57e3002f3c3544::t_b748793748e9c0 52,981,1409,1635,1879
+docs/superpowers/plans/2026-09-06-discovery-coordinator.md
+  s_57e3002f3c3544::t_b748793748e9c0 22,397,743,812,918,937,1067,1097,1127,1156,1259
+.claude/skills/pr-review/SKILL.md
+  s_57e3002f3c3544::t_d8cbfcd8d19e7c 32,49
+docs/superpowers/plans/2026-09-21-discovery-reporters-alphaess-solis-deye-sunsynk.md
+  s_57e3002f3c3544::t_b748793748e9c0 62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e2d8d26e6a07298bf34410c563e40d238df3824f",
+  "prompts": {},
+  "sessions": {
+    "s_57e3002f3c3544": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d39d0810cffecdClymCbswrytA",
+        "model": "gpt-6.3-astra-fast"
+      },
+      "human_author": "root <root@paseo-serve.jojoya.es>"
+    }
+  }
+}
