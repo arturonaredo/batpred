@@ -4624,6 +4624,7 @@ def run_car_planning_recurring_tests(base):
         test_manual_metered_five_minute_start,
         test_manual_metered_report_limits,
         test_manual_metered_steady_charge,
+        test_manual_metered_load_during_renewal,
         test_manual_metered_batch_clock,
         test_manual_metered_delayed_batch,
         test_manual_metered_meter_gap_stops_once,
@@ -5097,6 +5098,75 @@ def test_manual_metered_steady_charge(base):
             assert store.records[("car_charging", "manual_metered_session")]["session"]["last_energy_progress_at"] == (start + timedelta(seconds=28)).isoformat()
 
 
+def test_manual_metered_load_during_renewal(base):
+    """An inverter publication during a live fingerprint check must not look like a changed grant."""
+    from car_charging_execute import execution_fingerprint
+    from unit_test import create_predbat
+
+    for case in ("renew", "explicit", "future", "slow", "repeated", "expired", "low_load", "fault", "revoked", "bad_report"):
+        local = create_predbat()
+        settings, store, first, lease = _manual_start(local, recent_idle=True)
+        settings["ev_charging_priority"] = "now"
+        start = local.now_utc
+        witness = settings["breaker_witness"]
+        config = settings["recurring_session"]
+        _breaker_event(local, settings["relay_entity"], "on", start + timedelta(seconds=1))
+        for entity, state in ((config["power_entity"], "5.969"), (witness["current_entity"], "27.634"), (witness["voltage_entity"], "217")):
+            _breaker_event(local, entity, state, start + timedelta(seconds=9))
+        assert resolve_recurring_session(local, settings, now=start + timedelta(seconds=30))["status"] == "ready"
+        now = start + timedelta(seconds=276)
+        load = "sensor.test_independent_load"
+        prior = now - timedelta(seconds=5)
+        _set_entity(local, load, "7980", attributes={"unit_of_measurement": "W"}, last_changed=prior, last_updated=prior)
+        original = local.get_arg
+
+        def args(name, *args, **kwargs):
+            """Use the independent inverter total for the steady-load proof."""
+            if name == "load_power":
+                return load
+            if name == "load_power_invert":
+                return False
+            return original(name, *args, **kwargs)
+
+        def report(*args, **kwargs):
+            """Deliver a newer inverter value while HA returns the unchanged breaker report."""
+            nonlocal now
+            if api.call_count == 1 or case == "repeated":
+                at = now + timedelta(milliseconds=30 if case == "future" else 3)
+                now += timedelta(milliseconds=1100 if case == "slow" else 11)
+                _breaker_event(local, load, "5900" if case == "low_load" else str(7980 - 10 * api.call_count), at)
+                if case == "fault":
+                    _breaker_event(local, witness["fault_entity"], "on", at)
+                if case == "revoked":
+                    _breaker_event(local, settings["permission_entity"], "off", at)
+            if api.call_count > 1 and case == "bad_report":
+                return None
+            return reports
+
+        reports = _breaker_reports(local, settings, now - timedelta(seconds=12))
+        with patch.object(local, "get_arg", side_effect=args), patch("car_charging_plan._observation_clock", side_effect=lambda: now), patch.object(local.ha_interface, "api_call", create=True, return_value=reports) as api:
+            if case == "expired":
+                local.ha_interface.dummy_items[lease]["attributes"]["valid_until"] = (now + timedelta(milliseconds=8)).isoformat()
+            original_hash = execution_fingerprint(local)
+            key = ("car_charging", "manual_metered_session")
+            before = deepcopy(store.records[key])
+            assert before["session"]["last_checked"] == now.isoformat()
+            api.reset_mock()
+            api.side_effect = report
+            if case == "renew":
+                assert execution_fingerprint(local) == original_hash
+                assert api.call_count == 2
+                saved = store.records[key]["session"]
+                assert saved == {**before["session"], "last_checked": now.isoformat()}
+                assert saved["identity"] == first["identity"]
+                with patch.object(local, "forecast_minutes", local.forecast_minutes + 5):
+                    assert execution_fingerprint(local) != original_hash
+            else:
+                result = resolve_recurring_session(local, settings, now=now if case == "explicit" else None)
+                assert result["status"] == "blocked" and store.records[key] == before, (case, result)
+                assert 1 <= api.call_count <= 2, case
+
+
 def test_manual_metered_batch_clock(base):
     """A five-minute batch spans meter publications, excluding idle time before closure."""
     from unit_test import create_predbat
@@ -5350,6 +5420,7 @@ def run_car_charging_manual_metered_tests(base):
         test_manual_metered_five_minute_start,
         test_manual_metered_report_limits,
         test_manual_metered_steady_charge,
+        test_manual_metered_load_during_renewal,
         test_manual_metered_batch_clock,
         test_manual_metered_delayed_batch,
         test_manual_metered_meter_gap_stops_once,

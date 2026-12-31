@@ -301,6 +301,10 @@ def _linked_closure(grant, relay, now, off=None):
     return closed
 
 
+class _ConcurrentLoad(Exception):
+    """A new inverter reading arrived during a steady-power check."""
+
+
 def _steady_deadline(base, settings, read, relay, lease, now, power, idle_kw):
     """Corroborate stable charging power with both the breaker and an independent inverter."""
     grant, _ = _live_grant(base, lease, now)
@@ -325,7 +329,7 @@ def _steady_deadline(base, settings, read, relay, lease, now, power, idle_kw):
     apparent_kw = voltage * amps / 1000
     if current["value_last_changed"] <= closed or not 0.9 * apparent_kw <= power_kw <= 1.02 * apparent_kw:
         raise ValueError("recurring_measurement_invalid")
-    demand = normalise_car_meter(base, read(load), "kW")
+    demand = normalise_car_meter(base, read(load, independent_load=True), "kW")
     measured = demand["value_last_changed"]
     expires = measured + timedelta(seconds=REPORT_SECONDS)
     if demand["attributes"].get("restored") or demand["state"] < power_kw or measured <= power["last_changed"] or expires <= now:
@@ -511,7 +515,7 @@ def _start_deadline(base, record, read, settings, relay, power, lease, now, idle
     return None
 
 
-def _resolve(base, settings, now):
+def _resolve(base, settings, now, observed):
     """Use AC energy for planning and vehicle observations only to stop."""
     from car_charging_plan import _number, _parse_entity_timestamp, _read_entity_state
     from car_charging_observation import valid_connection_state, vehicle_policy, vehicle_state_valid, log_connection_warning
@@ -557,15 +561,17 @@ def _resolve(base, settings, now):
     if storage is None:
         return _blocked(base, None, None, None, "recurring_storage_required")
 
-    observed = {}
-
-    def read(entity):
+    def read(entity, *, independent_load=False):
         """Read a cached HA observation without refreshing or touching the device."""
         value = _read_entity_state(base, entity)
-        if value is None or not value["last_changed"] <= value["last_updated"] <= now:
+        if value is None or value["last_changed"] > value["last_updated"]:
             raise ValueError("recurring_entity_unavailable_or_future")
         if observed.setdefault(entity, value) != value:
             raise ValueError("recurring_measurement_invalid")
+        if value["last_updated"] > now:
+            if independent_load and value["last_changed"] > now:
+                raise _ConcurrentLoad(value["last_updated"])
+            raise ValueError("recurring_entity_unavailable_or_future")
         return value
 
     try:
@@ -839,10 +845,21 @@ def _resolve(base, settings, now):
     }
 
 
-def resolve_manual_metered_session(base, settings, now):
+def resolve_manual_metered_session(base, settings, now, *, clock=None):
     """Fail closed without clearing a standing preference on evidence faults."""
     try:
-        return _resolve(base, settings, now.astimezone(timezone.utc))
+        observed = {}
+        now = now.astimezone(timezone.utc)
+        try:
+            return _resolve(base, settings, now, observed)
+        except _ConcurrentLoad as update:
+            # The HA template request can overlap an inverter publication. Repeat
+            # the entire check once under the session lock, before any write.
+            # Never advance an explicit observation time or mix two snapshots.
+            checked = clock() if clock else now
+            if not now < update.args[0] <= checked <= now + timedelta(seconds=1):
+                return _blocked(base, None, None, None, "recurring_measurement_invalid")
+            return _resolve(base, settings, checked.astimezone(timezone.utc), observed)
     except Exception as error:
         revoke_manual_consent(base, temporary_only=True)
         if isinstance(error, ValueError) and str(error).startswith("recurring_"):

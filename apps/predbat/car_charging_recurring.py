@@ -1413,7 +1413,8 @@ def resolve_recurring_session(base, settings=None, now=None):
     settings = read_car_charging_config(base) if settings is None else settings
     if not recurring_enabled(settings):
         return {"status": "disabled", "reason": None}
-    now = _observation_clock() if now is None else now
+    clock = _observation_clock if now is None else None
+    now = clock() if clock else now
     config = settings.get("recurring_session")
     try:
         if not isinstance(now, datetime) or now.utcoffset() is None:
@@ -1426,7 +1427,7 @@ def resolve_recurring_session(base, settings=None, now=None):
             if isinstance(config, dict) and config.get("manual_metered") is True:
                 from car_charging_manual_metered import resolve_manual_metered_session
 
-                return resolve_manual_metered_session(base, settings, now)
+                return resolve_manual_metered_session(base, settings, now, clock=clock)
             if isinstance(config, dict) and config.get("manual_metered") is False:
                 settings = {**settings, "recurring_session": {key: value for key, value in config.items() if key != "manual_metered"}}
             return _resolve(base, settings, now.astimezone(timezone.utc))
