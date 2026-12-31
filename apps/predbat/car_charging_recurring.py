@@ -204,7 +204,7 @@ def _live_meter_cycle(base, meter, publication, last_energy, total, *, require_c
     return total >= previous
 
 
-def _legacy_meter_cycle(base, entity, session, meter, now, publication=None):
+def _legacy_meter_cycle(base, entity, session, meter, now, publication=None, *, pending=None):
     """Check all recorded totals from an accepted sample (or the legacy session start) to cache."""
     from car_charging_plan import _parse_entity_timestamp
 
@@ -238,6 +238,10 @@ def _legacy_meter_cycle(base, entity, session, meter, now, publication=None):
             if _meter_epoch(row["attributes"], updated) != cache_epoch or (previous and total < previous[2]):
                 return False
             previous = (changed, updated, total)
+        # HA may publish a new total seconds before Recorder commits it. Only
+        # signal a missing tail if the last row is the exact accepted sample.
+        if pending is not None and publication and previous == (since, since, anchor_total) and since < meter["last_changed"] == meter["last_updated"] and meter["state"] > anchor_total:
+            pending.append(meter["last_updated"])
         if not anchored or previous != (meter["last_changed"], meter["last_updated"], meter["state"]) or previous[1] < since:
             return None
         return True

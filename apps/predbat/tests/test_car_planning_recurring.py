@@ -4628,6 +4628,8 @@ def run_car_planning_recurring_tests(base):
         test_manual_metered_voltage_during_idle_check,
         test_manual_metered_batch_clock,
         test_manual_metered_delayed_batch,
+        test_manual_metered_recorder_lag,
+        test_manual_metered_recover_recorded_batch,
         test_manual_metered_meter_gap_stops_once,
         test_manual_metered_live_counter_requires_continuity,
         test_manual_metered_ac_target_default_boundaries_and_completion,
@@ -5360,6 +5362,148 @@ def test_manual_metered_delayed_batch(base):
             assert any(value.get("before") == prior and value.get("published") == published for (module, filename), value in store.records.items() if filename.startswith("manual_metered_batch_"))
 
 
+def _late_meter_inputs(base):
+    """Model a final 112 seconds at 6 kW, posted after a confirmed idle check."""
+    settings, store, token = manual_metered_inputs(base, consent_minutes=None, target_kwh=22)
+    start = base.now_utc.replace(microsecond=0)
+    now = start + timedelta(seconds=1900)
+    idle = manual_metered_idle_history(base, settings, now)
+    config, witness = settings["recurring_session"], settings["breaker_witness"]
+    energy, power, relay = config["energy_entity"], config["power_entity"], settings["relay_entity"]
+    lease = "binary_sensor." + base.prefix + "_car_charging_slot"
+    key = ("car_charging", "manual_metered_session")
+    _set_entity(base, energy, "100", attributes={"unit_of_measurement": "kWh"}, last_changed=start, last_updated=start)
+    _set_entity(base, power, "0", attributes={"unit_of_measurement": "kW"}, last_changed=start, last_updated=start)
+    first = resolve_recurring_session(base, settings, now=start + timedelta(seconds=1))
+    assert first["status"] == "ready", first
+    progress = start + timedelta(seconds=90.5)
+    batch = start + timedelta(seconds=601.5)
+    record = store.records[key]
+    record["session"].update(last_checked=(start + timedelta(seconds=376)).isoformat(), last_energy=100.06, last_energy_progress_at=progress.isoformat())
+    record["meter_cycle"]["publication"] = [progress.isoformat()] * 2
+    assert record["session"]["consent_id"] == token and record["session"]["meter_baseline"] == 100
+    history = {}
+
+    def series(entity, points, unit=None):
+        """Publish the cache endpoint and the matching whole-second Recorder window."""
+        attrs = {"unit_of_measurement": unit} if unit else {}
+        rows = []
+        for seconds, state in points:
+            stamp = start + timedelta(seconds=seconds)
+            rows.append(dict(entity_id=entity, state=state, attributes=attrs, last_changed=stamp.isoformat(), last_updated=stamp.isoformat()))
+        _set_entity(base, entity, state, attributes=attrs, last_changed=stamp, last_updated=stamp)
+        history[entity] = [rows]
+
+    series(energy, [(90, "100.02"), (90.5, "100.06"), (601.5, "100.25")], "kWh")
+    series(relay, [(90, "on"), (202.5, "off")])
+    series(power, [(90, "6"), (204, "0")], "kW")
+    series(witness["current_entity"], [(90, "27.7"), (204, "0")], "A")
+    series(witness["fault_entity"], [(90, "off")])
+    series(lease, [(t, "on") for t in range(90, 201, 10)] + [(205, "off")])
+    withdrawn = start + timedelta(seconds=205)
+    for row in history[lease][0][1:-1]:
+        row["last_changed"] = (start + timedelta(seconds=10)).isoformat()
+    idle[energy][0][0]["state"] = "100.25"
+    for row in idle[lease][0]:
+        row["last_changed"] = withdrawn.isoformat()
+    _set_entity(base, lease, "off", last_changed=withdrawn, last_updated=now)
+    history[lease][0].extend(deepcopy(idle[lease][0][1:]))
+    return settings, store, key, history, idle, progress, batch, now
+
+
+def test_manual_metered_recorder_lag(base):
+    """A newly published total missing only from Recorder must block without retiring the budget."""
+    settings, store, key, history, idle, progress, batch, now = _late_meter_inputs(base)
+    energy = settings["recurring_session"]["energy_entity"]
+    before = deepcopy(store.records[key])
+    notices = []
+
+    async def notify(message):
+        """Check that only a persistent gap stops the session and notifies the owner."""
+        notices.append(message)
+
+    base.async_call_notify = notify
+    with patch.object(base.ha_interface, "get_history_window", return_value=[history[energy][0][:-1]]):
+        result = resolve_recurring_session(base, settings, now=batch + timedelta(seconds=1))
+        assert result["status"] == "blocked" and store.records[key] == before and not notices, result
+        result = resolve_recurring_session(base, settings, now=batch - timedelta(milliseconds=50))
+        assert result["status"] == "blocked" and store.records[key] == before and not notices, result
+        result = resolve_recurring_session(base, settings, now=batch + timedelta(seconds=11))
+        assert result["reason"] == "recurring_meter_cycle_unproven" and not store.records[key]["active"] and len(notices) == 1, result
+    store.records[key] = before
+    with patch.object(base.ha_interface, "get_history_window", return_value=[[history[energy][0][0]]]):
+        result = resolve_recurring_session(base, settings, now=batch + timedelta(seconds=1))
+        assert result["reason"] == "recurring_meter_cycle_unproven" and not store.records[key]["active"] and len(notices) == 2, result
+
+
+def test_manual_metered_recover_recorded_batch(base):
+    """Recover a stopped ledger only after the meter, supply, permission and idle history agree."""
+    from unit_test import create_predbat
+
+    for case in ("missing", "unknown", "reset", "on_gap", "late_off", "new_grant", "fault", "wrong_power", "no_idle", "write", "still_on", "restored", "early_check", "revoked", "bad_current", "grant_change", "no_endpoint", "restored_meter", "valid"):
+        local = create_predbat()
+        settings, store, key, history, idle, progress, batch, now = _late_meter_inputs(local)
+        record = store.records[key]
+        record.update(active=False, invalid="recurring_meter_cycle_unproven", notice_sent=True)
+        before = deepcopy(record)
+        lease = "binary_sensor." + local.prefix + "_car_charging_slot"
+        totals = history[settings["recurring_session"]["energy_entity"]][0]
+        grants = history[lease][0]
+        if case == "missing":
+            totals.pop()
+        if case in ("unknown", "reset"):
+            at = (progress + timedelta(seconds=1)).isoformat()
+            totals.insert(2, dict(totals[1], state="unknown" if case == "unknown" else "0", last_updated=at, last_changed=at))
+        if case == "on_gap":
+            del grants[1:9]
+        if case == "late_off":
+            grants[12]["last_changed"] = grants[12]["last_updated"] = (progress + timedelta(seconds=118)).isoformat()
+        if case == "new_grant":
+            grants[13]["state"] = "on"
+        if case == "still_on":
+            grants[12]["state"] = "on"
+        if case == "restored":
+            grants[2]["attributes"] = {"restored": True}
+        if case == "grant_change":
+            grants[3]["last_changed"] = grants[3]["last_updated"]
+        if case == "no_endpoint":
+            grants.pop()
+        if case == "restored_meter":
+            totals[1]["attributes"] = {"unit_of_measurement": "kWh", "restored": True}
+        if case == "bad_current":
+            history[settings["breaker_witness"]["current_entity"]][0][0]["state"] = "1"
+        if case == "early_check":
+            record["session"]["last_checked"] = (progress + timedelta(seconds=90)).isoformat()
+            before = deepcopy(record)
+        if case == "fault":
+            history[settings["breaker_witness"]["fault_entity"]][0][0]["state"] = "on"
+        if case == "wrong_power":
+            history[settings["recurring_session"]["power_entity"]][0][0]["state"] = "3"
+        if case == "no_idle":
+            del idle[lease]
+        store.fail_save = case == "write"
+
+        def recorded(entity, since, end, *, significant_changes_only):
+            """Keep the original delivery distinct from the final twenty minutes of rest."""
+            assert end == now and not significant_changes_only
+            if case == "revoked" and entity == lease:
+                _set_entity(local, settings["permission_entity"], "off", last_changed=now, last_updated=now)
+            return deepcopy((history if since <= progress else idle).get(entity, []))
+
+        with patch.object(local.ha_interface, "get_history_window", side_effect=recorded):
+            result = resolve_recurring_session(local, settings, now=now)
+            if case != "valid":
+                assert result["status"] == "blocked" and store.records[key] == before, (case, result)
+                continue
+            assert result["status"] == "ready" and result["identity"] == before["session"]["identity"], result
+            assert result["observation"]["ev_metered_ac_kwh"] == 0.25 and store.records[key]["idle_proof"]
+            assert store.records[key]["session"] == dict(before["session"], last_energy=100.25, last_checked=now.isoformat(), last_energy_progress_at=batch.isoformat())
+            assert not store.records[key]["notice_sent"] and store.records[key]["active"] and not store.records[key]["invalid"]
+            assert resolve_recurring_session(local, settings, now=now)["observation"]["ev_metered_ac_kwh"] == 0.25
+            archives = [value for (_, name), value in store.records.items() if name.startswith("manual_metered_batch_")]
+            assert archives == [{"before": before, "published": batch.isoformat(), "total": 100.25}]
+
+
 def test_manual_metered_meter_gap_stops_once(base):
     """A gap can hide a reset even at the same total; retain the cause across later checks."""
     for state, total in (("unknown", "100"), ("unavailable", "100"), ("unknown", "100.02"), ("unknown", "99"), ("broken", "100"), ("unknown", "unknown")):
@@ -5490,6 +5634,8 @@ def run_car_charging_manual_metered_tests(base):
         test_manual_metered_voltage_during_idle_check,
         test_manual_metered_batch_clock,
         test_manual_metered_delayed_batch,
+        test_manual_metered_recorder_lag,
+        test_manual_metered_recover_recorded_batch,
         test_manual_metered_meter_gap_stops_once,
         test_manual_metered_live_counter_requires_continuity,
         test_manual_metered_ac_target_default_boundaries_and_completion,

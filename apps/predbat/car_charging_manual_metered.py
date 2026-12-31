@@ -360,6 +360,43 @@ def _batch_authorised(base, entity, progress, opened):
     return withdrawn is not None
 
 
+def _batch_at_expiry(base, entity, live, progress, opened, checked, now, stall):
+    """Prove one continuous grant followed by one withdrawal, including an expiry before OFF publication."""
+    from car_charging_plan import _parse_entity_timestamp
+
+    start = progress.replace(microsecond=0)
+    withdrawn = live["last_changed"]
+    if not opened <= withdrawn <= opened + timedelta(seconds=5) or withdrawn >= checked:
+        return False
+    history = base.ha_interface.get_history_window(entity, start, now, significant_changes_only=False)
+    if not isinstance(history, list) or len(history) != 1:
+        return False
+    previous = grant = None
+    off = False
+    for row in history[0]:
+        changed = _parse_entity_timestamp(row["last_changed"], "lease_change")
+        updated = _parse_entity_timestamp(row["last_updated"], "lease_update")
+        if row["entity_id"] != entity or row["attributes"].get("restored") or not changed <= updated <= now:
+            return False
+        if previous is None:
+            if changed != start or updated != start or row["state"] != "on":
+                return False
+        elif not 0 < (updated - previous).total_seconds() <= (stall if off else REPORT_SECONDS):
+            return False
+        elif row["state"] == "on":
+            # The first row is clipped. Subsequent renewals refer to the
+            # actual grant time, which must precede that clipped anchor.
+            if off or changed > start or updated > opened or (grant is not None and grant != changed):
+                return False
+            grant = changed
+        elif row["state"] == "off" and changed == withdrawn and (off or updated == withdrawn):
+            off = True
+        else:
+            return False
+        previous = updated
+    return grant is not None and off and previous == live["last_updated"] and (now - previous).total_seconds() <= stall
+
+
 def _batch_before_restore(base, settings, relay, meter, power, published, now, stall, faults, amps, watts):
     """Separate one later idle restart from the measured delivery, without filling a gap with zero."""
     from car_charging_recurring import _restored_breaker_idle
@@ -410,15 +447,26 @@ def _delayed_batch(base, settings, read, record, relay, power, meter, now, maxim
     published = publications[1][0]
     if publications[1] != (published, published, meter["state"]) or not progress >= _parse_entity_timestamp(session["started_at"], "started"):
         return False
-    if not progress < opened <= checked < published <= now or (published - progress).total_seconds() > stall or (published - opened).total_seconds() > REPORT_SECONDS:
+    if not progress < opened <= checked < published <= now or (published - progress).total_seconds() > stall:
         return False
-    if (now - published).total_seconds() > 86400:
-        return False
-    if increment <= maximum_kw * (published - checked).total_seconds() / 3600 + tolerance or increment > maximum_kw * (opened - progress).total_seconds() / 3600 + tolerance:
+    if (now - published).total_seconds() > 86400 or not 0 < increment <= maximum_kw * (opened - progress).total_seconds() / 3600 + tolerance:
         return False
     lease = "binary_sensor." + base.prefix + "_car_charging_slot"
-    if read(lease)["state"] != "off" or not _batch_authorised(base, lease, progress, opened):
+    live = read(lease)
+    if live["state"] != "off":
         return False
+    unproven = record["invalid"] == "recurring_meter_cycle_unproven"
+    if unproven:
+        # The previous successful check must already have seen the stop.
+        # A lost link during delivery or an intervening restore is not a
+        # delayed Recorder commit.
+        if restored or not _batch_at_expiry(base, lease, live, progress, opened, checked, now, stall):
+            return False
+    else:
+        if (published - opened).total_seconds() > REPORT_SECONDS or increment <= maximum_kw * (published - checked).total_seconds() / 3600 + tolerance:
+            return False
+        if not _batch_authorised(base, lease, progress, opened):
+            return False
     fault = witness["fault_entity"]
     faults = _now_history(base, fault, read(fault), progress, now)
     if any(row["state"] != "off" for _, _, row in faults):
@@ -434,6 +482,10 @@ def _delayed_batch(base, settings, read, record, relay, power, meter, now, maxim
     for points in (amps, watts):
         if len(points) < 2 or not opened <= points[-1][0] <= opened + timedelta(seconds=5) or float(points[-1][2]["state"]) != 0:
             return False
+        if unproven and points[-1][1] >= checked:
+            return False
+    if unproven and any(row["attributes"].get("restored") for series in (switches, totals, faults, amps, watts) for _, _, row in series):
+        return False
     if any(row["attributes"].get("unit_of_measurement") != "A" or isinstance(row["state"], bool) for _, _, row in amps):
         return False
     if any(not 0 < float(row["state"]) <= maximum_kw * 10 or at >= opened for at, _, row in amps[:-1]):
@@ -619,11 +671,13 @@ def _resolve(base, settings, now, observed):
         # A new grant can change the AC budget, never the meter or safety policy.
         if not new_session or not session or before["policy"] != _policy(settings, session["target_ac_kwh"], rate, efficiency):
             return _blocked(base, storage, before, None, "recurring_policy_changed_requires_reconsent")
-    reconcile = not new_session and not before["active"] and before["invalid"] == "recurring_meter_contradiction" and not before["notice_sent"] and consent["expires_at"] is None
+    reconcile = False
+    if not new_session and not before["active"] and consent["expires_at"] is None:
+        reconcile = (before["invalid"], before["notice_sent"]) in (("recurring_meter_contradiction", False), ("recurring_meter_cycle_unproven", True))
     if not new_session and (not before["active"] or before["invalid"]) and not reconcile:
         return _blocked(base, storage, before, before, "recurring_session_stopped")
     try:
-        raw_meter = read(config["energy_entity"])
+        raw_meter = read(config["energy_entity"], retry_seconds=1 if relay["state"] == "off" else 0)
         meter = normalise_car_meter(base, raw_meter, "kWh")
         total = _number(float(meter["state"]), "ev_meter_total")
         meter_epoch = _meter_epoch(meter["attributes"], meter["last_updated"])
@@ -692,7 +746,10 @@ def _resolve(base, settings, now, observed):
             elif relay["state"] == "on":
                 consistent = _live_meter_cycle(base, raw_meter, previous_publication, previous_energy, total, require_chain=True)
             else:
-                consistent = _legacy_meter_cycle(base, config["energy_entity"], session, meter, now, previous_publication)
+                pending = []
+                consistent = _legacy_meter_cycle(base, config["energy_entity"], session, meter, now, previous_publication, pending=pending)
+                if pending and before["active"] and consent["expires_at"] is None and 0 <= (now - pending[0]).total_seconds() <= 10:
+                    return _blocked(base, None, None, None, "recurring_meter_cycle_unproven")
             if consistent is None:
                 return _blocked(base, storage, before, record, "recurring_meter_cycle_unproven")
             if not consistent:
@@ -723,7 +780,7 @@ def _resolve(base, settings, now, observed):
         except Exception:
             published = None
         if not published:
-            return _blocked(base, storage, before, before, "recurring_meter_contradiction")
+            return _blocked(base, storage, before, before, before["invalid"])
     elif relay["state"] == "off" and total - last_energy > tolerance:
         # A late batch cannot borrow time from the idle interval before closing.
         since = max(begin, end - timedelta(seconds=measurements["meter_stall_seconds"]))
@@ -797,8 +854,11 @@ def _resolve(base, settings, now, observed):
 
     if reconcile:
         if not record["idle_proof"] or not start_deadline or read(settings["relay_entity"]) != relay:
-            return _blocked(base, storage, before, before, "recurring_meter_contradiction")
+            return _blocked(base, storage, before, before, before["invalid"])
+        if current_manual_consent(base, now) != consent or read(settings["permission_entity"]) != permission or read(config["energy_entity"]) != raw_meter:
+            return _blocked(base, None, None, None, "recurring_measurement_invalid")
         _archive_batch(storage, before, published, total)
+        record["notice_sent"] = False
     session.update(last_energy=total, last_checked=now.isoformat())
     record.update(active=not complete, invalid="recurring_target_met" if complete else "", policy=policy)
     record["meter_cycle"] = {
