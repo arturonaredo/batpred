@@ -4625,6 +4625,7 @@ def run_car_planning_recurring_tests(base):
         test_manual_metered_report_limits,
         test_manual_metered_steady_charge,
         test_manual_metered_load_during_renewal,
+        test_manual_metered_voltage_during_idle_check,
         test_manual_metered_batch_clock,
         test_manual_metered_delayed_batch,
         test_manual_metered_meter_gap_stops_once,
@@ -5138,7 +5139,7 @@ def test_manual_metered_load_during_renewal(base):
                 if case == "fault":
                     _breaker_event(local, witness["fault_entity"], "on", at)
                 if case == "revoked":
-                    _breaker_event(local, settings["permission_entity"], "off", at)
+                    _set_entity(local, settings["permission_entity"], "off", last_changed=at, last_updated=at)
             if api.call_count > 1 and case == "bad_report":
                 return None
             return reports
@@ -5165,6 +5166,71 @@ def test_manual_metered_load_during_renewal(base):
                 result = resolve_recurring_session(local, settings, now=now if case == "explicit" else None)
                 assert result["status"] == "blocked" and store.records[key] == before, (case, result)
                 assert 1 <= api.call_count <= 2, case
+                if case == "revoked":
+                    assert local.ha_interface.dummy_items[settings["permission_entity"]]["state"] == "off"
+
+
+def test_manual_metered_voltage_during_idle_check(base):
+    """Recheck a voltage change during an OFF Recorder flush against the complete new history."""
+    from unit_test import create_predbat
+
+    for case in ("stable", "explicit", "future", "slow", "missing", "fault", "revoked", "bad_voltage", "changed_again"):
+        local = create_predbat()
+        settings, store, _ = manual_metered_inputs(local, consent_minutes=None)
+        now = clock = local.now_utc
+        histories = manual_metered_idle_history(local, settings, now)
+        lease = "binary_sensor." + local.prefix + "_car_charging_slot"
+        voltage = settings["breaker_witness"]["voltage_entity"]
+        key = ("car_charging", "manual_metered_session")
+        pending = False
+        reads = 0
+
+        def history(entity, since, end, *, significant_changes_only):
+            """Keep the original interval closed while Recorder catches up with the live OFF renewal."""
+            nonlocal reads
+            assert significant_changes_only is False
+            if entity == lease and pending:
+                return [histories[entity][0][:-1]]
+            if entity == lease and end > now:
+                reads += 1
+                if case == "changed_again":
+                    _breaker_event(local, voltage, "239.3", end + timedelta(milliseconds=1))
+            rows = deepcopy(histories[entity][0])
+            anchor = since.replace(microsecond=0).isoformat()
+            rows[0]["last_updated"] = anchor
+            if entity != lease:
+                rows[0]["last_changed"] = anchor
+            return [[row for row in rows if datetime.fromisoformat(row["last_updated"]) <= end]]
+
+        def flush(seconds):
+            """Deliver the voltage update between two reads of the OFF history."""
+            nonlocal clock, pending
+            assert pending and seconds == 1
+            pending = False
+            clock = now + timedelta(seconds=8 if case == "slow" else 3.18)
+            at = now + timedelta(seconds=4 if case == "future" else 1.35)
+            value = "265" if case == "bad_voltage" else "244.6"
+            _breaker_event(local, voltage, value, at)
+            if case != "missing":
+                row = histories[voltage][0][-1]
+                histories[voltage][0].append(dict(row, state=value, last_changed=at.isoformat(), last_updated=at.isoformat()))
+            if case == "fault":
+                _breaker_event(local, settings["breaker_witness"]["fault_entity"], "on", at)
+            if case == "revoked":
+                _set_entity(local, settings["permission_entity"], "off", last_changed=at, last_updated=at)
+
+        with patch.object(local.ha_interface, "get_history_window", side_effect=history), patch("time.sleep", side_effect=flush), patch("car_charging_plan._observation_clock", side_effect=lambda: clock):
+            first = resolve_recurring_session(local, settings, now=now)
+            assert first["status"] == "ready", first
+            saved = deepcopy(store.records[key])
+            pending = True
+            result = resolve_recurring_session(local, settings, now=now if case == "explicit" else None)
+            assert not pending and reads <= 1, case
+            if case == "stable":
+                assert result["status"] == "ready" and result["identity"] == first["identity"], result
+                assert reads == 1 and store.records[key]["session"] == {**saved["session"], "last_checked": clock.isoformat()}
+            else:
+                assert result["status"] == "blocked" and store.records[key] == saved, (case, result)
 
 
 def test_manual_metered_batch_clock(base):
@@ -5421,6 +5487,7 @@ def run_car_charging_manual_metered_tests(base):
         test_manual_metered_report_limits,
         test_manual_metered_steady_charge,
         test_manual_metered_load_during_renewal,
+        test_manual_metered_voltage_during_idle_check,
         test_manual_metered_batch_clock,
         test_manual_metered_delayed_batch,
         test_manual_metered_meter_gap_stops_once,

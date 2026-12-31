@@ -301,8 +301,8 @@ def _linked_closure(grant, relay, now, off=None):
     return closed
 
 
-class _ConcurrentLoad(Exception):
-    """A new inverter reading arrived during a steady-power check."""
+class _ConcurrentReading(Exception):
+    """A measurement changed while the session was waiting for HA evidence."""
 
 
 def _steady_deadline(base, settings, read, relay, lease, now, power, idle_kw):
@@ -329,7 +329,7 @@ def _steady_deadline(base, settings, read, relay, lease, now, power, idle_kw):
     apparent_kw = voltage * amps / 1000
     if current["value_last_changed"] <= closed or not 0.9 * apparent_kw <= power_kw <= 1.02 * apparent_kw:
         raise ValueError("recurring_measurement_invalid")
-    demand = normalise_car_meter(base, read(load, independent_load=True), "kW")
+    demand = normalise_car_meter(base, read(load, retry_seconds=1), "kW")
     measured = demand["value_last_changed"]
     expires = measured + timedelta(seconds=REPORT_SECONDS)
     if demand["attributes"].get("restored") or demand["state"] < power_kw or measured <= power["last_changed"] or expires <= now:
@@ -561,7 +561,7 @@ def _resolve(base, settings, now, observed):
     if storage is None:
         return _blocked(base, None, None, None, "recurring_storage_required")
 
-    def read(entity, *, independent_load=False):
+    def read(entity, *, retry_seconds=0):
         """Read a cached HA observation without refreshing or touching the device."""
         value = _read_entity_state(base, entity)
         if value is None or value["last_changed"] > value["last_updated"]:
@@ -569,8 +569,8 @@ def _resolve(base, settings, now, observed):
         if observed.setdefault(entity, value) != value:
             raise ValueError("recurring_measurement_invalid")
         if value["last_updated"] > now:
-            if independent_load and value["last_changed"] > now:
-                raise _ConcurrentLoad(value["last_updated"])
+            if retry_seconds and value["last_changed"] > now:
+                raise _ConcurrentReading(value["last_updated"], retry_seconds)
             raise ValueError("recurring_entity_unavailable_or_future")
         return value
 
@@ -751,8 +751,18 @@ def _resolve(base, settings, now, observed):
             else:
                 idle_since = now - timedelta(minutes=20)
                 max_age = measurements["meter_stall_seconds"]
+                # Recorder can take up to six seconds to commit a recent OFF
+                # renewal. Detect a voltage transition during that wait only.
+                voltage_entity = settings["breaker_witness"]["voltage_entity"]
+                check_voltage = not new_session and not reconcile and 0 <= (now - lease["last_updated"]).total_seconds() <= 10
+                if check_voltage:
+                    prior = _read_entity_state(base, voltage_entity)
+                    if not prior or not prior["last_changed"] <= prior["last_updated"] <= now:
+                        raise ValueError("recurring_measurement_invalid")
                 if not _silent_breaker_idle(base, settings, config, relay, meter, power, idle_since, now, max_age):
                     raise ValueError("recurring_power_stale")
+                if check_voltage:
+                    read(voltage_entity, retry_seconds=6)
                 waiting = []
                 reported = None
                 if not _recovery_breaker_witness(base, settings, idle_since, now, max_age, silent=True, waiting=waiting):
@@ -852,12 +862,13 @@ def resolve_manual_metered_session(base, settings, now, *, clock=None):
         now = now.astimezone(timezone.utc)
         try:
             return _resolve(base, settings, now, observed)
-        except _ConcurrentLoad as update:
-            # The HA template request can overlap an inverter publication. Repeat
-            # the entire check once under the session lock, before any write.
-            # Never advance an explicit observation time or mix two snapshots.
+        except _ConcurrentReading as update:
+            # Repeat the entire check once under the session lock, before any
+            # write. All observations, including the new sample, must still
+            # match. Never advance an explicit observation time.
+            updated, limit = update.args
             checked = clock() if clock else now
-            if not now < update.args[0] <= checked <= now + timedelta(seconds=1):
+            if not now < updated <= checked <= now + timedelta(seconds=limit):
                 return _blocked(base, None, None, None, "recurring_measurement_invalid")
             return _resolve(base, settings, checked.astimezone(timezone.utc), observed)
     except Exception as error:
