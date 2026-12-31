@@ -884,6 +884,21 @@ def _ev_handoff_until(base, options, run, commands):
     return (base.midnight_utc + timedelta(minutes=run["end"], seconds=EV_HANDOFF_SECONDS)).isoformat()
 
 
+def _check_start_window(base, pending, options, relay, run, now):
+    """Check planned ON time without extending the short, renewable permission."""
+    from car_charging_plan import needs_now_start_window
+
+    if not run["ev_on"] or relay["state"] != "off" or pending["options"]["ev_charging_priority"] != "now" or not needs_now_start_window(base, options):
+        return
+    end = base.midnight_utc + timedelta(minutes=run["end"])
+    if _ev_handoff_until(base, options, run, pending["commands"]):
+        # A compatible change of domestic target keeps the EV on across the
+        # boundary. Its next step still needs a fresh inverter observation.
+        end += timedelta(minutes=PREDICT_STEP)
+    departure = min(_stamp(source["settings"]["session"]["departure"]) for source in (pending["options"], options))
+    _require(min(end, departure) >= now + timedelta(minutes=PREDICT_STEP), "ev_start_window_too_short")
+
+
 def _receipt_authority_end(base, options, receipt):
     """Keep overlap non-rolling and independently capped, while retaining every live guard."""
     command = receipt["command"]
@@ -1016,6 +1031,7 @@ def execute_car_charging_plan(base):
                 raise
             _dispatch_soc_trace(base, trace, "revalidated")
         _ev_permitted(base, options, relay, now, command["ev_on"])
+        _check_start_window(base, pending, options, relay, run, now)
         pending.pop("observed_proposal", None)
         _require(not read_only_transition or relay["state"] == "off", "waiting_for_ev_relay_off")
         if not command["ev_on"] and relay["state"] == "on":
@@ -1048,6 +1064,7 @@ def execute_car_charging_plan(base):
         _require(pending["report"].get("session_closed", False) is options["departure_passed"], "session_phase_changed")
         _require(command["start"] <= minute < command["end"], "command_expired_during_dispatch")
         solar = _ev_permitted(base, options, relay, now, command["ev_on"])
+        _check_start_window(base, pending, options, relay, run, now)
         if read_only_transition:
             # The native read-only switch requests reinitialisation. The shared
             # executor fulfils it by observing ALL canonical rows of this exact

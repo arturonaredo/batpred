@@ -320,6 +320,106 @@ def test_manual_metered_invalid_observation_clock_revokes_consent(base):
     assert not hasattr(base, "_car_charging_manual_consent")
 
 
+def test_manual_metered_now_start_window(base):
+    """Do not spend a cold start on a single residual step, even in a partial search."""
+    from car_charging_plan import evaluate_car_charging
+    from unit_test import create_predbat
+
+    for partial in (False, True):
+        local = create_predbat()
+        settings, _, _ = manual_metered_inputs(local, target_kwh=3)
+        settings.update(ev_charging_priority="now", ev_partial_target_authorised=partial)
+        local.import_limit = settings["import_limit_w"] = 6000.0
+        _set_entity(local, "number.test_support", "6000")
+        # Household demand alone fits. Adding the car in the second step would
+        # exceed grid plus battery power, so the first step cannot start a run.
+        local.load_minutes_step[5] = local.load_minutes_step10[5] = 9 / 12
+        with patch("car_charging_plan._observation_clock", return_value=local.now_utc):
+            report = evaluate_car_charging(local, publish=False)
+        windows = report.get("proposed_ev_windows", [])
+        assert not windows or windows[0]["start"] > local.minutes_now, (partial, windows)
+        assert report["status"] in ("candidate", "partial_candidate", "no_plan_found"), report["status"]
+
+
+def test_manual_metered_now_dispatch_window(base):
+    """Reject a late isolated step, but allow a full run and a final fraction."""
+    from car_charging_execute import command_fingerprint, execute_car_charging_plan
+    from car_charging_plan import evaluate_car_charging
+    from unit_test import create_predbat
+
+    for target, interrupt in ((3, "before"), (3, "during"), (3, None), (1, None)):
+        local = create_predbat()
+        settings, _, _ = manual_metered_inputs(local, target_kwh=target)
+        settings["ev_charging_priority"] = "now"
+        if target == 1:
+            local.car_charging_rate = [12.0]
+            settings["load_port_limit_w"] = 15000
+        with patch("car_charging_plan._observation_clock", return_value=local.now_utc) as clock:
+            report = evaluate_car_charging(local, publish=False)
+            assert report["status"] == "candidate", report["status"]
+            pending = local.car_charging_pending
+            commands = pending["commands"]
+            assert commands[0]["ev_on"] and commands[1]["ev_on"] == (target == 3)
+            if interrupt:
+                # Inject the single-slot plan separately from the solver regression.
+                commands[1]["ev_on"] = False
+                pending["command_fingerprint"] = command_fingerprint(commands)
+            if interrupt != "during":
+                clock.return_value += timedelta(seconds=12)
+
+            def settle(*args, **kwargs):
+                """Spend part of the only step while waiting for the inverter."""
+                clock.return_value += timedelta(seconds=1)
+                return True
+
+            with patch("inverter_service_control.dispatch_template", side_effect=settle) as adapter:
+                execute_car_charging_plan(local)
+            if interrupt:
+                assert local.car_charging_execution is None and adapter.called == (interrupt == "during")
+                assert local.car_charging_report["execution_reason"] == "ev_start_window_too_short"
+            else:
+                assert adapter.called and local.car_charging_execution["command"]["ev_on"]
+
+
+def test_manual_metered_now_start_boundary(base):
+    """Preserve a compatible domestic handoff and bound it by both departures."""
+    from car_charging_execute import CarChargingBlocked, _check_start_window, execute_car_charging_plan
+    from car_charging_plan import build_candidate, evaluate_car_charging, needs_now_start_window
+
+    settings, _, _ = manual_metered_inputs(base, target_kwh=3)
+    settings["ev_charging_priority"] = "now"
+    base.rate_import.update({base.minutes_now + minute: 1 if minute < 5 else 10 for minute in range(base.forecast_minutes)})
+    with patch("car_charging_plan._observation_clock", return_value=base.now_utc) as clock:
+        assert evaluate_car_charging(base, publish=False)["status"] == "candidate"
+        pending = base.car_charging_pending
+        staged = pending["options"]
+        first, second = pending["commands"][:2]
+        assert first["ev_on"] and second["ev_on"] and first["target_soc"] != second["target_soc"]
+        assert needs_now_start_window(base, staged)
+        for change in ({"initially_on": True}, {"ev_charging_priority": "asap"}, {"requested_ev_charging_priority": "cost"}, {"house_only": True}):
+            assert not needs_now_start_window(base, {**staged, **change})
+        assert not build_candidate(base, {**staged, "deadline": 5})[0].actions
+
+        clock.return_value += timedelta(seconds=12)
+        shortened = deepcopy(staged)
+        shortened["settings"]["session"]["departure"] = (base.now_utc + timedelta(minutes=5)).isoformat()
+        for previous, live in ((staged, shortened), (shortened, staged)):
+            evidence = {**pending, "options": previous}
+            _check_start_window(base, evidence, live, {"state": "on"}, first, clock.return_value)
+            try:
+                _check_start_window(base, evidence, live, {"state": "off"}, first, clock.return_value)
+            except CarChargingBlocked as error:
+                assert str(error) == "ev_start_window_too_short"
+            else:
+                raise AssertionError("A shortened departure cannot cover a fresh start")
+        with patch("inverter_service_control.dispatch_template", return_value=True):
+            execute_car_charging_plan(base)
+        receipt = base.car_charging_execution
+        assert receipt["command"] == first
+        assert receipt["ev_handoff_until"] == (base.now_utc + timedelta(minutes=5, seconds=30)).isoformat()
+        assert receipt["expires_at"] == (clock.return_value + timedelta(minutes=5)).isoformat()
+
+
 def test_manual_metered_cost_and_now_keep_their_schedule_semantics(base):
     """COST waits for the cheaper slot while NOW requests the current slot regardless of price."""
     from car_charging_plan import evaluate_car_charging
@@ -5617,6 +5717,9 @@ def run_car_charging_manual_metered_tests(base):
         test_manual_metered_reconsent_does_not_replace_changed_policy_record,
         test_manual_metered_accepts_stale_idle_only_with_recorder_corroboration,
         test_manual_metered_invalid_observation_clock_revokes_consent,
+        test_manual_metered_now_start_window,
+        test_manual_metered_now_dispatch_window,
+        test_manual_metered_now_start_boundary,
         test_manual_metered_cost_and_now_keep_their_schedule_semantics,
         test_manual_metered_consent_revocation_hands_back_without_soc,
         test_manual_metered_allows_only_stale_connection_override,

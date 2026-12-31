@@ -618,6 +618,18 @@ def _forecast_efficiency(base, options):
     return base.car_charging_loss if forecast == nominal else base.car_charging_loss * forecast / nominal
 
 
+def needs_now_start_window(base, options):
+    """Keep a full step for a new metered NOW start unless the request fits in one step."""
+    if not options.get("manual_metered") or options.get("house_only") or options["initially_on"]:
+        return False
+    if options["ev_charging_priority"] != "now" or options["requested_ev_charging_priority"] != "now":
+        return False
+    # A partial search lowers the model limit. Only the original metered
+    # request can establish that this really is the last fraction of a step.
+    step_kwh = base.car_charging_rate[0] * _forecast_efficiency(base, options) * PREDICT_STEP / 60
+    return options["ev_target_kwh"] - options["ev_soc"] > step_kwh + 1e-9
+
+
 def manual_price_stop(base, options, start, end):
     """Return the first unavailable or over-budget minute of a manual COST request."""
     if not options.get("manual_metered") or options.get("requested_ev_charging_priority", options.get("ev_charging_priority")) != "cost":
@@ -651,6 +663,10 @@ def build_candidate(base, options):
         cycle_cost_per_kwh=_number(base.metric_battery_cycle, "metric_battery_cycle"),
         terminal_value_per_kwh=_number(base.battery_value_rate(base.minutes_now + base.forecast_minutes) * base.metric_battery_value_scaling, "terminal_value"),
     )
+    # The current step is already partly spent when the inverter settles.
+    # Require the following ON step too, subject to all ordinary solver limits.
+    start_window = needs_now_start_window(base, options)
+    window_fits = min(base.forecast_minutes, options["deadline"]) >= 2 * PREDICT_STEP
     ev = EVConfig(
         battery_kwh=base.car_charging_battery_size[0],
         start_soc_kwh=options["ev_soc"],
@@ -661,7 +677,8 @@ def build_candidate(base, options):
         availability=tuple(
             s.index
             for s in slots
-            if options["arrival"] <= s.start_min
+            if (not start_window or window_fits)
+            and options["arrival"] <= s.start_min
             and s.start_min + s.duration_min <= options["deadline"]
             and manual_price_stop(base, options, base.minutes_now + s.start_min, base.minutes_now + s.start_min + s.duration_min) == base.minutes_now + s.start_min + s.duration_min
             and (options.get("ev_charging_priority") != "solar" or _solar_surplus_kwh(base, s.start_min) >= base.car_charging_rate[0] * PREDICT_STEP / 60 - 1e-9)
@@ -680,6 +697,8 @@ def build_candidate(base, options):
     initial_run_allowed = initial_priority == "now" or (initial_priority == "asap" and options.get("initially_on"))
     if initial_run and (not support_w or not initial_run_allowed or options.get("house_only")):
         raise ValueError("An immediate EV prefix requires NOW priority or an active ASAP session with shared grid support")
+    if start_window and window_fits and type(initial_run) is int and initial_run in (0, PREDICT_STEP):
+        initial_run = 2 * PREDICT_STEP
     block = options.get("ev_continuous_block")
     if block is not None:
         from dataclasses import replace
@@ -1113,7 +1132,8 @@ def _now_initial_run_shadow(base, options, duration):
     whole-step prefixes; this is not a maximum-reachability or global optimality
     claim. Both native forecasts must validate the complete, unchanged EV target.
     """
-    prefixes = list(range(duration - PREDICT_STEP, 0, -PREDICT_STEP))
+    minimum = 2 * PREDICT_STEP if needs_now_start_window(base, options) else PREDICT_STEP
+    prefixes = list(range(duration - PREDICT_STEP, minimum - 1, -PREDICT_STEP))
     if len(prefixes) > 24:
         prefixes = [prefixes[round(index * (len(prefixes) - 1) / 23)] for index in range(24)]
     attempts = []
