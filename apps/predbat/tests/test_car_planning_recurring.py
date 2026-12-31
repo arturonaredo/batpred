@@ -24,7 +24,7 @@ class RecurringStorage:
 
     async def load(self, module, filename):
         """Return a detached durable record across fresh runtime instances."""
-        assert module == "car_charging" and (filename in ("confirmed_session_guard", "recurring_session", "manual_metered_session", "manual_consent") or filename.startswith("manual_metered_batch_"))
+        assert module == "car_charging" and (filename in ("confirmed_session_guard", "recurring_session", "manual_metered_session", "manual_consent") or filename.startswith(("manual_metered_batch_", "manual_metered_start_")))
         return deepcopy(self.records.get((module, filename)))
 
     async def load_checked(self, module, filename):
@@ -33,7 +33,7 @@ class RecurringStorage:
 
     async def save(self, module, filename, data, **kwargs):
         """Require explicit JSON/no-expiry persistence and model rejected writes."""
-        assert module == "car_charging" and (filename in ("confirmed_session_guard", "recurring_session", "manual_metered_session", "manual_consent") or filename.startswith("manual_metered_batch_"))
+        assert module == "car_charging" and (filename in ("confirmed_session_guard", "recurring_session", "manual_metered_session", "manual_consent") or filename.startswith(("manual_metered_batch_", "manual_metered_start_")))
         assert kwargs == {"format": "json", "expiry": None}
         if self.fail_save:
             return False
@@ -4719,6 +4719,7 @@ def run_car_planning_recurring_tests(base):
         test_manual_metered_restart_expiry_and_stall_notification,
         test_manual_metered_start_waits_briefly_for_change_only_power,
         test_manual_metered_start_requires_real_edges,
+        test_manual_metered_expired_empty_start,
         test_manual_metered_stable_breaker_reports,
         test_manual_metered_report_at_closure,
         test_manual_metered_five_minute_start,
@@ -4990,6 +4991,102 @@ def _breaker_reports(base, settings, reported):
         changed, updated = (item[key] for key in ("last_changed", "last_updated"))
         rows.append([item["state"], str(changed), str(updated), reported.isoformat(), item["attributes"].get("unit_of_measurement"), False])
     return ["tuya_local", "loaded", True, rows]
+
+
+def _empty_start_history(base):
+    """Replay one authorised closure with no new power report, expiry and a later recorded OFF interval."""
+    settings, store, first, lease = _manual_start(base)
+    key = ("car_charging", "manual_metered_session")
+    start = base.now_utc
+    relay = settings["relay_entity"]
+    granted = start + timedelta(milliseconds=40)
+    closed = start + timedelta(milliseconds=374)
+    _breaker_event(base, relay, "on", closed)
+    assert resolve_recurring_session(base, settings, now=start + timedelta(seconds=29))["status"] == "ready"
+    prior = deepcopy(store.records[key])
+    assert prior["start_grace"]["closed_at"] == closed.isoformat()
+    opened = start + timedelta(seconds=35)
+    withdrawn = start + timedelta(seconds=44)
+    now = withdrawn + timedelta(minutes=20, seconds=2)
+    idle = manual_metered_idle_history(base, settings, now)
+    items = base.ha_interface.dummy_items
+    items[relay].update(last_changed=opened, last_updated=opened)
+    items[lease]["last_changed"] = withdrawn
+    for row in idle[lease][0]:
+        row["last_changed"] = withdrawn.isoformat()
+    anchor = start.replace(microsecond=0) - timedelta(seconds=1)
+    attempt = {}
+    for entity, rows in idle.items():
+        clipped = dict(rows[0][0], last_changed=anchor.isoformat(), last_updated=anchor.isoformat())
+        attempt[entity] = [[clipped]]
+        if entity not in (relay, lease, "sensor.test_voltage"):
+            previous = start - timedelta(hours=2)
+            items[entity].update(last_changed=previous, last_updated=previous)
+
+    def edge(entity, state, changed, updated=None):
+        """Use the original last_changed for same-value renewals."""
+        return dict(attempt[entity][0][0], state=state, last_changed=changed.isoformat(), last_updated=(updated or changed).isoformat())
+
+    attempt[relay][0].extend([edge(relay, "on", closed), edge(relay, "off", opened)])
+    attempt[lease][0].extend([edge(lease, "on", granted), edge(lease, "on", granted, start + timedelta(seconds=29.1)), edge(lease, "off", withdrawn), *idle[lease][0][1:]])
+    attempt["sensor.test_voltage"][0].extend(idle["sensor.test_voltage"][0][1:])
+
+    def recorder(entity, since, end, *, significant_changes_only):
+        """Serve the attempt and the new 20-minute window as distinct evidence."""
+        assert not significant_changes_only and end <= now
+        return deepcopy((attempt if since < withdrawn else idle).get(entity, []))
+
+    base.ha_interface.get_history_window = recorder
+    return settings, store, first, lease, now, prior, attempt, idle
+
+
+def test_manual_metered_expired_empty_start(base):
+    """A consumed start cannot be replayed; a fully proven later idle period can support a new one."""
+    from unit_test import create_predbat
+
+    key = ("car_charging", "manual_metered_session")
+    for case in ("early", "relay", "grant", "revoked", "renewal", "fault", "amps", "power", "meter", "restored", "idle", "write", "valid"):
+        local = create_predbat()
+        settings, store, first, lease, now, prior, attempt, idle = _empty_start_history(local)
+        config, witness = settings["recurring_session"], settings["breaker_witness"]
+        if case == "early":
+            now -= timedelta(seconds=3)
+            local.ha_interface.dummy_items[lease]["last_updated"] = now
+        elif case == "relay":
+            attempt[settings["relay_entity"]][0].pop(1)
+        elif case == "grant":
+            attempt[lease][0][1]["state"] = "off"
+        elif case == "revoked":
+            revoke_manual_consent(local)
+        elif case == "renewal":
+            attempt[lease][0][2]["last_changed"] = attempt[lease][0][2]["last_updated"]
+        elif case == "fault":
+            attempt[witness["fault_entity"]][0][0]["state"] = "on"
+        elif case == "amps":
+            attempt[witness["current_entity"]][0][0]["state"] = "0.035"
+        elif case == "power":
+            attempt[config["power_entity"]][0][0]["state"] = "0.003"
+        elif case == "meter":
+            attempt[config["energy_entity"]][0].clear()
+        elif case == "restored":
+            attempt[lease][0][1]["attributes"]["restored"] = True
+        elif case == "idle":
+            idle[lease][0].pop()
+        elif case == "write":
+            store.fail_save = True
+        result = resolve_recurring_session(local, settings, now=now)
+        if case != "valid":
+            assert result["status"] == "blocked" and store.records[key] == prior, (case, result)
+            continue
+        assert result["status"] == "ready" and result["identity"] == first["identity"], result
+        record = store.records[key]
+        assert record["start_grace"] is None and record["idle_proof"]["at"] == now.isoformat()
+        assert record["session"] == dict(prior["session"], last_checked=now.isoformat())
+        assert record["meter_cycle"] == prior["meter_cycle"]
+        assert datetime.fromisoformat(result["observation"]["start_deadline"]) == now + timedelta(seconds=30)
+        assert local.ha_interface.dummy_items[lease]["state"] == "off"
+        assert resolve_recurring_session(local, settings, now=now)["status"] == "ready"
+        assert [value["before"] for (_, name), value in store.records.items() if name.startswith("manual_metered_start_")] == [prior]
 
 
 def test_manual_metered_stable_breaker_reports(base):
@@ -5728,6 +5825,7 @@ def run_car_charging_manual_metered_tests(base):
         test_manual_metered_restart_expiry_and_stall_notification,
         test_manual_metered_start_waits_briefly_for_change_only_power,
         test_manual_metered_start_requires_real_edges,
+        test_manual_metered_expired_empty_start,
         test_manual_metered_stable_breaker_reports,
         test_manual_metered_report_at_closure,
         test_manual_metered_five_minute_start,

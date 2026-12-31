@@ -502,12 +502,12 @@ def _delayed_batch(base, settings, read, record, relay, power, meter, now, maxim
     return False
 
 
-def _archive_batch(storage, before, published, total):
-    """Keep the original stop and matched publication before committing a correction."""
+def _archive_record(storage, before, kind, **facts):
+    """Keep the old ledger and its corroborating evidence before committing a correction."""
     from ha import run_async
 
-    evidence = {"before": before, "published": published.isoformat(), "total": total}
-    name = "manual_metered_batch_" + hashlib.sha256(json.dumps(before, sort_keys=True).encode()).hexdigest()
+    evidence = {"before": before, **facts}
+    name = "manual_metered_" + kind + "_" + hashlib.sha256(json.dumps(before, sort_keys=True).encode()).hexdigest()
     existing = run_async(storage.load_checked(STORAGE_MODULE, name))
     if existing is None:
         if run_async(storage.save(STORAGE_MODULE, name, evidence, format="json", expiry=None)) is not True:
@@ -515,6 +515,68 @@ def _archive_batch(storage, before, published, total):
         existing = run_async(storage.load_checked(STORAGE_MODULE, name))
     if existing != evidence:
         raise ValueError("recurring_storage_corrupt")
+
+
+def _empty_start(base, settings, record, read, lease, relay, meter, power, now, max_age):
+    """Prove the expired attempt itself, including the interval before the new idle window."""
+    from car_charging_plan import _parse_entity_timestamp
+    from car_charging_recurring import _now_history
+
+    proof = record["idle_proof"]
+    grace = record["start_grace"]
+    at = _parse_entity_timestamp(proof["at"], "idle")
+    closed = _parse_entity_timestamp(grace["closed_at"], "closed_at")
+    deadline = _parse_entity_timestamp(grace["deadline"], "deadline")
+    checked = _parse_entity_timestamp(record["session"]["last_checked"], "last_checked")
+    opened, withdrawn = relay["last_changed"], lease["last_changed"]
+    if not closed <= checked < deadline <= opened <= withdrawn <= deadline + timedelta(seconds=START_SECONDS) or now - at > timedelta(hours=24):
+        raise ValueError("recurring_measurement_invalid")
+
+    # Include the second before the grant, even when all three edges are in one second.
+    anchor = at.replace(microsecond=0) - timedelta(seconds=1)
+
+    def history(entity, sample, unit=None):
+        """Check the live endpoint and reject restored or missing Recorder evidence."""
+        rows = _now_history(base, entity, sample, anchor, now, unit)
+        if sample["attributes"].get("restored") or any(row["attributes"].get("restored") for _, _, row in rows):
+            raise ValueError("recurring_measurement_invalid")
+        return rows
+
+    edges = history(settings["relay_entity"], relay)
+    if [(changed, updated, row["state"]) for changed, updated, row in edges] != [(anchor, anchor, "off"), (closed, closed, "on"), (opened, opened, "off")]:
+        raise ValueError("recurring_measurement_invalid")
+    grants = history("binary_sensor." + base.prefix + "_car_charging_slot", lease)
+    if len(grants) < 3 or grants[0][2]["state"] != "off" or not at < grants[1][0] == grants[1][1] < closed:
+        raise ValueError("recurring_measurement_invalid")
+    granted = grants[1][0]
+    previous = anchor
+    for changed, updated, row in grants[1:]:
+        if updated < withdrawn:
+            if row["state"] != "on" or changed != granted or updated >= deadline:
+                raise ValueError("recurring_measurement_invalid")
+        elif changed != withdrawn or row["state"] != "off" or (previous < withdrawn and updated != withdrawn):
+            raise ValueError("recurring_measurement_invalid")
+        if (updated - previous).total_seconds() > (REPORT_SECONDS if previous < withdrawn else max_age):
+            raise ValueError("recurring_measurement_invalid")
+        previous = updated
+
+    config, witness = settings["recurring_session"], settings["breaker_witness"]
+    current, fault = read(witness["current_entity"]), read(witness["fault_entity"])
+    for name, sample in (("current", current), ("fault", fault), ("power", power)):
+        if sample["last_changed"] != _parse_entity_timestamp(proof[name], name):
+            raise ValueError("recurring_measurement_invalid")
+    if [meter["last_changed"].isoformat(), meter["last_updated"].isoformat()] != record["meter_cycle"]["publication"] or meter["state"] != record["session"]["last_energy"]:
+        raise ValueError("recurring_measurement_invalid")
+    channels = ((config["energy_entity"], meter, "kWh"), (config["power_entity"], power, "kW"), (witness["current_entity"], current, None), (witness["fault_entity"], fault, None))
+    for entity, sample, unit in channels:
+        rows = history(entity, sample, unit)
+        if len(rows) != 1 or sample["last_updated"] >= anchor or (sample is current and rows[0][2]["attributes"].get("unit_of_measurement") != "A"):
+            raise ValueError("recurring_measurement_invalid")
+    voltage = witness["voltage_entity"]
+    for _, _, row in history(voltage, read(voltage)):
+        if row["attributes"].get("unit_of_measurement") != "V" or not 100 <= float(row["state"]) <= 260:
+            raise ValueError("recurring_measurement_invalid")
+    return {"granted": granted.isoformat(), "opened": opened.isoformat(), "withdrawn": withdrawn.isoformat()}
 
 
 def _start_deadline(base, record, read, settings, relay, power, lease, now, idle_kw):
@@ -796,11 +858,12 @@ def _resolve(base, settings, now, observed):
         return _blocked(base, storage, before, record, "recurring_meter_contradiction")
 
     start_deadline = None
+    empty_start = None
     try:
         silent = (now - power["last_changed"]).total_seconds() > measurements["soc_recent_seconds"]
         if record["idle_proof"] or silent:
             lease = read("binary_sensor." + base.prefix + "_car_charging_slot")
-            if record["start_grace"] or lease["state"] != "off" or relay["state"] != "off":
+            if lease["state"] != "off" or relay["state"] != "off":
                 if record["idle_proof"]:
                     start_deadline = _start_deadline(base, record, read, settings, relay, power, lease, now, measurements["idle_power_kw"])
                 else:
@@ -832,6 +895,11 @@ def _resolve(base, settings, now, observed):
                 current, amps, fault = _breaker_sample(read, settings, now, reported)
                 if amps:
                     raise ValueError("recurring_measurement_invalid")
+                if record["start_grace"]:
+                    if consent["expires_at"] is not None or not record["active"] or record["notice_sent"] or progressed:
+                        raise ValueError("recurring_measurement_invalid")
+                    empty_start = _empty_start(base, settings, record, read, lease, relay, meter, power, now, max_age)
+                    record["start_grace"] = None
                 samples = {"relay": relay, "lease": lease, "power": power, "current": current, "fault": fault}
                 record["idle_proof"] = {"at": now.isoformat(), **{key: sample["last_changed"].isoformat() for key, sample in samples.items()}}
                 start_deadline = now + timedelta(seconds=min(START_SECONDS, measurements["soc_recent_seconds"]))
@@ -857,8 +925,12 @@ def _resolve(base, settings, now, observed):
             return _blocked(base, storage, before, before, before["invalid"])
         if current_manual_consent(base, now) != consent or read(settings["permission_entity"]) != permission or read(config["energy_entity"]) != raw_meter:
             return _blocked(base, None, None, None, "recurring_measurement_invalid")
-        _archive_batch(storage, before, published, total)
+        _archive_record(storage, before, "batch", published=published.isoformat(), total=total)
         record["notice_sent"] = False
+    if empty_start:
+        if current_manual_consent(base, now) != consent or any(read(entity) != sample for entity, sample in observed.items()):
+            return _blocked(base, None, None, None, "recurring_measurement_invalid")
+        _archive_record(storage, before, "start", **empty_start)
     session.update(last_energy=total, last_checked=now.isoformat())
     record.update(active=not complete, invalid="recurring_target_met" if complete else "", policy=policy)
     record["meter_cycle"] = {
