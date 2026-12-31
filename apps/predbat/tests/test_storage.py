@@ -69,12 +69,12 @@ def _test_save_error_paths():
 
         # A naive expiry datetime is warned about and stored timezone-aware
         log_messages.clear()
-        naive_expiry = datetime(2026, 12, 31, 0, 0, 0)
+        naive_expiry = (datetime.now(timezone.utc) + timedelta(hours=1)).replace(tzinfo=None)
         assert run_async(storage.save("mod", "naive", {"a": 1}, format="json", expiry=naive_expiry)) is True
         assert any("Naive expiry" in m for m in log_messages), log_messages
         with open(os.path.join(cache_dir, "mod_naive.meta")) as f:
             meta = json.load(f)
-        assert meta["expiry"].endswith("+00:00"), "the stored expiry should be UTC-aware: {}".format(meta["expiry"])
+        assert meta["expiry"] == naive_expiry.replace(tzinfo=timezone.utc).isoformat(), "the stored expiry should be UTC-aware: {}".format(meta["expiry"])
         assert run_async(storage.load("mod", "naive")) == {"a": 1}
 
         # A metadata write that fails removes the orphaned data file and reports False; when even the
